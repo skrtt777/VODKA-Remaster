@@ -23,10 +23,8 @@ function Read-Extras {
     if(!(Test-Path $prefs)){return}
     try{$old=Get-Content $prefs -Raw|ConvertFrom-Json}catch{return}
     if($old.Engine -in 1,2,3){$engine.SelectedIndex=[int]$old.Engine-1}
-    if(!$SemFG -and (!$RX7600 -or (Test-Path "$PSScriptRoot\rx-personalizado.ativo"))){
         if($null -ne $old.Record){$win.FindName('Record').IsChecked=[bool]$old.Record}
         if($null -ne $old.SkipMods){$win.FindName('SkipMods').IsChecked=[bool]$old.SkipMods}
-    }
 }
 function Get-OptValue($key){
     if($script:edits.ContainsKey($key)){return $script:edits[$key]}
@@ -161,7 +159,6 @@ function Show-Hardware($hw){
 }
 Read-Advanced
 Read-Extras
-if($RX7600 -and !(Test-Path "$PSScriptRoot\rx-personalizado.ativo") -and $ui.saved.texture_detail -ne '2 levels down'){$script:edits.texture_detail='2 levels down'}
 Open-Page 'General'
 $win.FindName('GeneralTab').Add_Click({Open-Page 'General'})
 $win.FindName('AdvancedTab').Add_Click({Open-Page 'Advanced'})

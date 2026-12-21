@@ -197,7 +197,6 @@ function Save-Preferences($o){
     $tmp=$prefs+'.tmp'
     $o|ConvertTo-Json|Set-Content -LiteralPath $tmp -Encoding UTF8
     if([IO.File]::Exists($prefs)){[IO.File]::Replace($tmp,$prefs,$prefs+'.anterior')}else{[IO.File]::Move($tmp,$prefs)}
-    if($RX7600 -and !$SemFG){[IO.File]::WriteAllText("$PSScriptRoot\rx-personalizado.ativo",'1')}
 }
 function Start-Campaign($o){
     $runArguments=Get-RunArguments $o

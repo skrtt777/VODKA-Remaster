@@ -2,7 +2,7 @@
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 [Windows.Forms.Application]::EnableVisualStyles()
-$title='Dimas Vodka | RX 7600'
+$title='Dimas Vodka'
 function Select-Program($name,$hint){
     if($Teste){throw "Não localizado automaticamente: $name"}
     [void][Windows.Forms.MessageBox]::Show($hint,$title)
@@ -45,22 +45,36 @@ try{
     }finally{$status.Close()}
     $ps="$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe"
     $shell=New-Object -ComObject WScript.Shell
-    $link=$shell.CreateShortcut("$desktop\Dimas Vodka - RX 7600.lnk")
+    # Archive only shortcuts created by previous versions for this exact destination.
+    foreach($oldName in 'Dimas Vodka - RX 7600','Jogar RX 7600','RX 7600 - AMD FG 2x','RX 7600 - Sem FG','VODKA Remaster','Resumo RX'){
+        $oldPath=Join-Path $desktop "$oldName.lnk"
+        if(![IO.File]::Exists($oldPath)){continue}
+        $old=$shell.CreateShortcut($oldPath)
+        $known=($old.TargetPath -eq $ps -and $old.Arguments -eq ('-NoProfile -STA -ExecutionPolicy RemoteSigned -File "'+$dest+'\Menu.ps1" -RX7600')) -or $old.TargetPath -eq "$dest\$oldName.cmd"
+        if($known -and $old.WorkingDirectory -eq $dest){
+            $archive=Join-Path $dest 'Backups\Atalhos'
+            [void][IO.Directory]::CreateDirectory($archive)
+            $backupLink=Join-Path $archive "$oldName.lnk"
+            if(![IO.File]::Exists($backupLink)){Move-Item -LiteralPath $oldPath -Destination $backupLink -ErrorAction SilentlyContinue}
+        }
+    }
+    $link=$shell.CreateShortcut("$desktop\Dimas Vodka.lnk")
     $link.TargetPath=$ps
-    $link.Arguments='-NoProfile -STA -ExecutionPolicy RemoteSigned -File "'+$dest+'\Menu.ps1" -RX7600'
+    $link.Arguments='-NoProfile -STA -ExecutionPolicy RemoteSigned -File "'+$dest+'\Menu.ps1"'
     $link.WorkingDirectory=$dest
     $link.WindowStyle=7
     $link.IconLocation="$dest\logo.ico,0"
     $link.Save()
     if($Teste){
-        $check=$shell.CreateShortcut("$desktop\Dimas Vodka - RX 7600.lnk")
+        $check=$shell.CreateShortcut("$desktop\Dimas Vodka.lnk")
         if($check.Arguments -ne $link.Arguments -or ![IO.File]::Exists("$dest\AMD\amd_fidelityfx_framegeneration_dx12.dll")){throw 'Atalho ou AMD ausente'}
-        & $ps -NoProfile -STA -File "$dest\Menu.ps1" -RX7600 -Teste
+        if($check.Arguments -match 'RX7600' -or !(Test-Path "$dest\runtime\dlss\nvngx_dlss.dll") -or !(Test-Path "$dest\runtime\streamline\nvngx_dlssg.dll")){throw 'Atalho ou NVIDIA ausente'}
+        & $ps -NoProfile -STA -File "$dest\Menu.ps1" -Teste
         if($LASTEXITCODE){throw 'Erro no perfil'}
         exit 0
     }
-    if([Windows.Forms.MessageBox]::Show("Tudo pronto! Abrir o menu agora? Clique em Jogar campanha sem alterar as opções.$([Environment]::NewLine)$([Environment]::NewLine)Nas próximas vezes, use Dimas Vodka - RX 7600 na Área de Trabalho.",$title,'YesNo') -eq 'Yes'){
-        Start-Process -FilePath "$desktop\Dimas Vodka - RX 7600.lnk" -WorkingDirectory $dest
+    if([Windows.Forms.MessageBox]::Show("Tudo pronto! Abrir o menu agora? Confira a tecnologia gráfica e clique em Jogar campanha.$([Environment]::NewLine)$([Environment]::NewLine)Nas próximas vezes, use Dimas Vodka na Área de Trabalho.",$title,'YesNo') -eq 'Yes'){
+        Start-Process -FilePath "$desktop\Dimas Vodka.lnk" -WorkingDirectory $dest
     }
 }catch{
     if($Teste){throw}

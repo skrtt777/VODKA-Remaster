@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework
 . "$PSScriptRoot\Campanha.ps1"
 [xml]$layout=@"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.3" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.4" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
 <Window.Resources>
  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#F2F5FC"/></Style>
  <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#D4CFE6"/><Setter Property="Margin" Value="0,0,0,7"/></Style>
@@ -106,7 +106,7 @@ Add-Type -AssemblyName PresentationFramework
    </Image>
    <StackPanel VerticalAlignment="Center" Margin="159,0,0,0">
     <TextBlock FontFamily="Segoe UI Black" FontSize="34" Text="DIMAS VODKA"/>
-    <TextBlock FontWeight="SemiBold" FontSize="13" Foreground="#F95BA9" Text="CAMPANHA SOLO    /    0.5.3" Margin="2,4,0,0"/>
+    <TextBlock FontWeight="SemiBold" FontSize="13" Foreground="#F95BA9" Text="CAMPANHA SOLO    /    0.5.4" Margin="2,4,0,0"/>
    </StackPanel>
   </Grid>
   <StackPanel VerticalAlignment="Top" Margin="31,470,26,0">
@@ -213,24 +213,37 @@ $labels=@{
 $engine=$win.FindName("Engine")
 $engine.ItemsSource=@("1 · Dimas Vodka · CPU local","2 · Tarefas automáticas","3 · Envio antecipado")
 $engine.SelectedIndex=0
-$choice=Read-Options
-if(!(Test-Path $prefs) -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){
-    $choice.Resolution=2
-    $choice.Frames=2
-    $choice.Scale=6
-    $choice.Generation=1
+# Old shortcuts may still pass -RX7600. It no longer selects a separate menu.
+function Get-InitialGraphics([string[]]$names){
+    if($names -match 'NVIDIA.*RTX'){
+        $gen=if($names -match 'RTX\s*(40|50)\d{2}'){0}else{1}
+        return @{Scale=0;Generation=$gen}
+    }
+    $gen=if($names -match 'Radeon.*RX\s*[679]\d{3}'){3}else{1}
+    return @{Scale=6;Generation=$gen}
 }
-if($RX7600 -and ($SemFG -or !(Test-Path "$PSScriptRoot\rx-personalizado.ativo"))){
-    $choice.Resolution=2
-    $choice.Frames=2
-    $choice.Scale=6
-    $choice.Generation=if($SemFG){1}else{3}
+$initialGraphics=$null
+if(!(Test-Path $prefs)){
+    $gpuNames=@(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
+    $initialGraphics=Get-InitialGraphics $gpuNames
+}
+function Read-MenuOptions {
+    $o=Read-Options
+    if(!(Test-Path $prefs) -and $initialGraphics){
+        $o.Resolution=2
+        $o.Frames=2
+        $o.Scale=$initialGraphics.Scale
+        $o.Generation=$initialGraphics.Generation
+    }
+    if($SemFG){$o.Generation=1}
+    return $o
+}
+$choice=Read-MenuOptions
+if(!(Test-Path $prefs)){
     $win.FindName('Record').IsChecked=$true
     $win.FindName('SkipMods').IsChecked=$true
-    $win.Title='Dimas Vodka | RX 7600'
-}elseif($RX7600){
-    $win.Title='Dimas Vodka | RX 7600'
-}elseif($Estabilidade){
+}
+if($Estabilidade){
     $choice.Resolution=1
     $choice.Frames=2
     $choice.Scale=0
@@ -245,7 +258,7 @@ foreach($k in $fields.Keys){
     $ctrl.SelectedIndex=$choice[$k]
 }
 $brand=$win.FindName('Brand')
-$brand.ItemsSource=@('NVIDIA   ·   GeForce RTX','AMD   ·   Radeon','Personalizado   ·   Todas as opções')
+$brand.ItemsSource=@('NVIDIA   ·   DLSS','AMD   ·   FSR','Personalizado   ·   Todas as opções')
 $mapping=@{}
 function Show-GpuOptions([int]$index,[int]$scale,[int]$generation){
     switch($index){
@@ -293,7 +306,7 @@ function Get-ConsoleChoice {
     return 'series-s'
 }
 Set-ConsoleChoice $choice
-$win.FindName('Reset').Add_Click({$savedOptions=Read-Options;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames'){$win.FindName($k).SelectedIndex=$choice[$k]}})
+$win.FindName('Reset').Add_Click({$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames'){$win.FindName($k).SelectedIndex=$choice[$k]}})
 function Update-OutputHint {
     $idx=$win.FindName('Scale').SelectedIndex
     $native4k=$win.FindName('Resolution').SelectedIndex -eq 0 -and $idx -ge 0 -and $mapping.Scale[$idx] -eq 3
@@ -302,7 +315,7 @@ function Update-OutputHint {
        $info.Text='4K no Series S usa DLSS Qualidade em vez de DLAA.'
        $info.Foreground='#FFE09C'
     }else{
-       $info.Text=if($RX7600){'Radeon RX 7600     /     F4 abre o painel em jogo'}else{'Pressione F4 para abrir o painel em jogo'}
+       $info.Text='Pressione F4 para abrir o painel em jogo'
        $info.Foreground='#F2F5FC'
     }
 }
@@ -457,13 +470,16 @@ if($Teste){
     }
     Set-ConsoleChoice $choice
     'Xbox Series S e X OK'
-    if($RX7600 -and ($SemFG -or !(Test-Path "$PSScriptRoot\rx-personalizado.ativo"))){
-        $expected=if($SemFG){1}else{3}
-        if($brand.SelectedIndex -ne 1 -or $win.FindName('Resolution').SelectedIndex -ne 2 -or $win.FindName('Frames').SelectedIndex -ne 2 -or
-          $mapping.Scale[$win.FindName('Scale').SelectedIndex] -ne 6 -or $mapping.Generation[$win.FindName('Generation').SelectedIndex] -ne $expected -or
-          !$win.FindName('Record').IsChecked -or !$win.FindName('SkipMods').IsChecked){throw 'RX 7600 divergente'}
-        'RX 7600 OK'
+    foreach($case in @(
+        @('AMD Radeon RX 7600',6,3),
+        @('NVIDIA GeForce RTX 4090',0,0),
+        @('NVIDIA GeForce RTX 3060',0,1),
+        @('Intel UHD',6,1)
+    )){
+        $preset=Get-InitialGraphics @($case[0])
+        if($preset.Scale -ne $case[1] -or $preset.Generation -ne $case[2]){throw "Perfil inicial incorreto para $($case[0])"}
     }
+    'Perfis AMD, NVIDIA e fallback OK'
     if($Estabilidade){
         if($engine.SelectedIndex -ne 0 -or !$win.FindName('Record').IsChecked -or !$win.FindName('SkipMods').IsChecked -or
            $win.FindName('Resolution').SelectedIndex -ne 1 -or $win.FindName('Frames').SelectedIndex -ne 2 -or

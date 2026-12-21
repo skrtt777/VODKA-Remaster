@@ -23,14 +23,24 @@ dest=out/("Dimas-Vodka-"+version+".zip")
 temp=dest.with_suffix(".tmp")
 with zipfile.ZipFile(temp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5) as z:
     manifest={}
-    payload={name:Path(name) for name in ['Hardware.ps1','Personalizar.ps1','Previsao.ps1','opcoes.json','logo.png','logo.ico','tema.png','Campanha.ps1','Menu.ps1','Dimas Vodka.cmd','versao.txt','RX 7600 - AMD FG 2x.cmd','RX 7600 - Sem FG.cmd','Resumo RX.cmd','Resumo.ps1','Padrao/settings.ini','Padrao/bindings.ini']}
+    payload={name:Path(name) for name in ['Hardware.ps1','Personalizar.ps1','Previsao.ps1','opcoes.json','logo.png','logo.ico','tema.png','Campanha.ps1','Menu.ps1','Dimas Vodka.cmd','versao.txt','Resumo.cmd','Resumo.ps1','Padrao/settings.ini','Padrao/bindings.ini']}
     payload['LICENSE']=srcroot/'upstream/LICENSE'
     payload['Painel.exe']=Path('Painel.exe')
     payload['motores/remaster.exe']=engine
     runtime=srcroot/'runtime'
     for n in ('amd_fidelityfx_framegeneration_dx12.dll','amd_fidelityfx_loader_dx12.dll','amd_fidelityfx_upscaler_dx12.dll','LICENSE.md'):
         payload['AMD/'+n]=runtime/'fsr'/n
-    for n in ('Archivo-OFL.txt','D3D12MA-LICENSE.txt','D3D12MA-NOTICES.txt','NIS-LICENSE.txt','VI-Ultrawide-CREDITS.txt'):
+    for folder,files in {
+        'dlss':['nvngx_dlss.dll','LICENSE.txt'],
+        'streamline':['nvngx_dlssg.dll','sl.common.dll','sl.dlss_g.dll','sl.interposer.dll','sl.pcl.dll','sl.reflex.dll','license.txt','nvngx_dlss.license.txt','reflex.license.txt','3rd-party-licenses.md']
+    }.items():
+        for n in files:
+            payload['runtime/'+folder+'/'+n]=runtime/folder/n
+    pins=(srcroot/'upstream/launcher/src-tauri/src/runtimes.rs').read_text(encoding='utf8').lower()
+    for name,path in payload.items():
+        if name.endswith('.dll') and hashlib.sha256(path.read_bytes()).hexdigest() not in pins:
+            raise ValueError('Componente gráfico não reconhecido: '+name)
+    for n in ('Archivo-OFL.txt' ,'D3D12MA-LICENSE.txt','D3D12MA-NOTICES.txt','NIS-LICENSE.txt','VI-Ultrawide-CREDITS.txt'):
         payload['runtime/licenses/'+n]=runtime/'licenses'/n
     for n,expected in [('D3D12Core.dll','70a6d47d335b4a15180544c01a35b84474522a369dc582d85fe057313a3aeaa0'),('LICENSE.txt','c30b054818f141f016901bbb6260069bed3bdb0ee30bbad52f389258ec1a50af')]:
         f=runtime/'D3D12'/n

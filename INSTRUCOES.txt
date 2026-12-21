@@ -1,10 +1,24 @@
-Dimas Vodka 0.5.3 | Windows x64
-Feche o jogo e o painel. Extraia o ZIP e abra Instalar ou atualizar.cmd.
-Escolha game_scarlett_master.exe se solicitado. Não precisa instalar o VODKA original.
-Em Perfil de console, escolha Xbox Series S ou Xbox Series X antes de jogar. A primeira abertura usa Series S. O launcher guarda a escolha ao iniciar a campanha. Os dois perfis usam os mesmos saves. Para trocar, feche o jogo e abra o painel novamente.
-Para a RX 7600 use RX 7600 - AMD FG 2x. Clique em Jogar campanha. F4 abre o painel durante a partida.
-A primeira instalação usa uma pasta de saves vazia. A atualização preserva os saves e as opções do Dimas Vodka.
-FSR está incluído. DLSS e Streamline dependem dos componentes NVIDIA opcionais já instalados.
+﻿ Dimas Vodka 0.5.4
 
-Configure o jogo em Geral e Avançado. Use Exigem reinício para preparar as opções antes de jogar. Salvar grava sem abrir o jogo. Recarregar desfaz edições pendentes.
-Meu PC mostra os componentes e o método da previsão local. FPS com FG são o total teórico com quadros gerados. A simulação inicial ainda não foi calibrada na sua máquina.
+ Dimas-Vodka.exe
+
+Um único instalador para AMD e NVIDIA. Baixe apenas o arquivo acima. A mesma versão inclui AMD FSR, NVIDIA DLSS e geração de quadros para placas compatíveis. Não precisa baixar ZIP, escolher outra edição ou instalar o VODKA 0.8.1.
+
+ Como abrir o jogo
+
+1. Feche o jogo e o painel. Abra Downloads, dê dois cliques em Dimas-Vodka.exe e confirme a instalação.
+2. Se ele pedir um arquivo, abra a pasta do jogo, entre em Game → game e escolha game_scarlett_master.exe.
+3. Clique em Sim para abrir o painel. Em Geral → Tecnologia gráfica, confira a escolha automática. Você pode selecionar AMD · FSR ou NVIDIA · DLSS e ajustar a geração de quadros.
+4. Escolha Xbox Series S ou Xbox Series X e clique em Jogar campanha. Nas próximas vezes abra Dimas Vodka na Área de Trabalho.
+
+Para atualizar uma instalação antiga, execute o mesmo arquivo. A atualização preserva os saves e as preferências. Os atalhos antigos reconhecidos são arquivados em Backups. Cada tecnologia depende do suporte da placa e do driver. O painel mantém a última seleção salva.
+
+ Personalização
+
+Em Avançado, use a busca ou o filtro Exigem reinício para preparar a partida. Salvar guarda as opções sem abrir o jogo. F4 abre o painel durante a campanha.
+
+Meu PC consulta os componentes localmente. A previsão separa FPS renderizados e o total teórico com geração de quadros. Sem histórico compatível, a simulação tem baixa confiança.
+
+Requer Windows x64 e uma cópia compatível do jogo. O jogo e os saves não estão incluídos. A campanha é local. As mensagens na arte de abertura são ilustrativas. O instalador não é assinado digitalmente. Se o Windows bloquear o arquivo, não desative a proteção.
+
+

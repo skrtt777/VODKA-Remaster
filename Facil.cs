@@ -5,11 +5,32 @@ using System.Reflection;
 using System.Windows.Forms;
 using System.Diagnostics;
 class Instalador {
- [STAThread] static int Main(){
+ [STAThread] static int Main(string[] argv){
   Application.EnableVisualStyles();
-  const string title="Dimas Vodka  |  RX 7600";
+  const string title="Dimas Vodka";
 #if !TESTE
-  if(MessageBox.Show("Instalar ou atualizar o Dimas Vodka para a RX 7600?\n\nVocê só precisa ter o jogo neste PC. O motor Dimas Vodka 0.5.0 já está incluído. Feche o jogo antes de continuar.\n\nO instalador cria o atalho Dimas Vodka - RX 7600. A campanha original fica separada.",title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
+  if(argv.Length==1 && argv[0]=="--fontes"){
+   using(var save=new SaveFileDialog{FileName="Dimas-Vodka-fontes.zip",Filter="ZIP|*.zip"}){
+    if(save.ShowDialog()!=DialogResult.OK)return 0;
+    using(var source=Assembly.GetExecutingAssembly().GetManifestResourceStream("pacote"))
+    using(var output=File.Create(save.FileName))source.CopyTo(output);
+   }
+   return 0;
+  }
+  string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VODKA-Remaster");
+  string version=Path.Combine(dir,"versao.txt");
+  string menu=Path.Combine(dir,"Menu.ps1");
+  if(argv.Length==0 && File.Exists(version) && File.Exists(menu) && File.ReadAllText(version).Trim()=="0.5.4"
+     && File.Exists(Path.Combine(dir,@"runtime\dlss\nvngx_dlss.dll")) && File.Exists(Path.Combine(dir,@"AMD\amd_fidelityfx_upscaler_dx12.dll"))){
+    var open=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),
+        "-NoProfile -STA -ExecutionPolicy RemoteSigned -File \""+menu+"\"");
+    open.WorkingDirectory=dir;
+    open.UseShellExecute=false;
+    open.CreateNoWindow=true;
+    Process.Start(open);
+    return 0;
+  }
+  if(MessageBox.Show("Instalar ou atualizar o Dimas Vodka?\n\nVocê só precisa ter o jogo neste PC. AMD FSR e NVIDIA DLSS estão no mesmo painel. Feche o jogo antes de continuar.\n\nO instalador cria o atalho Dimas Vodka. A campanha original fica separada.",title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
 #endif
   string temp=Path.Combine(Path.GetTempPath(),"Remaster-"+Guid.NewGuid().ToString("N"));
   try {
