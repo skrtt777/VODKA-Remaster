@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 0ad2988..5c41c54 100644
+index 0ad2988..df363e6 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -241,7 +241,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
@@ -7,12 +7,12 @@ index 0ad2988..5c41c54 100644
  [[package]]
  name = "larp"
 -version = "0.8.1"
-+version = "0.5.0"
++version = "0.9.0"
  dependencies = [
   "anyhow",
   "blake3",
 diff --git a/apps/larp/Cargo.toml b/apps/larp/Cargo.toml
-index 842a2e9..21d691e 100644
+index 842a2e9..68c4c49 100644
 --- a/apps/larp/Cargo.toml
 +++ b/apps/larp/Cargo.toml
 @@ -1,7 +1,7 @@
@@ -20,12 +20,12 @@ index 842a2e9..21d691e 100644
  name = "larp"
  description = "Command-line front end: inspect, census, convert, run."
 -version = "0.8.1"
-+version = "0.5.0"
++version = "0.9.0"
  edition.workspace = true
  rust-version.workspace = true
  license.workspace = true
 diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
-index 4651ce1..59327bb 100644
+index 4651ce1..ffc428b 100644
 --- a/apps/larp/src/main.rs
 +++ b/apps/larp/src/main.rs
 @@ -81,9 +81,9 @@ static BUILD_ID: &str = concat!("VODKA-BUILD-ID:", env!("VODKA_BUILD_ID"), ";");
@@ -54,18 +54,758 @@ index 4651ce1..59327bb 100644
          version = env!("CARGO_PKG_VERSION"),
          build = std::hint::black_box(BUILD_ID),
 -        "vodka build"
-+        "Dimas Vodka 0.5.0"
++        concat!("Dimas Vodka ", env!("CARGO_PKG_VERSION"))
      );
      larp_tracy::thread_name("larp-main");
      larp_tracy::wait_for_profiler();
+diff --git a/crates/larp-gpu/Cargo.toml b/crates/larp-gpu/Cargo.toml
+index cb2e8d7..711f804 100644
+--- a/crates/larp-gpu/Cargo.toml
++++ b/crates/larp-gpu/Cargo.toml
+@@ -21,7 +21,7 @@ larp-formats.workspace = true
+ larp-overlay = { path = "../larp-overlay" }
+ larp-pipeline.workspace = true
+ larp-shader = { workspace = true, features = ["host"] }
+-windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Performance", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading"] }
++windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Kernel", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Performance", "Win32_System_ProcessStatus", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse"] }
+ windows = { workspace = true, features = [
+     "Win32_Graphics_Direct3D",
+     "Win32_Graphics_Direct3D_Fxc",
+diff --git a/crates/larp-gpu/build.rs b/crates/larp-gpu/build.rs
+index c9c89f0..4f06b18 100644
+--- a/crates/larp-gpu/build.rs
++++ b/crates/larp-gpu/build.rs
+@@ -30,6 +30,13 @@ fn main() {
+         && std::env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("x86_64")
+     {
+         cc::Build::new().file("d3d12ma/seh_guard.c").compile("larp_seh_guard");
++        println!("cargo:rerun-if-changed=antilag2");
++        cc::Build::new()
++            .cpp(true)
++            .std("c++17")
++            .flag("/EHsc")
++            .file("antilag2/shim.cpp")
++            .compile("dimas_antilag2");
+     }
+     // MinGW needs libuuid.a for D3D12MA's IID_IUnknown (PR #356).
+     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
+diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
+index 9b88341..6137653 100644
+--- a/crates/larp-gpu/src/dlss.rs
++++ b/crates/larp-gpu/src/dlss.rs
+@@ -293,6 +293,56 @@ pub fn live() -> bool {
+     NOT_USED.get().is_none() && RESET_REQUEST.load(Relaxed) != 0 && RENDER_THREAD.load(Relaxed)
+ }
+ 
++// ready(XESS) may load the runtime and probe the host for the first time.
++// Present must never do either just to describe a request.
++fn observed_upscaler(request: u32) -> u32 {
++    resolve_upscaler(request, |candidate| match candidate {
++        DLSS => NGX.get().is_some(),
++        FSR => crate::fsr::ready(),
++        XESS => crate::xess::loaded(),
++        _ => true,
++    })
++}
++
++#[test]
++fn dimas_observation_never_loads_xess_or_creates_a_device() {
++    let probed = crate::host::hardware_host_attempted();
++    let loaded = crate::xess::loaded();
++    assert_eq!(observed_upscaler(XESS), if loaded { XESS } else { OWN });
++    assert_eq!(crate::host::hardware_host_attempted(), probed);
++    assert_eq!(crate::xess::loaded(), loaded);
++}
++
++// Read-only: do not probe an SDK or fix the title's first request to emit a report.
++pub(crate) fn dimas_request() -> (&'static str, Option<&'static str>) {
++    let request = ASKED_UPSCALER.load(Relaxed);
++    let resolved = observed_upscaler(request);
++    let requested = match request {
++        OWN => "off",
++        DLSS => "dlss",
++        FSR => "fsr",
++        XESS => "xess",
++        _ => "auto",
++    };
++    let taken = TAKEN.load(Relaxed);
++    let missing = matches!(request, DLSS | FSR | XESS)
++        && resolved == OWN
++        && MISSING[request as usize - 1].get().is_some();
++    let reason = if request == OWN {
++        None
++    } else if NOT_USED.get().is_some() || missing {
++        Some("scale_unavailable")
++    } else if taken != NOT_TAKEN
++        && taken == request_for(crate::console::current(), resolved, ASKED_SCALE.load(Relaxed), BUDGETED_OUTPUT.get().copied())
++        && native_fallback(taken)
++    {
++        Some("native_limit")
++    } else {
++        None
++    };
++    (requested, reason)
++}
++
+ fn unavailable(asked: u32, why: &str, missing: &[OnceLock<String>]) -> String {
+     let detail = asked.checked_sub(1).and_then(|i| missing.get(i as usize)).and_then(OnceLock::get);
+     match detail {
+@@ -1062,14 +1112,14 @@ static QUERIES: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+ /// One snapshot so the overlay never mixes two dispatches during a resize.
+ static SIZES: AtomicU64 = AtomicU64::new(0);
+ 
+-fn pack_sizes(sizes: [u32; 4]) -> u64 {
++pub(crate) fn pack_sizes(sizes: [u32; 4]) -> u64 {
+     if sizes.iter().any(|&side| side == 0 || side > u16::MAX as u32) {
+         return 0;
+     }
+     sizes.into_iter().fold(0, |bits, side| (bits << 16) | u64::from(side))
+ }
+ 
+-fn unpack_sizes(bits: u64) -> [u32; 4] {
++pub(crate) fn unpack_sizes(bits: u64) -> [u32; 4] {
+     [48, 32, 16, 0].map(|shift| ((bits >> shift) & 0xffff) as u32)
+ }
+ 
+@@ -1995,6 +2045,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
+                 return;
+             };
+             code = FFX_OK;
++            crate::host::dimas_gpu::upscale(XESS, Default::default(), render, upscale);
+             crate::dlssfg::dispatched(
+                 list,
+                 title_list,
+@@ -2187,6 +2238,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
+ 
+         drop(restore_mask);
+         if let Some(reset) = evaluated_reset {
++            crate::host::dimas_gpu::upscale(DLSS, Default::default(), render, upscale);
+             EVALUATED.fetch_add(1, Relaxed);
+             RESETS.fetch_add(u64::from(reset), Relaxed);
+             if dispatch == 1 {
+diff --git a/crates/larp-gpu/src/dlss/nr.rs b/crates/larp-gpu/src/dlss/nr.rs
+index 581b00e..ab32b77 100644
+--- a/crates/larp-gpu/src/dlss/nr.rs
++++ b/crates/larp-gpu/src/dlss/nr.rs
+@@ -244,6 +244,9 @@ fn session_error(reason: &str, e: io::Error) {
+ /// No presenter, fence or driver waits on the exit path. Serialize with
+ /// marker creation so no toggle can rearm it after a clean close.
+ pub fn clean_exit(code: u32) {
++    // This callback is shared by every title exit route. Disarm before
++    // the final teardown, without waiting behind any driver call.
++    crate::antilag2::shutdown();
+     if code == 0 {
+         CLOSED.store(true, Relaxed);
+         if let Some(run) = RUN.get()
+diff --git a/crates/larp-gpu/src/dlssfg.rs b/crates/larp-gpu/src/dlssfg.rs
+index d540425..863622a 100644
+--- a/crates/larp-gpu/src/dlssfg.rs
++++ b/crates/larp-gpu/src/dlssfg.rs
+@@ -373,6 +373,40 @@ fn asked() -> u32 {
+     ASKED.load(Relaxed)
+ }
+ 
++// Requested count excludes the title's own frame. Do not guess whether DLSS
++// has a lower cap until the runtime has actually established one.
++pub(crate) fn dimas_request() -> (&'static str, u32, Option<&'static str>) {
++    let count = asked();
++    if count == 0 {
++        return ("off", 0, None);
++    }
++    let request = match ASKED_GENERATOR.load(Relaxed) {
++        1 => "dlss",
++        2 => "fsr",
++        3 => "xess",
++        _ => "auto",
++    };
++    let generator = chosen();
++    let reason = if request == "xess" {
++        if !crate::xefg::presents() {
++            Some("fg_unavailable")
++        } else {
++            crate::xefg::capped().map(|_| "fg_capped")
++        }
++    } else if GAVE_UP[generator.index()].get().is_some() {
++        Some("fg_stopped")
++    } else if !can(generator) {
++        Some("fg_unavailable")
++    } else if generator == Generator::Dlss && crate::streamline::stepped_down_max().is_some_and(|max| max < count) {
++        Some("driver_cap")
++    } else if (generator == Generator::Fsr || DLSS_MOST_SETTLED.load(Relaxed)) && wanted().1 < count {
++        Some("fg_capped")
++    } else {
++        None
++    };
++    (request, count, reason)
++}
++
+ /// The generator asked for, and the count asked for within what it offers.
+ /// For XeSS, 0 (FSR's, which turns the layer's generation off): that is
+ /// Intel's swap chain (`crate::xefg`), taken at startup, and the layer's
+@@ -1248,6 +1282,7 @@ struct Made {
+ 
+ /// FSR's context, AMD's runtime's, and what it was made for.
+ struct Feature {
++    provider: crate::host::dimas_gpu::Provider,
+     context: crate::fsrfg::Context,
+     made_for: Made,
+ }
+@@ -1620,6 +1655,7 @@ impl Presenting {
+         let (sync_interval, flags) = crate::host::present_params();
+         let reflex_frame = reflex_present_frame(mark_reflex, crate::reflex::presenting_frame());
+         crate::reflex::present_call_begin(reflex_frame);
++        crate::antilag2::before_present(matches!(shown, Shown::Generated(_)));
+         let entered = Instant::now();
+         // SAFETY: the submitted list fills the current buffer of this swap chain.
+         let hr = unsafe { self.swap_chain.Present(sync_interval, flags) };
+@@ -1628,6 +1664,7 @@ impl Presenting {
+         crate::host::presented(hr);
+         ATTEMPTS.fetch_add(1, Relaxed);
+         if hr.0 == 0 && matches!(shown, Shown::Generated(_)) {
++            crate::host::dimas_gpu::fsr_presented(self.feature.as_ref().map(|f| f.provider).unwrap_or_default());
+             GENERATED_PRESENTED.fetch_add(1, Relaxed);
+         }
+         match hr.0 {
+@@ -1780,7 +1817,8 @@ fn make_feature(made: Made) -> Option<Feature> {
+         card_memory_mb = context.memory / (1 << 20),
+         "FSR frame generation: context made"
+     );
+-    Some(Feature { context, made_for: made })
++    let provider = crate::host::dimas_gpu::Provider::parse(&context.provider);
++    Some(Feature { provider, context, made_for: made })
+ }
+ 
+ /// A plane the title lays over its picture (a title texture's host copy)
+@@ -2267,13 +2305,17 @@ fn note_streamline(active: u32, continuous: bool, state: Option<(u32, u32, u32)>
+     let history = recent_presents(SL_PRESENTS.load(Relaxed), continuous, state);
+     SL_PRESENTS.store(history, Relaxed);
+     let presented = (history & 0xff) as u32;
++    crate::host::dimas_gpu::proxy_presented(crate::dlss::DLSS, presented, active + 1);
+     OBSERVED.shown(Backend::Dlss, presented.min(active + 1));
+ }
+ 
+ /// Streamline shows no generated frames from here: off, paused, failed,
+ /// set anew or resized.
+ fn forget_streamline() {
+-    SL_PRESENTS.store(0, Relaxed);
++    if SL_PRESENTS.swap(0, Relaxed) != 0 {
++        // The final DLSS present was never observed by the next frame.
++        crate::host::dimas_gpu::gap();
++    }
+     OBSERVED.clear();
+ }
+ 
+diff --git a/crates/larp-gpu/src/fsr.rs b/crates/larp-gpu/src/fsr.rs
+index 1dff3dd..5ef11c7 100644
+--- a/crates/larp-gpu/src/fsr.rs
++++ b/crates/larp-gpu/src/fsr.rs
+@@ -137,6 +137,7 @@ pub fn version() -> Option<String> {
+ /// ([`crate::host::HostList::hold`]), let go once it has run: the runtime
+ /// releases its resources at once.
+ struct Runtime {
++    provider: crate::host::dimas_gpu::Provider,
+     /// One caller at a time (`crate::ffx::Api`).
+     context: Mutex<Upscaler>,
+ }
+@@ -295,9 +296,10 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
+         runs = running.as_deref().unwrap_or("?"),
+         "FSR: the title's upscaler context made"
+     );
++    let provider = crate::host::dimas_gpu::Provider::parse(running.as_deref().unwrap_or_default());
+     *RUNNING.lock().unwrap_or_else(|e| e.into_inner()) = running;
+     let upscaler = Upscaler { handle: context, gap: false };
+-    (Context { runtime: Some(Arc::new(Runtime { context: Mutex::new(upscaler) })) }, ffx::OK)
++    (Context { runtime: Some(Arc::new(Runtime { provider, context: Mutex::new(upscaler) })) }, ffx::OK)
+ }
+ 
+ /// `ffxQuery` on an FSR context: the jitter phase count, jitter offset and
+@@ -475,6 +477,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
+             once_failed("dispatching", result);
+             return;
+         }
++        crate::host::dimas_gpu::upscale(crate::dlss::FSR, runtime.provider, title.render, title.upscale);
+         EVALUATED.fetch_add(1, Relaxed);
+         code = ffx::OK;
+         // The frame's depth, motion vectors and camera, for the frame
+diff --git a/crates/larp-gpu/src/fsr/history_tests.rs b/crates/larp-gpu/src/fsr/history_tests.rs
+index c100b32..2cf9174 100644
+--- a/crates/larp-gpu/src/fsr/history_tests.rs
++++ b/crates/larp-gpu/src/fsr/history_tests.rs
+@@ -3,6 +3,7 @@ use super::*;
+ fn runtime() -> std::mem::ManuallyDrop<Runtime> {
+     // This stub owns no SDK context to destroy.
+     std::mem::ManuallyDrop::new(Runtime {
++        provider: Default::default(),
+         context: Mutex::new(Upscaler {
+             handle: std::ptr::null_mut(),
+             gap: false,
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index 9b57c63..a1a06f7 100644
+index 9b57c63..78f3e08 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
-@@ -18199,6 +18199,32 @@ fn hitch_copy_samples_straddle_the_second_counter_reset() {
+@@ -2513,6 +2513,11 @@ pub(crate) fn offline_host() -> Result<&'static Host, &'static str> {
+     host_for(HostUse::ShaderPreparation)
+ }
+ 
++/// Optional input helpers must never create a D3D12 device.
++pub(crate) fn initialized_device() -> Option<&'static Host> {
++    HOST.get()?.as_ref().ok()
++}
++
+ /// The host GPU, created on first use. Optional hooks can probe this.
+ pub(crate) fn host() -> Option<&'static Host> {
+     host_for(HostUse::Gameplay).ok()
+@@ -18199,6 +18204,479 @@ fn hitch_copy_samples_straddle_the_second_counter_reset() {
      assert_eq!(copies.sample([5, 6]), [5, 6]);
  }
  
++// Dimas: observations are independent of diagnostics counters (which are compiled
++// out in release profiles) and the overlay's visual grace period on focus changes.
++// No SDK calls, logging, allocation, IO or locks on the per-frame path.
++pub(crate) mod dimas_gpu {
++    use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::{AcqRel, Acquire, Relaxed, Release}};
++
++    use crate::dlss::{DLSS, FSR, XESS};
++
++    const UNKNOWN: &str = "unknown";
++    const MIXED: u64 = u64::MAX;
++
++    // Encode only a dotted numeric version from the queried context's provider
++    // name. Never serialize arbitrary SDK text, offered versions, or DLL metadata.
++    #[derive(Clone, Copy, Default)]
++    pub(crate) struct Provider(u64);
++
++    impl Provider {
++        pub(crate) fn parse(name: &str) -> Self {
++            for part in name.split(|c: char| !c.is_ascii_digit() && c != '.') {
++                let version = part.trim_matches('.');
++                let fields: Vec<_> = version.split('.').collect();
++                if !(2..=4).contains(&fields.len()) {
++                    continue;
++                }
++                let mut bits = fields.len() as u64;
++                for (i, field) in fields.iter().enumerate() {
++                    let Ok(n @ 0..=4095) = field.parse::<u16>() else { return Self::default() };
++                    bits |= u64::from(n) << (4 + i * 12);
++                }
++                return Self(bits);
++            }
++            Self::default()
++        }
++
++        fn text(self) -> String {
++            let count = self.0 & 15;
++            if !(2..=4).contains(&count) {
++                return UNKNOWN.into();
++            }
++            (0..count)
++                .map(|i| ((self.0 >> (4 + i * 12)) & 4095).to_string())
++                .collect::<Vec<_>>()
++                .join(".")
++        }
++    }
++
++    // "host: ... fps" reports just the last second. Accumulate the counters
++    // over exactly the same window as the chronological CSV and percentiles.
++    #[derive(Default)]
++    pub(super) struct Totals {
++        frames: u32,
++        draws: u64,
++        min_draws: Option<f64>,
++        dropped: u64,
++        making: u64,
++        focus: u8,
++    }
++
++    impl Totals {
++        // Only a coarse state is recorded. Never emit a handle, a PID, or the
++        // name of another application. Sample alongside the existing 1 Hz counters.
++        pub(super) fn sample_focus(&mut self, focused: Option<bool>) {
++            self.focus |= match focused {
++                Some(true) => 1,
++                Some(false) => 2,
++                None => 4,
++            };
++        }
++
++        fn focus_name(&self) -> &'static str {
++            match self.focus {
++                1 => "active",
++                2 => "background",
++                0 | 4 => UNKNOWN,
++                _ => "mixed",
++            }
++        }
++
++        pub(super) fn sample(&mut self, frames: u32, draws: u64, dropped: u64, making: u64) {
++            if frames == 0 {
++                return;
++            }
++            let average = draws as f64 / f64::from(frames);
++            self.min_draws = Some(self.min_draws.map_or(average, |old| old.min(average)));
++            self.frames += frames;
++            self.draws += draws;
++            self.dropped += dropped;
++            self.making = self.making.max(making);
++        }
++    }
++
++    fn above(times: &[u32], threshold_us: u32) -> usize {
++        times.len() - times.partition_point(|&us| us <= threshold_us)
++    }
++
++    fn percentile(times: &[u32], p: f64) -> String {
++        if times.len() < 2 {
++            return UNKNOWN.into();
++        }
++        let i = ((times.len() - 1) as f64 * p).round() as usize;
++        format!("{:.3}", f64::from(times[i]) / 1000.0)
++    }
++
++    // One word per observation. A switch of backend or version in a window
++    // must not silently attribute the entire interval to the last one seen.
++    #[derive(Default)]
++    struct Seen(AtomicU64);
++
++    impl Seen {
++        fn note(&self, kind: u32, version: Provider) {
++            let value = u64::from(kind) | (version.0 << 8);
++            let mut old = self.0.load(Relaxed);
++            while old != value && old != MIXED {
++                let new = if old == 0 { value } else { MIXED };
++                match self.0.compare_exchange_weak(old, new, Release, Relaxed) {
++                    Ok(_) => break,
++                    Err(actual) => old = actual,
++                }
++            }
++        }
++
++        fn take(&self) -> (&'static str, String) {
++            Self::describe(self.0.swap(0, Relaxed))
++        }
++
++        fn describe(value: u64) -> (&'static str, String) {
++            let kind = match value & 255 {
++                n if n == u64::from(DLSS) => "dlss",
++                n if n == u64::from(FSR) => "fsr",
++                n if n == u64::from(XESS) => "xess",
++                255 => "mixed",
++                _ => UNKNOWN,
++            };
++            (kind, Provider(value >> 8).text())
++        }
++    }
++
++    // A dispatch can finish on another thread while Present drains the window.
++    // Use the last successful size only if the provider and size were sampled
++    // in the same even epoch. On overlap, omit dimensions instead of waiting.
++    #[derive(Default)]
++    struct Scaling {
++        epoch: AtomicU64,
++        backend: Seen,
++        sizes: AtomicU64,
++    }
++
++    impl Scaling {
++        fn note(&self, kind: u32, version: Provider, sizes: u64) {
++            let start = self.epoch.load(Relaxed);
++            if start & 1 != 0 || self.epoch.compare_exchange(start, start.wrapping_add(1), AcqRel, Relaxed).is_err() {
++                self.backend.0.store(MIXED, Relaxed);
++                return;
++            }
++            self.sizes.store(sizes, Release);
++            self.backend.note(kind, version);
++            self.epoch.store(start.wrapping_add(2), Release);
++        }
++
++        fn take(&self) -> (&'static str, String, u64) {
++            let start = self.epoch.load(Acquire);
++            let sizes = self.sizes.load(Acquire);
++            let value = self.backend.0.swap(0, AcqRel);
++            let stable = start & 1 == 0 && self.epoch.load(Acquire) == start;
++            let (kind, version) = Seen::describe(value);
++            let valid = stable && !matches!(kind, UNKNOWN | "mixed");
++            (kind, version, if valid { sizes } else { 0 })
++        }
++    }
++
++    static SCALE: Scaling = Scaling {
++        epoch: AtomicU64::new(0),
++        backend: Seen(AtomicU64::new(0)),
++        sizes: AtomicU64::new(0),
++    };
++    static FG: Seen = Seen(AtomicU64::new(0));
++    static PRESENTS: AtomicU64 = AtomicU64::new(0);
++    static FSR_EXTRA: AtomicU64 = AtomicU64::new(0);
++    static PROXY_EXTRA: AtomicU64 = AtomicU64::new(0);
++    static NR: AtomicU64 = AtomicU64::new(0);
++    static INCOMPLETE: AtomicBool = AtomicBool::new(false);
++
++    pub(crate) fn upscale(kind: u32, version: Provider, render: [u32; 2], output: [u32; 2]) {
++        let sizes = crate::dlss::pack_sizes([render[0], render[1], output[0], output[1]]);
++        SCALE.note(kind, version, sizes);
++    }
++
++    pub(super) fn neural_frame() {
++        NR.fetch_add(1, Relaxed);
++    }
++
++    pub(super) fn present(ok: bool) {
++        if ok {
++            PRESENTS.fetch_add(1, Relaxed);
++        } else {
++            gap();
++        }
++    }
++
++    pub(crate) fn gap() {
++        INCOMPLETE.store(true, Relaxed);
++    }
++
++    // AMD's interpolation path calls Present once per picture. A generated
++    // frame therefore contributes to generated, but never a second time to FPS.
++    pub(crate) fn fsr_presented(provider: Provider) {
++        FG.note(FSR, provider);
++        FSR_EXTRA.fetch_add(1, Relaxed);
++    }
++
++    // Streamline reports its preceding present. Only use continuous readings,
++    // excluding reset windows and counts supplied by the F9 grace estimate.
++    pub(crate) fn proxy_presented(kind: u32, shown: u32, maximum: u32) {
++        if !(1..=maximum).contains(&shown) {
++            gap();
++        } else if shown > 1 {
++            FG.note(kind, Provider::default());
++            PROXY_EXTRA.fetch_add(u64::from(shown - 1), Relaxed);
++        }
++    }
++
++    #[derive(Default)]
++    struct Window {
++        frames: u32,
++        presents: u64,
++        fsr_extra: u64,
++        proxy_extra: u64,
++        incomplete: bool,
++    }
++
++    impl Window {
++        fn take(frames: u32) -> Self {
++            Self {
++                frames,
++                presents: PRESENTS.swap(0, Relaxed),
++                fsr_extra: FSR_EXTRA.swap(0, Relaxed),
++                proxy_extra: PROXY_EXTRA.swap(0, Relaxed),
++                incomplete: INCOMPLETE.swap(false, Relaxed),
++            }
++        }
++
++        fn measured(&self, seconds: f64) -> Option<(f64, u64)> {
++            if self.incomplete || self.presents == 0 || self.fsr_extra > self.presents || !seconds.is_finite() || seconds <= 0.0 {
++                return None;
++            }
++            let count = self.presents.checked_add(self.proxy_extra)?;
++            Some((count as f64 / seconds, self.fsr_extra + self.proxy_extra))
++        }
++    }
++
++    fn fallback(
++        scale_req: &str,
++        scale: &str,
++        fg_req: &str,
++        fg: &str,
++        reason: Option<&str>,
++    ) -> &'static str {
++        if reason.is_some() {
++            return "yes";
++        }
++        let consistent = |request: &str, observed: &str| match request {
++            "off" => matches!(observed, "off" | UNKNOWN),
++            "auto" => matches!(observed, "dlss" | "fsr" | "xess"),
++            _ => request == observed,
++        };
++        if consistent(scale_req, scale) && consistent(fg_req, fg) { "no" } else { UNKNOWN }
++    }
++
++    pub(super) fn report(totals: Totals, times: &[u32], seconds: f64, batch: u64) {
++        let sample = Window::take(totals.frames);
++        let (scale, scale_ver, size) = SCALE.take();
++        let (mut fg, fg_ver) = FG.take();
++        let nr_frames = NR.swap(0, Relaxed);
++        if !tracing::enabled!(target: "larp_gpu::host", tracing::Level::INFO) || seconds <= 0.0 || sample.frames == 0 {
++            return;
++        }
++        let (scale_req, scale_reason) = crate::dlss::dimas_request();
++        let (fg_req, fg_extra_req, fg_reason) = crate::dlssfg::dimas_request();
++        let (reflex_req, reflex, reflex_reason) = crate::reflex::dimas_request();
++        let (antilag_req, antilag, antilag_reason) = crate::antilag2::telemetry(sample.fsr_extra > 0);
++        if fg_req == "off" && fg == UNKNOWN && !sample.incomplete {
++            fg = "off";
++        }
++        let (present_fps, generated) = sample.measured(seconds).map_or_else(
++            || (UNKNOWN.into(), UNKNOWN.into()),
++            |(fps, extra)| (format!("{fps:.2}"), extra.to_string()),
++        );
++        let (budget_mib, vram_mib) = super::initialized_device().and_then(|h| h.video_memory_groups()).map_or_else(
++            || (UNKNOWN.into(), UNKNOWN.into()),
++            |[[budget, usage, ..], _]| ((budget >> 20).to_string(), (usage >> 20).to_string()),
++        );
++        let reason = scale_reason.or(fg_reason);
++        let fallback = fallback(scale_req, scale, fg_req, fg, reason);
++        let (render, output) = (size != 0)
++            .then(|| crate::dlss::unpack_sizes(size))
++            .map_or_else(
++                || (UNKNOWN.into(), UNKNOWN.into()),
++                |[w, h, ow, oh]| (format!("{w}x{h}"), format!("{ow}x{oh}")),
++            );
++        // Delivered at the runtime/API boundary, never a physical scan-out or
++        // a latency measurement. No raw device identifiers or paths.
++        tracing::info!(target: "larp_gpu::host",
++            "DIMAS_GPU_V1 scale_req={scale_req} scale={scale} scale_ver={scale_ver} \
++             fg_req={fg_req} fg={fg} fg_ver={fg_ver} reflex_req={reflex_req} reflex={reflex} \
++             vram_mib={vram_mib} budget_mib={budget_mib} base_fps={:.2} present_fps={present_fps} \
++             generated={generated} fallback={fallback} reason={} reflex_reason={} batch={batch} \
++             window_ms={:.3} frames={} fg_extra_req={fg_extra_req} nr_frames={nr_frames} render={render} output={output} \
++             draws={:.2} min_draws={:.2} dropped={} making={} intervals={} p50_ms={} p95_ms={} p99_ms={} \
++             antilag_req={antilag_req} antilag={antilag} antilag_reason={antilag_reason} over50={} over100={} focus={}",
++            f64::from(sample.frames) / seconds,
++            reason.unwrap_or("none"),
++            reflex_reason.unwrap_or("none"),
++            seconds * 1000.0,
++            sample.frames,
++            totals.draws as f64 / f64::from(sample.frames),
++            totals.min_draws.unwrap_or_default(),
++            totals.dropped,
++            totals.making,
++            times.len(),
++            percentile(times, 0.50),
++            percentile(times, 0.95),
++            percentile(times, 0.99),
++            above(times, 50_000),
++            above(times, 100_000),
++            totals.focus_name(),
++        );
++    }
++
++    #[cfg(test)]
++    mod tests {
++        use super::*;
++
++        #[test]
++        fn dimas_focus_is_scoped_to_a_reporting_window() {
++            let mut totals = Totals::default();
++            assert_eq!(totals.focus_name(), UNKNOWN);
++            totals.sample_focus(Some(true));
++            totals.sample_focus(Some(true));
++            assert_eq!(totals.focus_name(), "active");
++            totals.sample_focus(Some(false));
++            assert_eq!(std::mem::take(&mut totals).focus_name(), "mixed");
++            totals.sample_focus(Some(false));
++            assert_eq!(std::mem::take(&mut totals).focus_name(), "background");
++            totals.sample_focus(None);
++            assert_eq!(totals.focus_name(), UNKNOWN);
++            totals.sample_focus(Some(false));
++            assert_eq!(totals.focus_name(), "mixed");
++        }
++
++        #[test]
++        fn dimas_tracks_the_whole_csv_batch_instead_of_the_last_second() {
++            let mut totals = Totals::default();
++            totals.sample(240, 240 * 200, 1, 9);
++            totals.sample(40, 40 * 3700, 0, 0);
++            assert_eq!(totals.frames, 280);
++            assert_eq!(totals.draws, 196000);
++            assert_eq!(totals.min_draws, Some(200.0));
++            assert_eq!((totals.dropped, totals.making), (1, 9));
++            let intervals = [50_000, 50_001, 99_999, 100_000, 100_001];
++            assert_eq!(above(&intervals, 50_000), 4);
++            assert_eq!(above(&intervals, 100_000), 1);
++            assert_eq!(above(&[], 50_000), 0);
++            assert_eq!(percentile(&[1], 0.50), UNKNOWN);
++            assert_eq!(percentile(&[1000, 1567, 2200], 0.50), "1.567");
++            assert_eq!(percentile(&[1000, 1567, 2200], 0.99), "2.200");
++        }
++
++        #[test]
++        fn dimas_provider_uses_only_numeric_versions_and_preserves_zeros() {
++            for (label, expected) in [
++                ("FSR Upscaling 4.1.2", "4.1.2"),
++                ("FSR3 Frame Generation (3.1.0.456)", "3.1.0.456"),
++                ("AMD v4.0", "4.0"),
++                ("?", UNKNOWN),
++                ("driver", UNKNOWN),
++                ("version 4..1", UNKNOWN),
++                ("FG 1.2.3.4.5", UNKNOWN),
++            ] {
++                assert_eq!(Provider::parse(label).text(), expected);
++            }
++        }
++
++        #[test]
++        fn dimas_silent_or_switching_contexts_are_not_active_providers() {
++            let seen = Seen::default();
++            let v = Provider::parse("FSR 4.1.2");
++            assert_eq!(seen.take().0, UNKNOWN);
++            seen.note(FSR, v);
++            seen.note(FSR, v);
++            assert_eq!(seen.take(), ("fsr", String::from("4.1.2")));
++            assert_eq!(seen.take().0, UNKNOWN);
++            seen.note(FSR, v);
++            seen.note(DLSS, Provider::default());
++            assert_eq!(seen.take().0, "mixed");
++            seen.note(FSR, v);
++            seen.note(FSR, Provider::parse("FSR 3.1.5"));
++            assert_eq!(seen.take().0, "mixed");
++        }
++
++        #[test]
++        fn dimas_only_pairs_observed_providers_with_stable_sizes() {
++            let s = Scaling::default();
++            let version = Provider::parse("FSR 4.1.2");
++            let first = crate::dlss::pack_sizes([1280, 720, 1920, 1080]);
++            let next = crate::dlss::pack_sizes([1920, 1080, 3840, 2160]);
++            s.note(FSR, version, first);
++            assert_eq!(s.take(), ("fsr", String::from("4.1.2"), first));
++            assert_eq!(s.take().2, 0);
++            s.note(FSR, version, first);
++            s.note(DLSS, Provider::default(), next);
++            assert_eq!(s.take(), ("mixed", String::from(UNKNOWN), 0));
++            s.note(FSR, version, first);
++            // Suspend a second dispatch after publishing its size but before
++            // publishing its provider. No window can borrow the new size.
++            let old = s.epoch.fetch_add(1, AcqRel);
++            s.sizes.store(next, Release);
++            assert_eq!(s.take(), ("fsr", String::from("4.1.2"), 0));
++            s.note(XESS, Provider::default(), next);
++            assert_eq!(s.take(), ("mixed", String::from(UNKNOWN), 0));
++            s.backend.note(DLSS, Provider::default());
++            s.epoch.store(old + 2, Release);
++            assert_eq!(s.take(), ("dlss", String::from(UNKNOWN), next));
++        }
++
++        #[test]
++        fn dimas_runtime_presents_do_not_double_count_fsr() {
++            let fsr = Window { frames: 300, presents: 570, fsr_extra: 270, ..Window::default() };
++            assert_eq!(fsr.measured(5.0), Some((114.0, 270)));
++            let dlss = Window { frames: 300, presents: 300, proxy_extra: 270, ..Window::default() };
++            assert_eq!(dlss.measured(5.0), Some((114.0, 270)));
++            assert_eq!(Window { incomplete: true, ..dlss }.measured(5.0), None);
++            assert_eq!(Window::default().measured(5.0), None);
++            assert_eq!(fsr.measured(0.0), None);
++            assert_eq!(fsr.measured(f64::NAN), None);
++        }
++
++        #[test]
++        fn dimas_missing_dispatch_is_not_itself_proof_of_driver_fallback() {
++            assert_eq!(fallback("fsr", "fsr", "off", "off", None), "no");
++            assert_eq!(fallback("fsr", UNKNOWN, "off", "off", None), UNKNOWN);
++            assert_eq!(fallback("fsr", "fsr", "off", "off", Some("native_limit")), "yes");
++            assert_eq!(fallback("fsr", "fsr", "fsr", UNKNOWN, None), UNKNOWN);
++            assert_eq!(fallback("auto", "dlss", "auto", "fsr", None), "no");
++        }
++    }
++}
++
 +// Remaster: transfer chronological intervals in batches, never wait for disk on Present.
 +fn remaster_capture() -> Option<std::sync::mpsc::SyncSender<(u64, Vec<u32>)>> {
 +    use std::io::Write;
@@ -95,35 +835,40 @@ index 9b57c63..a1a06f7 100644
  /// The frame rate, shown in the window's caption every second and logged
  /// every few seconds.
  struct Meter {
-@@ -18213,6 +18239,9 @@ struct Meter {
+@@ -18213,6 +18691,10 @@ struct Meter {
      /// ([`Meter::intervals_line`]).
      presented: Option<std::time::Instant>,
      intervals: Vec<u32>,
 +    capture: Option<std::sync::mpsc::SyncSender<(u64, Vec<u32>)>>,
 +    capture_batch: u64,
++    dimas: dimas_gpu::Totals,
 +    interval_steps: Vec<u32>,
      prep_copies: HitchCopies,
      back_copies: HitchCopies,
      /// The caption the window had, once read.
-@@ -18239,6 +18268,9 @@ impl Meter {
+@@ -18239,6 +18721,10 @@ impl Meter {
              logged: now,
              presented: None,
              intervals: Vec::new(),
 +            capture: remaster_capture(),
 +            capture_batch: 0,
++            dimas: dimas_gpu::Totals::default(),
 +            interval_steps: Vec::new(),
              prep_copies: HitchCopies::default(),
              back_copies: HitchCopies::default(),
              caption: None,
-@@ -18254,8 +18286,17 @@ impl Meter {
+@@ -18252,10 +18738,19 @@ impl Meter {
+     /// not say. The title moves its world by the time its frame before took,
+     /// so what shows as uneven motion is the change from
      /// one time to the next.
-     fn intervals_line(&mut self) {
+-    fn intervals_line(&mut self) {
++    fn intervals_line(&mut self, seconds: f64) {
          let mut times = std::mem::take(&mut self.intervals);
-+        if let Some(tx) = &self.capture {
-+            self.capture_batch += 1;
-+            if tx.try_send((self.capture_batch, times.clone())).is_err() {
-+                tracing::warn!("remaster: dropped a metrics batch");
-+            }
++        self.capture_batch += 1;
++        if let Some(tx) = &self.capture
++            && tx.try_send((self.capture_batch, times.clone())).is_err()
++        {
++            tracing::warn!(batch = self.capture_batch, "remaster: dropped a metrics batch");
 +        }
          if times.len() >= 2 {
 -            let mut steps: Vec<u32> = times.windows(2).map(|w| w[0].abs_diff(w[1])).collect();
@@ -134,7 +879,7 @@ index 9b57c63..a1a06f7 100644
              times.sort_unstable();
              steps.sort_unstable();
              let at = |sorted: &[u32], share: f64| {
-@@ -18264,17 +18305,19 @@ impl Meter {
+@@ -18264,19 +18759,22 @@ impl Meter {
              tracing::info!(
                  "times between presents over {} frames: shortest {:.1} ms, median {:.1}, 95th percentile {:.1}, 99th \
                   {:.1}, longest {:.1}; change from one to the next: median {:.1} ms, 95th percentile {:.1}, largest {:.1}; \
@@ -157,7 +902,161 @@ index 9b57c63..a1a06f7 100644
 +                times.len() - times.partition_point(|&us| us <= 50_000),
              );
          }
++        dimas_gpu::report(std::mem::take(&mut self.dimas), &times, seconds, self.capture_batch);
          times.clear();
+         self.intervals = times;
+     }
+@@ -18383,6 +18881,10 @@ impl Meter {
+         let [copy_ms, copy_mb] = [0, 1].map(|i| prep[i] as f64 / [1e3, 1e6][i] / frames);
+         let [back_ms, back_mb] = [0, 1].map(|i| back[i] as f64 / [1e3, 1e6][i] / frames);
+         let dropped_count = crate::draw::take_dropped();
++        // SAFETY: read-only comparison with the title window on the present thread.
++        let foreground = unsafe { GetForegroundWindow() };
++        self.dimas.sample_focus((!hwnd.0.is_null() && !foreground.0.is_null()).then_some(foreground == hwnd));
++        self.dimas.sample(interval_frames, interval_draws, dropped_count, crate::pipeline::making());
+         let dropped = dropped_count as f64 / frames;
+         self.plots.taken(&TAKEN_EACH_SECOND);
+         let indirect_count = crate::list::take_indirect();
+@@ -18562,9 +19064,10 @@ impl Meter {
+         // Over the same frames as the counts above.
+         #[cfg(feature = "diagnostics")]
+         let drops = crate::pipeline::take_drops();
+-        if self.logged.elapsed() >= std::time::Duration::from_secs(5) {
+-            self.logged = std::time::Instant::now();
+-            self.intervals_line();
++        if now.duration_since(self.logged) >= std::time::Duration::from_secs(5) {
++            let seconds = now.duration_since(self.logged).as_secs_f64();
++            self.logged = now;
++            self.intervals_line(seconds);
+             crate::submitahead::line(frames);
+             crate::reflex::line();
+             #[cfg(feature = "diagnostics")]
+@@ -18859,6 +19362,9 @@ impl Host {
+         // Select one scene for generation, both warp paths, readbacks and direct
+         // presentation. The title keeps its unmodified image and temporal history.
+         let enhanced = crate::dlss::nr::present(self, shown, size, format);
++        if enhanced.is_some() {
++            dimas_gpu::neural_frame();
++        }
+         let shown = enhanced.as_deref().unwrap_or(shown);
+         let texture = &shown.texture;
+         // Frame generation shows the frame itself, behind the frames it
+@@ -18870,6 +19376,9 @@ impl Host {
+         let xefg = crate::xefg::presents();
+         crate::sharpen::trim_disabled();
+         crate::framewarp::trim_disabled();
++        // Queue work is submitted. Mark once, before the manual FG path
++        // decides whether this title frame needs additional pictures.
++        crate::antilag2::end_frame();
+         let dlssfg_t0 = std::time::Instant::now();
+         let dlssfg_presented = !xefg && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, size, size, format, read_now);
+         note_hitch_us(HITCH_DLSSFG, dlssfg_t0.elapsed().as_micros() as u64);
+@@ -19044,6 +19553,7 @@ impl Host {
+                 let reflex_frame = crate::reflex::presenting_frame();
+                 let present_t0 = std::time::Instant::now();
+                 crate::reflex::present_call_begin(reflex_frame);
++                crate::antilag2::before_present(false);
+                 let hr = p.swap_chain.Present(sync_interval, flags);
+                 crate::reflex::present_call_end(reflex_frame);
+                 presented(hr);
+@@ -19198,6 +19708,13 @@ impl Host {
+             } else {
+                 tracing::info!("display mode: windowed");
+             }
++            // Transfer launch focus just once, on the presentation window's
++            // own thread. A resize, Alt+Tab, or restored focus never retries it.
++            if std::env::var_os("REMASTER_PLAY_TICK").is_some()
++                && !PLAY_QUEUED.swap(true, Ordering::Relaxed)
++            {
++                let _ = PostMessageW(Some(hwnd), WM_APP_BORDERLESS, WPARAM(AFTER_PLAY), LPARAM(0));
++            }
+             let copy = self.new_list()?;
+             copy.close();
+             tracing::info!(
+@@ -19502,6 +20019,10 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
+ /// said once for each result, since a swap chain that shows nothing says
+ /// why only there.
+ pub(crate) fn presented(result: windows::core::HRESULT) {
++    if result.0 < 0 {
++        crate::antilag2::device_error();
++    }
++    dimas_gpu::present(result.0 == 0);
+     crate::overlay::perf::presented();
+     if result.0 == 0 {
+         return;
+@@ -20757,6 +21278,12 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
+         CHECK_FULLSCREEN.store(true, Ordering::Relaxed);
+     }
+     if message == WM_APP_BORDERLESS && hwnd as usize == shown {
++        if wparam == AFTER_PLAY {
++            if shown != 0 && PLAY_QUEUED.load(Ordering::Relaxed) && !PLAY_HANDLED.swap(true, Ordering::Relaxed) {
++                initial_play_focus(HWND(hwnd));
++            }
++            return true;
++        }
+         if wparam == REFIT {
+             refit_borderless(HWND(hwnd));
+             return true;
+@@ -20914,6 +21441,47 @@ static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize
+ /// `WM_APP_BORDERLESS` parameter: fit an already borderless window again
+ /// ([`refit_borderless`]).
+ const REFIT: usize = 3;
++const AFTER_PLAY: usize = 4;
++static PLAY_QUEUED: AtomicBool = AtomicBool::new(false);
++static PLAY_HANDLED: AtomicBool = AtomicBool::new(false);
++
++fn recent_play_request(play: u32, last_input: u32, now: u32) -> bool {
++    // Environment.TickCount, GetTickCount and LASTINPUTINFO use the same
++    // 32-bit clock. A more recent input means the user has moved on.
++    let elapsed = now.wrapping_sub(play);
++    elapsed <= 15_000 && now.wrapping_sub(last_input) >= elapsed
++}
++
++fn initial_play_focus(hwnd: HWND) {
++    use windows_sys::Win32::System::SystemInformation::GetTickCount;
++    use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO};
++
++    let Some(play) = std::env::var("REMASTER_PLAY_TICK").ok().and_then(|s| s.parse::<i32>().ok()) else {
++        return;
++    };
++    let mut input = LASTINPUTINFO { cbSize: std::mem::size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
++    // SAFETY: our own visible presentation window on its owning thread, with
++    // a properly sized LASTINPUTINFO. Windows can deny a foreground request.
++    // Never restore a minimized window or force focus after the user switched.
++    unsafe {
++        if GetForegroundWindow() == hwnd || !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
++            return;
++        }
++        if GetLastInputInfo(&mut input) != 0 && recent_play_request(play as u32, input.dwTime, GetTickCount()) {
++            let granted = SetForegroundWindow(hwnd).as_bool();
++            tracing::info!(granted, "Dimas: initial game window activation");
++        }
++    }
++}
++
++#[test]
++fn dimas_play_respects_input_after_launch_and_tick_rollover() {
++    assert!(recent_play_request(100, 90, 5_100));
++    assert!(!recent_play_request(100, 110, 5_100));
++    assert!(!recent_play_request(100, 90, 15_101));
++    assert!(recent_play_request(u32::MAX - 10, u32::MAX - 30, 100));
++    assert!(!recent_play_request(u32::MAX - 10, 50, 100));
++}
+ 
+ /// Fits `(sw, sh)` inside `(mw, mh)` preserving aspect ratio; returns `(ox, oy, w, h)`.
+ /// Bars of at most 1% of the monitor's side are not kept: stretching that
+diff --git a/crates/larp-gpu/src/lib.rs b/crates/larp-gpu/src/lib.rs
+index 460a157..cb75275 100644
+--- a/crates/larp-gpu/src/lib.rs
++++ b/crates/larp-gpu/src/lib.rs
+@@ -104,6 +104,7 @@ mod primitive;
+ pub mod query;
+ pub mod queue;
+ mod queues;
++mod antilag2;
+ pub mod reflex;
+ pub mod streamline;
+ pub mod regions;
 diff --git a/crates/larp-gpu/src/overlay.rs b/crates/larp-gpu/src/overlay.rs
 index 406490a..0e9b6a8 100644
 --- a/crates/larp-gpu/src/overlay.rs
@@ -170,6 +1069,143 @@ index 406490a..0e9b6a8 100644
  pub use places::{SettingsTransform, hide, settings_point, settings_point_is_current, settings_transform, show_settings};
  pub(crate) use copy::record;
  pub(crate) use places::{hide_alert, hide_corner, hide_top, menu_shown, show_notice, show_perf, show_progress, shown, top_shown};
+diff --git a/crates/larp-gpu/src/overlay/advisor.rs b/crates/larp-gpu/src/overlay/advisor.rs
+index 02adeee..ba8b8bb 100644
+--- a/crates/larp-gpu/src/overlay/advisor.rs
++++ b/crates/larp-gpu/src/overlay/advisor.rs
+@@ -581,9 +581,9 @@ impl Diagnosis {
+                 (what.into(), Some(format!("{:.1} GB left", gb(left))), "Close background apps")
+             }
+             Self::CompilingShaders { left } => (
+-                "Preparing shaders".into(),
+-                Some(format!("{} left", larp_overlay::count(left))),
+-                "Stutters should ease when this finishes",
++                "Preparando shaders".into(),
++                Some(format!("Restam {}", larp_overlay::count(left).replace(',', "."))),
++                "As pausas devem diminuir ao concluir",
+             ),
+             Self::FrameCap { cap } => {
+                 let tip = if cap < HIGHEST_CAP {
+@@ -806,6 +806,15 @@ impl Alerts {
+             _ => None,
+         }
+     }
++
++    // Keep the alert tracks intact. Only suppress a duplicate of the progress card.
++    fn visible_banner(&self, mode: Mode, diagnosis: &Diagnosis, progress: bool) -> Option<Notice> {
++        if progress && (self.shown == Some(AlertKind::Shaders)
++            || (self.shown.is_none() && matches!(diagnosis, Diagnosis::CompilingShaders { .. }))) {
++            return None;
++        }
++        self.banner(mode, diagnosis)
++    }
+ }
+ 
+ impl Cause {
+@@ -828,13 +837,13 @@ impl Cause {
+                 "The game may stutter or crash. Close background apps.".into(),
+             ),
+             Self::Shaders { left } => (
+-                format!("Preparing shaders, {} left", larp_overlay::count(left)),
+-                "The game may stutter or show objects late until the shaders are ready.".into(),
++                format!("Preparando shaders · Restam {}", larp_overlay::count(left).replace(',', ".")),
++                "Até terminar, pode haver pausas ou demora para exibir objetos.".into(),
+             ),
+         };
+         let keys = vec![
+-            KeyHint { keys: vec!["F10".into()], action: "Settings".into() },
+-            KeyHint { keys: vec![DISMISS_KEY.into()], action: "Dismiss".into() },
++            KeyHint { keys: vec!["F10".into()], action: "Ajustes".into() },
++            KeyHint { keys: vec![DISMISS_KEY.into()], action: "Ocultar".into() },
+         ];
+         Notice::Warning { headline, detail, keys }
+     }
+@@ -889,6 +898,10 @@ static STATE: Mutex<Shared> = Mutex::new(Shared { alerts: Alerts::new(), previou
+ pub fn hotkey() -> bool {
+     let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+     let mode = mode();
++    // A hidden shader reminder must not consume F11 or dismiss later memory warnings.
++    if mode == Mode::Auto && state.alerts.shown == Some(AlertKind::Shaders) && state.drawn.is_none() {
++        return false;
++    }
+     if !state.alerts.hotkey(mode) {
+         return false;
+     }
+@@ -986,9 +999,7 @@ fn tick(now: Instant, fps: Option<f32>) {
+     publish(Some(diagnosis));
+     let previous = state.alerts.shown;
+     state.alerts.step_sample(now, &sample, mode);
+-    // The bar would repeat the progress card right above it.
+-    let told = matches!(diagnosis, Diagnosis::CompilingShaders { .. }) && super::top_shown();
+-    let banner = state.alerts.banner(mode, &diagnosis).filter(|b| !(told && matches!(b, Notice::Limiter(_))));
++    let banner = state.alerts.visible_banner(mode, &diagnosis, super::top_shown());
+     if banner == state.drawn {
+         return;
+     }
+@@ -1566,6 +1577,25 @@ mod tests {
+         assert_eq!(shown[6], Some(AlertKind::Shaders));
+     }
+ 
++    #[test]
++    fn progress_hides_only_the_duplicate_shader_notice() {
++        let t0 = Instant::now();
++        let detail = Diagnosis::CompilingShaders { left: 1_002 };
++        let mut alerts = Alerts::default();
++        assert!(alerts.visible_banner(Mode::Always, &detail, true).is_none());
++        assert!(alerts.visible_banner(Mode::Always, &detail, false).is_some());
++        run(&mut alerts, t0, 10, [false, false, false, true], Mode::Auto);
++        assert!(alerts.visible_banner(Mode::Auto, &detail, true).is_none());
++        assert!(alerts.visible_banner(Mode::Auto, &detail, false).is_some());
++        for i in 0..3 {
++            let mut state = Alerts::default();
++            let mut active = [false, false, false, true];
++            active[i] = true;
++            run(&mut state, t0, 20, active, Mode::Auto);
++            assert!(matches!(state.visible_banner(Mode::Auto, &detail, true), Some(Notice::Warning { .. })));
++        }
++    }
++
+     #[test]
+     fn a_pause_in_presenting_never_counts_towards_an_alert() {
+         let t0 = Instant::now();
+@@ -1657,8 +1687,8 @@ mod tests {
+             "FPS drops, stutters and blurry textures are likely. Lower the texture quality or upscaling mode."
+         );
+         assert_eq!(keys, [
+-            KeyHint { keys: vec!["F10".into()], action: "Settings".into() },
+-            KeyHint { keys: vec![DISMISS_KEY.into()], action: "Dismiss".into() },
++            KeyHint { keys: vec!["F10".into()], action: "Ajustes".into() },
++            KeyHint { keys: vec![DISMISS_KEY.into()], action: "Ocultar".into() },
+         ]);
+     }
+ 
+@@ -1794,6 +1824,26 @@ mod tests {
+         assert_eq!(generation(), g);
+     }
+ 
++    #[test]
++    fn hidden_shader_notice_keeps_f11_for_the_title_and_later_warnings() {
++        let _globals = GLOBALS.lock().unwrap_or_else(|e| e.into_inner());
++        reset();
++        set_mode(Mode::Auto);
++        {
++            let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
++            run(&mut state.alerts, Instant::now(), 11, [false, false, false, true], Mode::Auto);
++            assert_eq!(state.alerts.shown, Some(AlertKind::Shaders));
++        }
++        assert!(!hotkey());
++        {
++            let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
++            assert!(!state.alerts.dismissed);
++            state.drawn = state.alerts.banner(Mode::Auto, &Diagnosis::CompilingShaders { left: 50 });
++        }
++        assert!(hotkey());
++        reset();
++    }
++
+     #[test]
+     fn reset_forgets_the_session_but_not_the_settings() {
+         let _globals = GLOBALS.lock().unwrap_or_else(|e| e.into_inner());
 diff --git a/crates/larp-gpu/src/overlay/copy.rs b/crates/larp-gpu/src/overlay/copy.rs
 index a6c35df..53584f9 100644
 --- a/crates/larp-gpu/src/overlay/copy.rs
@@ -350,6 +1386,297 @@ index 857bf7b..0e45abf 100644
  pub(crate) fn show_perf(view: PerfView) {
      Place::Corner.show(Scene::Perf(view));
  }
+diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
+index c90c19e..d07afc5 100644
+--- a/crates/larp-gpu/src/pipeline/make.rs
++++ b/crates/larp-gpu/src/pipeline/make.rs
+@@ -2469,24 +2469,24 @@ impl ProgressWindow {
+         if waiting == 0 {
+             self.last = Activity::default();
+             if of == 0 || listing {
+-                return ProgressText { headline: "Checking the shader cache", detail: None, meter: false };
++                return ProgressText { headline: "Verificando o cache", detail: None, meter: false };
+             }
+-            return ProgressText { headline: "Finishing up", detail: None, meter: true };
++            return ProgressText { headline: "Finalizando", detail: None, meter: true };
+         }
+         let loading = current.loading || self.last.loading;
+         let work = current.work.max(self.last.work);
+         self.last = current;
+         let (headline, detail) = if loading {
+             let detail = match work {
+-                ProgressWork::Compiling => Some("Compiling missing shaders"),
+-                ProgressWork::Building => Some("Preparing shaders"),
++                ProgressWork::Compiling => Some("Compilando shaders que faltam"),
++                ProgressWork::Building => Some("Preparando shaders"),
+                 _ => None,
+             };
+-            ("Loading shaders from the cache", detail)
++            ("Carregando shaders do cache", detail)
+         } else {
+             let headline = match work {
+-                ProgressWork::Compiling => "Compiling shaders",
+-                ProgressWork::Building | ProgressWork::Preparing | ProgressWork::Unknown => "Preparing shaders",
++                ProgressWork::Compiling => "Compilando shaders",
++                ProgressWork::Building | ProgressWork::Preparing | ProgressWork::Unknown => "Preparando shaders",
+             };
+             (headline, None)
+         };
+@@ -2573,11 +2573,14 @@ fn progress(baseline: ProgressCounts) {
+ fn progress_panel(text: ProgressText, made: u64, of: u64, pressure: Option<Pressure>) -> larp_overlay::Notice {
+     let warning = pressure.map(|Pressure { resource, slots }| {
+         let resource = match resource {
+-            super::MemoryLimit::Commit => "virtual memory",
+-            super::MemoryLimit::Ram => "free RAM",
++            super::MemoryLimit::Commit => "memória virtual",
++            super::MemoryLimit::Ram => "RAM livre",
+         };
+-        let workers = if slots == 1 { "worker" } else { "workers" };
+-        format!("Low on {resource}, up to {slots} {workers}")
++        if slots == 1 {
++            format!("Pouca {resource}. Uma tarefa por vez.")
++        } else {
++            format!("Pouca {resource}. Até {slots} tarefas em paralelo.")
++        }
+     });
+     larp_overlay::Notice::Progress {
+         headline: text.headline.into(),
+@@ -4250,10 +4253,10 @@ mod tests {
+     #[test]
+     fn pipeline_banner_uses_only_measured_activity() {
+         let empty = ProgressCounts::default();
+-        let loading = "Loading shaders from the cache";
+-        let preparing = "Preparing shaders";
+-        let compiling = "Compiling shaders";
+-        let missing = "Compiling missing shaders";
++        let loading = "Carregando shaders do cache";
++        let preparing = "Preparando shaders";
++        let compiling = "Compilando shaders";
++        let missing = "Compilando shaders que faltam";
+         for (counts, headline, detail) in [
+             (empty, preparing, None), // First long job, no result yet.
+             (ProgressCounts { passes: 4, ..empty }, preparing, None), // Includes manifest skips.
+@@ -4273,7 +4276,7 @@ mod tests {
+             assert_eq!(text, ProgressText { headline, detail, meter: true });
+         }
+         let mut window = ProgressWindow::new(empty);
+-        let checking = ProgressText { headline: "Checking the shader cache", detail: None, meter: false };
++        let checking = ProgressText { headline: "Verificando o cache", detail: None, meter: false };
+         for (of, listing) in [(0, true), (0, false), (10, true)] {
+             assert_eq!(window.tick(empty, 0, of, listing), checking);
+             assert!(matches!(progress_panel(checking, of, of, None), larp_overlay::Notice::Progress {
+@@ -4282,7 +4285,7 @@ mod tests {
+         }
+         assert_eq!(
+             window.tick(ProgressCounts { misses: 1, ..empty }, 0, 10, false),
+-            ProgressText { headline: "Finishing up", detail: None, meter: true }
++            ProgressText { headline: "Finalizando", detail: None, meter: true }
+         );
+     }
+ 
+@@ -4293,16 +4296,16 @@ mod tests {
+         let cold = ProgressCounts { misses: 12, ..baseline };
+         let warm = ProgressCounts { hits: 31, ..cold };
+         let first = window.tick(cold, 4, 12, false);
+-        assert_eq!(first.headline, "Compiling shaders");
++        assert_eq!(first.headline, "Compilando shaders");
+         let mixed = window.tick(warm, 4, 12, false);
+-        assert_eq!(mixed.headline, "Loading shaders from the cache");
+-        assert_eq!(mixed.detail, Some("Compiling missing shaders"));
++        assert_eq!(mixed.headline, "Carregando shaders do cache");
++        assert_eq!(mixed.detail, Some("Compilando shaders que faltam"));
+         let loading = window.tick(warm, 4, 12, false);
+         assert_eq!(loading.headline, mixed.headline);
+         assert_eq!(loading.detail, None);
+         assert_ne!(loading, mixed);
+         let stale = window.tick(warm, 4, 12, false);
+-        assert_eq!(stale.headline, "Preparing shaders");
++        assert_eq!(stale.headline, "Preparando shaders");
+         assert_eq!(stale.detail, None);
+     }
+ 
+@@ -4310,12 +4313,12 @@ mod tests {
+     fn pipeline_banner_resets_at_empty_samples_even_while_hidden() {
+         let mut window = ProgressWindow::new(ProgressCounts::default());
+         let cold = ProgressCounts { misses: 1, ..Default::default() };
+-        assert_eq!(window.tick(cold, 2, 2, false).headline, "Compiling shaders");
++        assert_eq!(window.tick(cold, 2, 2, false).headline, "Compilando shaders");
+         assert!(!pipeline_banner_visible("startup", true, false, false, 0, 2));
+         window.tick(cold, 0, 2, false);
+         let second = ProgressCounts { hits: 1, ..cold };
+         let text = window.tick(second, 1, 1, false);
+-        assert_eq!(text.headline, "Loading shaders from the cache");
++        assert_eq!(text.headline, "Carregando shaders do cache");
+         assert_eq!(text.detail, None);
+         assert!(pipeline_banner_visible("startup", false, false, true, 1, 1));
+     }
+@@ -4346,8 +4349,8 @@ mod tests {
+     #[test]
+     fn pipeline_banner_keeps_exact_counts_with_the_detail() {
+         let text = ProgressText {
+-            headline: "Loading shaders from the cache",
+-            detail: Some("Compiling missing shaders"),
++            headline: "Carregando shaders do cache",
++            detail: Some("Compilando shaders que faltam"),
+             meter: true,
+         };
+         for (made, of) in [(0, 0), (123_456, 654_321), (u64::MAX, u64::MAX)] {
+@@ -5109,15 +5112,15 @@ mod tests {
+         let p = Arc::new(Pending::new(Vec::new(), None));
+         assert_eq!(queue.push(&p, QUEUED), Some(true));
+         let text = ProgressText {
+-            headline: "Loading shaders from the cache",
+-            detail: Some("Preparing shaders"),
++            headline: "Carregando shaders do cache",
++            detail: Some("Preparando shaders"),
+             meter: true,
+         };
+         for (commit, phys, message) in [
+-            (1917, 6527, "Low on virtual memory, up to 2 workers"),
+-            (6527, 1917, "Low on free RAM, up to 2 workers"),
+-            (6527, 900, "Low on free RAM, up to 1 worker"),
+-            (6527, 2500, "Low on free RAM, up to 2 workers"),
++            (1917, 6527, "Pouca memória virtual. Até 2 tarefas em paralelo."),
++            (6527, 1917, "Pouca RAM livre. Até 2 tarefas em paralelo."),
++            (6527, 900, "Pouca RAM livre. Uma tarefa por vez."),
++            (6527, 2500, "Pouca RAM livre. Até 2 tarefas em paralelo."),
+         ] {
+             assert!(queue.pause_for_memory(2, || Some((commit << 20, phys << 20))));
+             let notice = progress_panel(text, 17, 42, queue.pressure(8));
+diff --git a/crates/larp-gpu/src/reflex.rs b/crates/larp-gpu/src/reflex.rs
+index 80af991..e6d60cc 100644
+--- a/crates/larp-gpu/src/reflex.rs
++++ b/crates/larp-gpu/src/reflex.rs
+@@ -254,9 +254,16 @@ const NONE: u8 = u8::MAX;
+ 
+ /// Asks for `mode`, from any thread at any time.
+ pub fn set(mode: Mode) {
++    if mode != Mode::Off {
++        crate::antilag2::yield_to_reflex();
++    }
+     WANTED.store(mode as u8, Relaxed);
+ }
+ 
++pub(crate) fn latency_reserved() -> bool {
++    WANTED.load(Relaxed) != Mode::Off as u8 || ACTIVE.load(Relaxed)
++}
++
+ /// For the settings menu: how the mode stands now.
+ pub fn status() -> String {
+     let (wanted, paused) = effective_now();
+@@ -271,6 +278,24 @@ pub fn status() -> String {
+     status_of(wanted, GIVEN.load(Relaxed), ACTIVE.load(Relaxed), missing.map(String::as_str))
+ }
+ 
++// Active means the backend took the mode, not that any particular tick slept.
++pub(crate) fn dimas_request() -> (&'static str, &'static str, Option<&'static str>) {
++    let mode = |m| match m { 0 => "off", 1 => "on", 2 => "boost", _ => "unknown" };
++    let requested = WANTED.load(Relaxed);
++    let given = GIVEN.load(Relaxed);
++    let (effective, paused) = effective_now();
++    let (observed, reason) = if given == NONE || given != effective {
++        ("unknown", Some("pending"))
++    } else if paused {
++        ("off", Some("xell"))
++    } else if given != Mode::Off as u8 && !ACTIVE.load(Relaxed) {
++        ("off", Some("reflex_unavailable"))
++    } else {
++        (mode(given), (given != requested).then_some("dlss_requires_reflex"))
++    };
++    (mode(requested), observed, reason)
++}
++
+ fn status_of(wanted: u8, given: u8, active: bool, missing: Option<&str>) -> String {
+     if given != wanted {
+         return "Given to the driver at the title's next frame.".to_owned();
+@@ -1405,6 +1430,7 @@ fn pace_now(api: &Api) -> (Option<u64>, bool) {
+ /// The title's update thread is about to run a game tick: the driver's
+ /// sleep, then the simulation of a new frame begins.
+ pub fn tick_begin() {
++    crate::antilag2::tick();
+     let Some(api) = api() else { return };
+     let (activation, sleeps) = match api {
+         Backend::Streamline => (frames().tick_activation(), sl_sleep_now()),
+diff --git a/crates/larp-gpu/src/vendor.rs b/crates/larp-gpu/src/vendor.rs
+index bbd9bd7..b2cc41a 100644
+--- a/crates/larp-gpu/src/vendor.rs
++++ b/crates/larp-gpu/src/vendor.rs
+@@ -419,6 +419,16 @@ pub(crate) fn policy() -> &'static HostPolicy {
+     HOST.get().unwrap_or_else(|| &UNSELECTED)
+ }
+ 
++// A hardware policy is necessary, never sufficient. The SDK probes the actual
++// device next. A translation stand-in, Wine and unselected hosts get no SDK.
++fn supports_antilag_probe(policy: &HostPolicy) -> bool {
++    policy.vendor == Vendor::Amd && !policy.translator.wine
++}
++
++pub(crate) fn antilag_probe() -> Option<bool> {
++    HOST.get().map(supports_antilag_probe)
++}
++
+ /// For wording only: the host device is on an NVIDIA GPU.
+ pub(crate) fn nvidia() -> bool {
+     policy().vendor == Vendor::Nvidia
+@@ -726,6 +736,15 @@ mod tests {
+         HostPolicy::defaults(Vendor::from(vendor), id, "", wine, || None)
+     }
+ 
++    #[test]
++    fn antilag_probe_targets_native_radeon_only() {
++        assert!(supports_antilag_probe(&defaults(AMD, 0x7480, false)));
++        assert!(!supports_antilag_probe(&defaults(AMD, 0x7480, true)));
++        assert!(!supports_antilag_probe(&defaults(NVIDIA, 0x2684, false)));
++        assert!(!supports_antilag_probe(&defaults(INTEL, 0x56a0, false)));
++        assert!(!supports_antilag_probe(&defaults(0, 0, false)));
++    }
++
+     #[test]
+     fn adapter_classification_is_vendor_scoped() {
+         use GpuFamily::*;
+diff --git a/crates/larp-gpu/src/xefg.rs b/crates/larp-gpu/src/xefg.rs
+index b7733eb..dc6e0ae 100644
+--- a/crates/larp-gpu/src/xefg.rs
++++ b/crates/larp-gpu/src/xefg.rs
+@@ -743,6 +743,7 @@ pub(crate) fn after_present() {
+     };
+     r.id = r.id.wrapping_add(1);
+     if status_code != SUCCESS {
++        crate::host::dimas_gpu::gap();
+         crate::dlssfg::OBSERVED.clear();
+         sleep(api, r);
+         return;
+@@ -751,6 +752,7 @@ pub(crate) fn after_present() {
+     // The next frame starts here on the presenting thread: XeLL's wait for it.
+     sleep(api, r);
+     if r.enabled && status.frame_gen_result < 0 {
++        crate::host::dimas_gpu::gap();
+         // Said for the first few: generation is enabled again at the next tagged frame, so a lasting failure would
+         // otherwise say it every other frame.
+         static SAID: AtomicU32 = AtomicU32::new(0);
+@@ -762,6 +764,7 @@ pub(crate) fn after_present() {
+     }
+     // One picture (a failed or plain present) clears it.
+     crate::dlssfg::OBSERVED.shown(crate::dlssfg::Backend::Xess, if r.enabled { status.frames_presented } else { 0 });
++    crate::host::dimas_gpu::proxy_presented(crate::dlss::XESS, status.frames_presented, if r.enabled { 4 } else { 1 });
+     if status.frames_presented > 1 {
+         if GENERATED.fetch_add(u64::from(status.frames_presented - 1), Relaxed) == 0 {
+             tracing::info!(shown = status.frames_presented, "XeSS frame generation: generating");
+diff --git a/crates/larp-hle/src/modules/xgamesave.rs b/crates/larp-hle/src/modules/xgamesave.rs
+index 59ed39f..301e58a 100644
+--- a/crates/larp-hle/src/modules/xgamesave.rs
++++ b/crates/larp-hle/src/modules/xgamesave.rs
+@@ -93,6 +93,10 @@ pub(crate) fn shutdown() {
+             category = "commit_timeout",
+             "game save: shutdown grace expired, pending updates may be lost"
+         );
++    } else {
++        // The queue being empty says nothing about writes that were never
++        // submitted or that failed earlier. The panel checks errors separately.
++        tracing::info!("game save: accepted update queue drained");
+     }
+ }
+ 
 diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
 index c321e01..9cc8c3b 100644
 --- a/crates/larp-hle/src/settings.rs
@@ -584,6 +1911,42 @@ index f0f9bd6..5754267 100644
  pub mod geometry;
  pub mod notice;
  pub mod perf;
+diff --git a/crates/larp-overlay/src/notice.rs b/crates/larp-overlay/src/notice.rs
+index a713a0f..11523b5 100644
+--- a/crates/larp-overlay/src/notice.rs
++++ b/crates/larp-overlay/src/notice.rs
+@@ -201,7 +201,7 @@ fn progress(headline: &str, detail: Option<&str>, done: Option<(u64, u64)>, warn
+         let x = PAD + WIDTH - text::measure(&percent, TITLE);
+         title_width = x - PAD - 10.0;
+         layout.line(x, 25.0, percent, TITLE, Tone::Normal);
+-        let counts = format!("{} of {} pipelines ready", count(ready), count(total));
++        let counts = format!("{} de {} etapas concluídas", count(ready), count(total)).replace(',', ".");
+         paragraph(&mut layout, &counts, Tone::Muted, &mut y);
+         layout.meter = Some((Rect::new(PAD, y + 10.0, WIDTH, 6.0), ready as f32 / total as f32));
+         y += 16.0;
+@@ -274,10 +274,10 @@ mod tests {
+     #[test]
+     fn progress_handles_unknown_and_large_totals() {
+         let notice = |done| Notice::Progress {
+-            headline: "Preparing shaders".into(),
+-            detail: Some("Compiling missing shaders".into()),
++            headline: "Carregando shaders do cache".into(),
++            detail: Some("Compilando shaders que faltam".into()),
+             done,
+-            warning: Some("Low available RAM".into()),
++            warning: Some("Pouca RAM livre. Até 2 tarefas em paralelo.".into()),
+         };
+         for done in [None, Some((0, 0)), Some((10, 0))] {
+             let view = notice(done);
+@@ -288,7 +288,7 @@ mod tests {
+         }
+         let normal = notice(Some((5_607, 18_204)));
+         let layout = normal.layout(1280.0);
+-        assert!(layout.lines.iter().any(|line| line.text == "5,607 of 18,204 pipelines ready"));
++        assert!(layout.lines.iter().any(|line| line.text == "5.607 de 18.204 etapas concluídas"));
+         assert!(layout.lines.iter().any(|line| line.text == "30%"));
+         assert_eq!(count(u64::MAX), "18,446,744,073,709,551,615");
+         for (ready, total) in [(u64::MAX - 1, u64::MAX), (u64::MAX, 1)] {
 diff --git a/crates/larp-hle/src/settings/menu/remaster.rs b/crates/larp-hle/src/settings/menu/remaster.rs
 new file mode 100644
 index 0000000..c22f4dd
@@ -1258,4 +2621,746 @@ index 0000000..fb7b295
 +            );
 +        }
 +    }
++}
+diff --git a/crates/larp-gpu/src/antilag2.rs b/crates/larp-gpu/src/antilag2.rs
+new file mode 100644
+index 0000000..8f8a782
+--- /dev/null
++++ b/crates/larp-gpu/src/antilag2.rs
+@@ -0,0 +1,382 @@
++//! Opt-in AMD Anti-Lag 2 for D3D12. The normal pre-input tick is also the
++//! Reflex tick. Only one may own latency control. A manual FSR presenter
++//! submits both interpolated and real pictures itself, so it must mark both.
++
++use std::sync::atomic::{
++    AtomicU8,
++    Ordering::{AcqRel, Acquire, Release},
++};
++use std::sync::{OnceLock, RwLock};
++
++const PENDING: u8 = 0;
++const STARTING: u8 = 1;
++const ACTIVE: u8 = 2;
++const NOT_AMD: u8 = 3;
++const UNSUPPORTED: u8 = 4;
++const CONFLICT: u8 = 5;
++const DRIVER_ERROR: u8 = 6;
++const STOPPED: u8 = 7;
++
++#[derive(Clone, Copy, Debug, Eq, PartialEq)]
++#[repr(u8)]
++enum Event {
++    Input = 1,
++    End = 2,
++    Real = 4,
++    Interpolated = 8,
++}
++
++struct Session {
++    phase: AtomicU8,
++    seen: AtomicU8,
++    calls: RwLock<()>,
++    cleanup: OnceLock<std::thread::Thread>,
++}
++
++impl Session {
++    const fn new() -> Self {
++        Self {
++            phase: AtomicU8::new(PENDING),
++            seen: AtomicU8::new(0),
++            calls: RwLock::new(()),
++            cleanup: OnceLock::new(),
++        }
++    }
++
++    fn begin(&self) -> bool {
++        self.phase
++            .compare_exchange(PENDING, STARTING, AcqRel, Acquire)
++            .is_ok()
++    }
++
++    // There must be no wait for a driver, the pacer or a suspended guest
++    // thread on the exit path. One sleeping worker, only on a successful
++    // opt-in, releases the SDK once the last caller has returned.
++    fn activate(&'static self, release: fn(bool)) {
++        let worker = std::thread::Builder::new()
++            .name("dimas-antilag-release".into())
++            .spawn(move || {
++                while self.phase.load(Acquire) <= ACTIVE {
++                    std::thread::park();
++                }
++                let _exclusive = self.calls.write().unwrap_or_else(|e| e.into_inner());
++                release(self.phase.load(Acquire) != DRIVER_ERROR);
++            });
++        let Ok(worker) = worker else {
++            self.stop(UNSUPPORTED);
++            release(true);
++            return;
++        };
++        let _ = self.cleanup.set(worker.thread().clone());
++        self.seen.store(Event::Input as u8, Release);
++        if self
++            .phase
++            .compare_exchange(STARTING, ACTIVE, AcqRel, Acquire)
++            .is_err()
++        {
++            // A close or a conflicting change arrived during Initialize.
++            worker.thread().unpark();
++        }
++    }
++
++    fn stop(&self, reason: u8) {
++        if self
++            .phase
++            .fetch_update(AcqRel, Acquire, |old| (old <= ACTIVE).then_some(reason))
++            .is_ok()
++            && let Some(worker) = self.cleanup.get()
++        {
++            worker.unpark();
++        }
++    }
++
++    fn send(&self, event: Event, call: impl FnOnce(Event) -> bool) {
++        if self.phase.load(Acquire) != ACTIVE {
++            return;
++        }
++        // Update can sleep until presentation. Never serialize its wait
++        // against a marker needed to present. Only cleanup takes a writer.
++        let Ok(_reader) = self.calls.try_read() else {
++            return;
++        };
++        if self.phase.load(Acquire) != ACTIVE {
++            return;
++        }
++        if call(event) {
++            self.seen.fetch_or(event as u8, Release);
++        } else {
++            self.stop(DRIVER_ERROR);
++        }
++    }
++
++    fn status(&self, fsr_frames: bool) -> (&'static str, &'static str) {
++        let required = Event::Input as u8
++            | Event::End as u8
++            | Event::Real as u8
++            | if fsr_frames {
++                Event::Interpolated as u8
++            } else {
++                0
++            };
++        match self.phase.load(Acquire) {
++            ACTIVE if self.seen.load(Acquire) & required == required => ("on", "none"),
++            NOT_AMD => ("off", "not_amd"),
++            UNSUPPORTED => ("off", "unsupported"),
++            CONFLICT => ("off", "conflict"),
++            DRIVER_ERROR => ("off", "driver_error"),
++            STOPPED => ("off", "stopped"),
++            _ => ("unknown", "pending"),
++        }
++    }
++}
++
++static SESSION: Session = Session::new();
++static REQUESTED: OnceLock<bool> = OnceLock::new();
++
++fn requested() -> bool {
++    *REQUESTED
++        .get_or_init(|| std::env::var_os("REMASTER_ANTILAG2").is_some_and(|value| value == "1"))
++}
++
++fn supported(native_radeon: Option<bool>, conflict: bool) -> Result<(), u8> {
++    match native_radeon {
++        None => Err(PENDING),
++        Some(true) if conflict => Err(CONFLICT),
++        Some(true) => Ok(()),
++        Some(false) => Err(NOT_AMD),
++    }
++}
++
++fn conflict() -> bool {
++    crate::reflex::latency_reserved() || crate::xefg::on() || crate::dlssfg::dlss_wanted()
++}
++
++// Only called at the simulation boundary before the game's input read.
++// Never create a host device as a side effect of checking this feature.
++pub(crate) fn tick() {
++    if !requested() {
++        return;
++    }
++    match SESSION.phase.load(Acquire) {
++        PENDING => {
++            match supported(crate::vendor::antilag_probe(), conflict()) {
++                Err(PENDING) => return,
++                Err(reason) => return SESSION.stop(reason),
++                Ok(()) => {}
++            }
++            let Some(host) = crate::host::initialized_device() else {
++                return;
++            };
++            if !SESSION.begin() {
++                return;
++            }
++            if !sdk::start(host) {
++                SESSION.stop(UNSUPPORTED);
++                return;
++            }
++            SESSION.activate(sdk::release);
++        }
++        ACTIVE if conflict() => SESSION.stop(CONFLICT),
++        ACTIVE => SESSION.send(Event::Input, sdk::signal),
++        _ => {}
++    }
++}
++
++// Disable for this run when F4 or F10 starts another latency controller.
++pub(crate) fn yield_to_reflex() {
++    if matches!(SESSION.phase.load(Acquire), STARTING | ACTIVE) {
++        SESSION.stop(CONFLICT);
++    }
++}
++
++pub(crate) fn end_frame() {
++    SESSION.send(Event::End, sdk::signal);
++}
++
++pub(crate) fn before_present(interpolated: bool) {
++    let event = if interpolated {
++        Event::Interpolated
++    } else {
++        Event::Real
++    };
++    SESSION.send(event, sdk::signal);
++}
++
++pub(crate) fn device_error() {
++    SESSION.stop(DRIVER_ERROR);
++}
++
++pub(crate) fn shutdown() {
++    SESSION.stop(STOPPED);
++}
++
++pub(crate) fn telemetry(fsr_frames: bool) -> (&'static str, &'static str, &'static str) {
++    if !requested() {
++        return ("off", "off", "none");
++    }
++    let (mode, reason) = SESSION.status(fsr_frames);
++    ("on", mode, reason)
++}
++
++#[cfg(all(target_os = "windows", target_env = "msvc", target_arch = "x86_64"))]
++mod sdk {
++    use super::Event;
++    use windows::core::Interface;
++
++    unsafe extern "C" {
++        fn dimas_antilag_start(device: *mut std::ffi::c_void) -> i32;
++        fn dimas_antilag_tick() -> i32;
++        fn dimas_antilag_end_frame() -> i32;
++        fn dimas_antilag_present(interpolated: i32) -> i32;
++        fn dimas_antilag_stop(disable: i32);
++    }
++
++    pub(super) fn start(host: &crate::host::Host) -> bool {
++        // SAFETY: the process-long physical host device is live. Only one
++        // caller initializes the context; the SDK checks its own support.
++        unsafe {
++            host.device.GetDeviceRemovedReason().is_ok()
++                && dimas_antilag_start(host.device.as_raw()) == 0
++        }
++    }
++
++    pub(super) fn signal(event: Event) -> bool {
++        // SAFETY: Session has already activated the single shared context.
++        // A shared lease excludes release for the full driver call.
++        let hr = unsafe {
++            match event {
++                Event::Input => dimas_antilag_tick(),
++                Event::End => dimas_antilag_end_frame(),
++                Event::Real => dimas_antilag_present(0),
++                Event::Interpolated => dimas_antilag_present(1),
++            }
++        };
++        hr == 0
++    }
++
++    pub(super) fn release(disable: bool) {
++        // SAFETY: the exclusive guard or the failed handoff ensures no
++        // current or future call can touch this SDK context.
++        unsafe { dimas_antilag_stop(i32::from(disable)) };
++    }
++}
++
++#[cfg(not(all(target_os = "windows", target_env = "msvc", target_arch = "x86_64")))]
++mod sdk {
++    pub(super) fn start(_: &crate::host::Host) -> bool {
++        false
++    }
++    pub(super) fn signal(_: super::Event) -> bool {
++        false
++    }
++    pub(super) fn release(_: bool) {}
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::sync::atomic::{AtomicBool, AtomicU32};
++    use std::sync::{Barrier, mpsc};
++    use std::time::Duration;
++
++    #[test]
++    fn antilag_uses_only_an_identified_amd_device_without_other_pacers() {
++        assert_eq!(supported(None, false), Err(PENDING));
++        assert_eq!(supported(Some(false), false), Err(NOT_AMD));
++        assert_eq!(supported(Some(true), true), Err(CONFLICT));
++        assert_eq!(supported(Some(true), false), Ok(()));
++    }
++
++    #[test]
++    fn antilag_never_claims_frame_generation_without_both_markers() {
++        let run = Session::new();
++        run.send(Event::Input, |_| panic!("no driver before activation"));
++        assert!(run.begin());
++        assert!(!run.begin());
++        run.phase.store(ACTIVE, Release);
++        for event in [Event::Input, Event::End, Event::Real] {
++            run.send(event, |passed| passed == event);
++        }
++        assert_eq!(run.status(false), ("on", "none"));
++        assert_eq!(run.status(true), ("unknown", "pending"));
++        run.send(Event::Interpolated, |e| e == Event::Interpolated);
++        assert_eq!(run.status(true), ("on", "none"));
++        run.send(Event::End, |_| false);
++        assert_eq!(run.status(true), ("off", "driver_error"));
++        run.send(Event::Input, |_| panic!("no retry after driver error"));
++        assert!(!run.begin());
++        run.stop(STOPPED);
++        assert_eq!(run.status(false), ("off", "driver_error"));
++    }
++
++    #[test]
++    fn antilag_runtime_conflict_is_terminal() {
++        let run = Session::new();
++        assert!(run.begin());
++        run.phase.store(ACTIVE, Release);
++        run.stop(CONFLICT);
++        assert_eq!(run.status(false), ("off", "conflict"));
++        run.send(Event::Real, |_| {
++            panic!("no marker while another pacer owns latency")
++        });
++    }
++
++    #[test]
++    fn antilag_presents_can_wake_input_and_shutdown_cannot_free_an_inflight_context() {
++        static RUN: Session = Session::new();
++        static RELEASED: AtomicBool = AtomicBool::new(false);
++        static RELEASES: AtomicU32 = AtomicU32::new(0);
++        static DONE: OnceLock<mpsc::Sender<()>> = OnceLock::new();
++        let (tx, rx) = mpsc::channel();
++        DONE.set(tx).unwrap();
++        assert!(RUN.begin());
++        RUN.activate(|disable| {
++            RELEASES.fetch_add(1, AcqRel);
++            RELEASED.store(disable, Release);
++            DONE.get().unwrap().send(()).unwrap();
++        });
++        let reached = Barrier::new(2);
++        let resume = Barrier::new(2);
++        std::thread::scope(|scope| {
++            scope.spawn(|| {
++                RUN.send(Event::Input, |_| {
++                    reached.wait();
++                    resume.wait();
++                    true
++                });
++            });
++            reached.wait();
++            let mut log = Vec::new();
++            for event in [Event::End, Event::Interpolated, Event::Real] {
++                RUN.send(event, |v| {
++                    log.push(v);
++                    true
++                });
++            }
++            RUN.stop(STOPPED);
++            RUN.stop(STOPPED);
++            let released_early = RELEASED.load(Acquire);
++            resume.wait();
++            assert_eq!(log, [Event::End, Event::Interpolated, Event::Real]);
++            assert!(!released_early);
++        });
++        rx.recv_timeout(Duration::from_secs(3)).unwrap();
++        assert!(RELEASED.load(Acquire));
++        assert_eq!(RELEASES.load(Acquire), 1);
++        assert_eq!(RUN.status(false), ("off", "stopped"));
++    }
++
++    #[test]
++    fn antilag_exit_during_initialization_disarms_late_publication() {
++        static RUN: Session = Session::new();
++        static DONE: OnceLock<mpsc::Sender<bool>> = OnceLock::new();
++        let (tx, rx) = mpsc::channel();
++        DONE.set(tx).unwrap();
++        assert!(RUN.begin());
++        RUN.stop(STOPPED);
++        RUN.activate(|disable| DONE.get().unwrap().send(disable).unwrap());
++        RUN.send(Event::Real, |_| panic!("closed session"));
++        assert!(rx.recv_timeout(Duration::from_secs(3)).unwrap());
++        assert_eq!(RUN.status(false), ("off", "stopped"));
++    }
++}
+diff --git a/crates/larp-gpu/antilag2/ffx_antilag2_dx12.h b/crates/larp-gpu/antilag2/ffx_antilag2_dx12.h
+new file mode 100644
+index 0000000..446b5fc
+--- /dev/null
++++ b/crates/larp-gpu/antilag2/ffx_antilag2_dx12.h
+@@ -0,0 +1,249 @@
++// This file is part of the Anti-Lag 2.0 SDK.
++//
++// Copyright (c) 2024 Advanced Micro Devices, Inc. All rights reserved.
++//
++// Permission is hereby granted, free of charge, to any person obtaining a copy
++// of this software and associated documentation files (the "Software"), to deal
++// in the Software without restriction, including without limitation the rights
++// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
++// copies of the Software, and to permit persons to whom the Software is
++// furnished to do so, subject to the following conditions:
++// The above copyright notice and this permission notice shall be included in
++// all copies or substantial portions of the Software.
++//
++// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
++// THE SOFTWARE.
++
++#pragma once
++
++namespace AMD {
++namespace AntiLag2DX12 {
++
++    struct Context;
++
++    // Initialize function - call this once before the Update function.
++    // context - Declare a persistent Context variable in your game code. Ensure the contents are zero'ed, and pass the address in to initialize it.
++    //           Be sure to use the *same* context object everywhere when calling the Anti-Lag 2.0 SDK functions.
++    // device - The game's D3D12 device.
++    // A return value of S_OK indicates that Anti-Lag 2.0 is available on the system.
++    HRESULT Initialize( Context* context, ID3D12Device* device );
++
++    // DeInitialize function - call this before destroying the device.
++    // context - address of the game's context object.
++    // The return value is the reference count of the internal API. It should be 0.
++    ULONG DeInitialize( Context* context );
++
++    // Update function - call this just before the input to the game is polled.
++    // context - address of the game's context object.
++    // enable - enables or disables Anti-Lag 2.0.
++    // maxFPS - sets a framerate limit. Zero will disable the limiter.
++    HRESULT Update( Context* context, bool enable, unsigned int maxFPS );
++
++    // Call this on the game render thread once the game's main rendering workload has been submitted in an ExecuteCommandLists call.
++    // Call before the FSR 3 Present call is made.
++    // This is only required if frame generation is enabled, but calling it anyway is harmless.
++    // context - address of the game's context object.
++    HRESULT MarkEndOfFrameRendering( Context* context );
++
++    // Call this on the presentation thread just before the Present call.
++    // This is only required if frame generation is enabled, but calling it anyway is harmless.
++    // context - address of the game's context object.
++    // bInterpolatedFrame - whether the frame about to be presented is interpolated.
++    HRESULT SetFrameGenFrameType( Context* context, bool bInterpolatedFrame );
++
++    //
++    // End of public API section.
++    // Private implementation details below.
++    //
++
++    // Forward declaration of the Anti-Lag interface into the DX12 driver
++    MIDL_INTERFACE("44085fbe-e839-40c5-bf38-0ebc5ab4d0a6")
++    IAmdExtAntiLagApi: public IUnknown
++    {
++    public:
++        virtual HRESULT UpdateAntiLagState(VOID* pData) = 0;
++    };
++
++    // Context structure for the SDK. Declare a persistent object of this type *once* in your game code.
++    // Ensure the contents are initialized to zero before calling Initialize() but do not modify these members directly after that.
++    struct Context
++    {
++        IAmdExtAntiLagApi*  m_pAntiLagAPI = nullptr;
++        bool                m_enabled = false;
++        unsigned int        m_maxFPS = 0;
++    };
++
++    // Structure version 1 for Anti-Lag 2.0:
++    struct APIData_v1
++    {
++        unsigned int    uiSize;
++        unsigned int    uiVersion;
++        unsigned int    eMode;
++        const char*     sControlStr;
++        unsigned int    uiControlStrLength;
++        unsigned int    maxFPS;
++    };
++    static_assert(sizeof(APIData_v1) == 32, "Check structure packing compiler settings.");
++
++    // Structure version 2 for Anti-Lag 2.0:
++    struct APIData_v2
++    {
++        unsigned int    uiSize;
++        unsigned int    uiVersion;
++        struct Flags
++        {
++            unsigned int unused0               : 1;
++            unsigned int unused1               : 1;
++
++            unsigned int signalFgFrameType     : 1;
++            unsigned int isInterpolatedFrame   : 1;
++
++            unsigned int signalGetUserInputIdx : 1;
++            unsigned int signalEndOfFrameIdx   : 1;
++
++            unsigned int reserved              :26;
++        }               flags;
++        unsigned __int64    iiFrameIdx;
++        unsigned __int64    uiiReserved[19];
++    };
++    static_assert(sizeof(APIData_v2) == 176, "Check structure packing compiler settings.");
++
++    inline HRESULT Initialize( Context* context, ID3D12Device* device )
++    {
++        HRESULT hr = E_INVALIDARG;
++        if ( context && device && context->m_pAntiLagAPI == nullptr )
++        {
++            HMODULE hModule = GetModuleHandleA("amdxc64.dll");
++            if ( hModule )
++            {
++                typedef HRESULT(__cdecl* PFNAmdExtD3DCreateInterface)( IUnknown* pOuter, REFIID riid, void** ppvObject );
++                PFNAmdExtD3DCreateInterface AmdExtD3DCreateInterface = static_cast<PFNAmdExtD3DCreateInterface>( (VOID*)GetProcAddress(hModule, "AmdExtD3DCreateInterface") );
++                if ( AmdExtD3DCreateInterface )
++                {
++                    hr = AmdExtD3DCreateInterface( device, __uuidof(IAmdExtAntiLagApi), (void**)&context->m_pAntiLagAPI );
++                    if ( hr == S_OK && context->m_pAntiLagAPI )
++                    {
++                        APIData_v1 data = {};
++                        data.uiSize = sizeof(data);
++                        data.uiVersion = 1;
++                        data.eMode = 2; // Anti-Lag 2.0 is disabled during initialization
++                        data.sControlStr = nullptr;
++                        data.uiControlStrLength = 0;
++                        data.maxFPS = 0;
++
++                        hr = context->m_pAntiLagAPI->UpdateAntiLagState( &data );
++                    }
++
++                    if ( hr != S_OK )
++                    {
++                        DeInitialize( context );
++                    }
++                }
++            }
++            else
++            {
++                hr = E_HANDLE;
++            }
++        }
++        return hr;
++    }
++
++    inline ULONG DeInitialize( Context* context )
++    {
++        ULONG refCount = 0;
++        if ( context )
++        {
++            if ( context->m_pAntiLagAPI )
++            {
++                refCount = context->m_pAntiLagAPI->Release();
++                context->m_pAntiLagAPI = nullptr;
++            }
++            context->m_enabled = false;
++        }
++
++        return refCount;
++    }
++
++    inline HRESULT Update( Context* context, bool enabled, unsigned int maxFPS )
++    {
++        // This function needs to be called once per frame, before the user input
++        // is sampled - or optionally also when the UI settings are modified.
++        if ( context && context->m_pAntiLagAPI )
++        {
++            // Update the Anti-Lag 2.0 internal state only when necessary:
++            if ( context->m_enabled != enabled || context->m_maxFPS != maxFPS )
++            {
++                context->m_enabled = enabled;
++                context->m_maxFPS = maxFPS;
++
++                APIData_v1 data = {};
++                data.uiSize = sizeof(data);
++                data.uiVersion = 1;
++                data.eMode = enabled ? 1 : 2;
++                data.sControlStr = nullptr;
++                data.uiControlStrLength = 0;
++                data.maxFPS = maxFPS;
++
++                // Only call the function with non-null arguments when setting state.
++                // Make sure not to set the state every frame.
++                context->m_pAntiLagAPI->UpdateAntiLagState( &data );
++            }
++
++            // Call the function with a nullptr to insert the latency-reducing delay.
++            // (if the state has not been set to 'enabled' this call will have no effect)
++            HRESULT hr = context->m_pAntiLagAPI->UpdateAntiLagState( nullptr );
++            if ( hr == S_OK || hr == S_FALSE )
++            {
++                return S_OK;
++            }
++            else
++            {
++                return hr;
++            }
++        }
++        else
++        {
++            return E_NOINTERFACE;
++        }
++    }
++
++    // Internal helper function
++    inline HRESULT SetFrameGenParamsInternal( Context* context, APIData_v2::Flags flags )
++    {
++        if ( context && context->m_pAntiLagAPI )
++        {
++            APIData_v2 data = {};
++            data.uiSize = sizeof(data);
++            data.uiVersion = 2;
++            data.flags = flags;
++            data.iiFrameIdx = 0;
++
++            return context->m_pAntiLagAPI->UpdateAntiLagState( &data );
++        }
++        else
++        {
++            return E_NOINTERFACE;
++        }
++    }
++
++    inline HRESULT MarkEndOfFrameRendering( Context* context )
++    {
++        APIData_v2::Flags flags   = {};
++        flags.signalEndOfFrameIdx = 1;
++        return SetFrameGenParamsInternal( context, flags );
++    }
++
++    inline HRESULT SetFrameGenFrameType( Context* context, bool bInterpolatedFrame )
++    {
++        APIData_v2::Flags flags   = {};
++        flags.signalFgFrameType   = 1;
++        flags.isInterpolatedFrame = bInterpolatedFrame ? 1 : 0;
++        return SetFrameGenParamsInternal( context, flags );
++    }
++} // namespace AntiLag2DX12
++} // namespace AMD
+\ No newline at end of file
+diff --git a/crates/larp-gpu/antilag2/LICENSE.txt b/crates/larp-gpu/antilag2/LICENSE.txt
+new file mode 100644
+index 0000000..2559e2a
+--- /dev/null
++++ b/crates/larp-gpu/antilag2/LICENSE.txt
+@@ -0,0 +1,23 @@
++This file is part of the Anti-Lag 2 SDK.
++
++Copyright (C) 2024 Advanced Micro Devices, Inc.
++
++SPDX License Identifier: MIT
++
++Permission is hereby granted, free of charge, to any person obtaining a copy
++of this software and associated documentation files (the "Software"), to deal
++in the Software without restriction, including without limitation the rights
++to use, copy, modify, merge, publish, distribute, sublicense, and /or sell
++copies of the Software, and to permit persons to whom the Software is
++furnished to do so, subject to the following conditions:
++
++The above copyright notice and this permission notice shall be included in
++all copies or substantial portions of the Software.
++
++THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
++IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
++FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
++AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
++LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
++OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
++THE SOFTWARE.
+diff --git a/crates/larp-gpu/antilag2/shim.cpp b/crates/larp-gpu/antilag2/shim.cpp
+new file mode 100644
+index 0000000..d7f9502
+--- /dev/null
++++ b/crates/larp-gpu/antilag2/shim.cpp
+@@ -0,0 +1,63 @@
++// Optional AMD Anti-Lag 2 for the game's existing physical D3D12 device.
++// SDK revision 390aa4a8c8655d0ae6e90079db2c85e103a96da3
++// https://github.com/GPUOpen-LibrariesAndSDKs/AntiLag2-SDK
++// Upstream header and license are unmodified. No installer or driver DLL here.
++#define WIN32_LEAN_AND_MEAN
++#define NOMINMAX
++#include <Windows.h>
++#include <cwchar>
++#pragma warning(push)
++#pragma warning(disable: 4201) // D3D12 SDK anonymous unions
++#include <d3d12.h>
++#pragma warning(pop)
++#include "ffx_antilag2_dx12.h"
++
++namespace {
++namespace al = AMD::AntiLag2DX12;
++al::Context context{};
++
++// The SDK uses GetModuleHandle. Accept only an already-loaded driver in the
++// Windows system tree, never a DLL in the game, mod or working directory.
++bool driver_present() noexcept {
++    const auto driver = GetModuleHandleW(L"amdxc64.dll");
++    if (!driver) return false;
++    wchar_t root[MAX_PATH + 1]{};
++    wchar_t dll[2048]{};
++    const auto n = GetSystemDirectoryW(root, MAX_PATH);
++    const auto m = GetModuleFileNameW(driver, dll, ARRAYSIZE(dll));
++    if (!n || n >= MAX_PATH || m <= n + 1 || m >= ARRAYSIZE(dll)) return false;
++    if (dll[n] != L'\\' || CompareStringOrdinal(root, n, dll, n, TRUE) != CSTR_EQUAL) return false;
++    return !wcsstr(dll, L"\\..\\");
++}
++}
++
++// Rust admits one activation per process, after selecting an AMD adapter.
++// First Update runs exclusively. The mode and limiter never change during
++// gameplay, so later input and present calls only read the shared context.
++extern "C" HRESULT dimas_antilag_start(ID3D12Device* device) noexcept {
++    if (!device || !driver_present()) return E_NOINTERFACE;
++    const auto hr = al::Initialize(&context, device);
++    if (hr != S_OK) return hr;
++    const auto enabled = al::Update(&context, true, 0);
++    if (enabled != S_OK) al::DeInitialize(&context);
++    return enabled;
++}
++
++extern "C" HRESULT dimas_antilag_tick() noexcept {
++    return al::Update(&context, true, 0);
++}
++
++extern "C" HRESULT dimas_antilag_end_frame() noexcept {
++    return al::MarkEndOfFrameRendering(&context);
++}
++
++extern "C" HRESULT dimas_antilag_present(int interpolated) noexcept {
++    return al::SetFrameGenFrameType(&context, interpolated != 0);
++}
++
++// Called once after the last user has finished. Skip the mode request when
++// the adapter or a driver call has already failed.
++extern "C" void dimas_antilag_stop(int disable) noexcept {
++    if (disable) al::Update(&context, false, 0);
++    al::DeInitialize(&context);
 +}

@@ -1,4 +1,4 @@
-﻿param([switch]$Capturas)
+﻿param([switch]$Capturas,[ValidateSet('AMD Radeon RX 7600','NVIDIA GeForce RTX 4090','NVIDIA GeForce RTX 3060','NVIDIA GeForce RTX 5090')][string]$SimularPlaca)
 $ErrorActionPreference='Stop'
 $repo=Split-Path $PSScriptRoot -Parent
 $base=Join-Path ([IO.Path]::GetTempPath()) ('DV-WPF-'+[guid]::NewGuid().ToString('N'))
@@ -15,11 +15,20 @@ try{
     [IO.File]::WriteAllText("$base\jogo.txt","$base\dummy.exe")
     [IO.File]::WriteAllText("$base\preferencias.json",'{invalido')
     Copy-Item "$repo\*.ps1","$repo\opcoes.json","$repo\versao.txt","$repo\tema.png","$repo\logo.ico","$repo\logo.png","$repo\assinatura.pub" $base
-    $menu=[IO.File]::ReadAllText("$base\Menu.ps1")
+    $menu=[IO.File]::ReadAllText("$base\Menu.ps1").Replace("`r`n","`n")
     $marker="    Set-Motion `$true`n    if(`$win.FindName('Dust')"
     $menu=$menu.Replace("`r`n","`n")
     if(!$menu.Contains($marker)){throw 'Local do teste alterado'}
     $test=[IO.File]::ReadAllText("$repo\tests\interface.ps1")
+    if($SimularPlaca){
+        # Só navegação e textos do guia. Sem executar o motor ou gravar opções.
+        $line='$script:graphics=Get-GraphicsInfo $PSScriptRoot'
+        if(!$menu.Contains($line)){throw 'Consulta de placa mudou'}
+        $vram=switch -Regex ($SimularPlaca){'7600'{8}'3060'{12}'4090'{24}'5090'{32}}
+        $menu=$menu.Replace($line,"`$script:graphics=@{GPU=@{Name='$SimularPlaca';Driver='Simulação';VRAM=$vram};Cards=@();Confirmed=`$false}")
+        $startGuide=$test.IndexOf("SimulateClick 'GuideTab'")
+        $test=$test.Substring(0,$test.IndexOf('Check $script:profileInvalid'))+$test.Substring($startGuide,$test.IndexOf('$beforeSave=')-$startGuide)
+    }
     $menu=$menu.Replace($marker,$test+"`n"+$marker)
     [IO.File]::WriteAllText("$base\Menu.ps1",$menu,[Text.UTF8Encoding]::new($true))
     & "$base\Menu.ps1" -Teste

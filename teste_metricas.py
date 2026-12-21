@@ -1,7 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import subprocess, os
-from relatorio import analyze_csv,batches
+from relatorio import analyze_csv,batches,timed_sections
 host=Path('upstream/crates/larp-gpu/src/host.rs').read_text()
 fn=host[host.index('fn remaster_capture()'):host.index("/// The frame rate, shown in the window")]
 with TemporaryDirectory() as d:
@@ -39,4 +39,26 @@ fn main(){
  for old,new in [('min_draws=3000','min_draws=2999'),('dropped=0','dropped=1'),('making=0','making=1'),('window_ms=5000','window_ms=6501'),('p99_ms=50','p99_ms=nan')]:
     log.write_text(line.replace(old,new)+'2\n')
     assert not batches(log,trace,True)
+ # Only windows contained in a single section count. Exclude background batches.
+ trace.write_text('batch,interval_us\n'+''.join(f'{i},15200\n{i},15655\n' for i in range(2,7)))
+ stages=['2026-12-21T00:00:00.000000Z INFO início']
+ for i,t in enumerate([5,10,15,22,30],2):
+    fg='unknown' if i==6 else '2'
+    status='background' if i==3 else 'active'
+    row=line+str(i)+f' generated={fg} focus={status}'
+    if i==6:row=row.replace('present_fps=79.7','present_fps=unknown')
+    stages.append(f'2026-12-21T00:00:{t:02d}.000000Z INFO {row}')
+ stages.append('2026-12-21T00:00:31Z INFO title: ending (suspended)')
+ log.write_text('\n'.join(stages),encoding='utf-8')
+ assert len(batches(log,trace,True))==4
+ raw=timed_sections(log,trace,0,10,3)
+ x,y,z=raw['trechos']
+ assert raw['encerramentoRegistrado'] and not raw['avisos']
+ assert x['fpsBase']==40 and x['janelas']==1 and x['extrasConfirmados']==2
+ assert y['janelas']==1 and y['p99ms']==50 and y['quadrosBase']==2
+ assert z['janelas']==1 and z['fpsSaidaMotor'] is None and z['janelasComSaida']==0
+ assert not timed_sections(log,trace,35,10,1)['trechos'][0]['intervaloEncerrado']
+ log.write_text('\n'.join(stages+['game save: operation failed',stages[2]]),encoding='utf-8')
+ assert len(timed_sections(log,trace,0,10,1)['avisos'])==2
+ print('Trechos em primeiro plano, limites, avisos e quadros adicionais OK')
  print('Janelas sincronizadas, lotes incompletos e filtros OK')

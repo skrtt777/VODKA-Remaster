@@ -1,0 +1,80 @@
+# Desenvolvimento do Dimas Vodka
+
+O projeto deriva do [VODKA de skuza e colaboradores](https://github.com/skuza-oss/vodka/tree/da4549a766325faecbd58d7c0b830b1614d2b44b). A versão do Dimas Vodka identifica esta distribuição. A base do motor é a revisão `da4549a766325faecbd58d7c0b830b1614d2b44b`.
+
+## Reproduzir a compilação
+
+Use Windows x64, Git, Python 3, Rust MSVC, Visual Studio Build Tools com C++, Windows SDK, Windows PowerShell 5.1 e .NET Framework 4.8. A compilação Rust usa o arquivo de dependências travado. Faça tudo em uma pasta de desenvolvimento separada da instalação que usa para jogar.
+
+~~~powershell
+git clone --branch beta https://github.com/skrtt777/VODKA-Remaster.git
+Set-Location VODKA-Remaster
+git clone https://github.com/skuza-oss/vodka.git upstream
+git -C upstream checkout --detach da4549a766325faecbd58d7c0b830b1614d2b44b
+git -C upstream apply --check ../remaster.patch
+git -C upstream apply ../remaster.patch
+.\Recompilar.ps1
+.\Compilar-Painel.ps1 -Teste
+~~~
+
+Para obter a cópia completa dos fontes da versão baixada, use `.\Dimas-Vodka.exe --fontes`. O ZIP inclui o subdiretório `Fontes/upstream` com as alterações já aplicadas. Para reconstruir o motor a partir dele, rode `Recompilar.ps1` na pasta `Fontes`. Para o painel use o checkout da versão com `logo.ico`, `Padrao` e `opcoes.json`.
+
+O identificador de cada compilação é único. A chave do conjunto de shaders desta versão é `f7ddeb45223fe888`. O instalador não leva caches prontos. Os cálculos de desempenho precisam de preparação e repetição a quente no hardware real.
+
+## Testar
+
+Em uma máquina sem partida em curso, rode as verificações na pasta do projeto. As janelas de teste usam diretórios descartáveis. O teste de abertura usa uma cópia local do vídeo e simula a ausência de rede. A gravação de referências visuais com `-Capturas` é opcional. Os trechos `interface.ps1` e `janela.ps1` são chamados pelos testes que montam a instalação descartável.
+
+~~~powershell
+python -I -B -X utf8 auditar_opcoes.py --upstream upstream --conferir-matriz
+python -B -X utf8 teste_metricas.py
+.\tests\progresso.ps1
+.\tests\inicio.ps1
+.\tests\graficos.ps1
+.\tests\desempenho.ps1
+.\tests\transacao.ps1
+.\tests\mods.ps1
+.\tests\temas.ps1
+.\tests\criacao.ps1
+.\tests\iniciar-f4.ps1
+.\tests\shaders.ps1
+powershell.exe -NoProfile -STA -File .\tests\painel.ps1
+foreach($caso in 'video','sem-video','corrompido','pausado'){
+    powershell.exe -NoProfile -STA -File .\tests\abertura.ps1 -Caso $caso
+    if($LASTEXITCODE){throw "Falha no teste de abertura $caso"}
+}
+~~~
+
+Os testes de lógica não substituem os [ensaios físicos](VALIDACAO.md). Asserções de suporte dependem da tecnologia efetiva e do log do dispositivo.
+
+## Montar o instalador
+
+Use `Arquivos/runtime` do ZIP obtido com `--fontes` como origem de `runtime`. Copie `Arquivos/AMD` para `runtime/fsr`. Mantenha as pastas `D3D12`, `licenses`, `dlss`, `sdl3`, `streamline` e `shader-replace`. A montagem espera a base Git do motor com o patch aplicado e verifica o conjunto de arquivos. O processo de compilação não usa saves ou arquivos do jogo. O teste completo do instalador requer uma instalação local compatível que possa ser encontrada automaticamente.
+
+~~~powershell
+python -X utf8 Empacotar.py
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.9.0.zip -Teste
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.9.0.zip
+~~~
+
+O instalador de teste usa um arquivo de marcação local no lugar do jogo. A abertura do F4 tem um ensaio com processos descartáveis e sem janela. Para a partida, o F4 confirma que o processo corresponde ao motor da sua própria instalação com [QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew). Isso evita depender de [MainModule](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.mainmodule?view=netframework-4.8.1) durante o carregamento.
+
+Se o motor, `runtime` e `motores` estiverem em outra raiz, defina `REMASTER_BUILD` para essa pasta. O ZIP sairá em `Enviar` nessa raiz.
+
+## Atualização incremental
+
+A versão publicada é numérica dentro do aplicativo. A beta usa a tag `v0.9.0-beta`, com o arquivo `Dimas-Vodka.exe`. O índice da ramificação `beta` contém os intervalos comprimidos e hashes dos arquivos de programa e de `Instalar.ps1`. A 0.5.7 valida o índice, reaproveita arquivos idênticos e baixa as diferenças. O instalador verificado recebe `-SomenteNova` e não altera uma beta já instalada. O canal `main` continua separado. Os perfis, mods locais, controles, saves e caches não entram no índice.
+
+O mantenedor gera o índice com `Assinar-Versao.ps1 -Pacote` usando a chave não exportável instalada. Confira a identidade pública e o arquivo da versão antes de publicar o índice. Para a simulação de atualização, mantenha o EXE, o índice e o código da mesma compilação no diretório de trabalho. Use `.\tests\atualizacao.ps1 -Anterior CAMINHO` com o pacote anterior extraído e `-Online` após publicar. O teste usa arquivos pessoais fictícios.
+
+Para reproduzir só a navegação e os textos da RX 7600, use `.\tests\painel.ps1 -SimularPlaca "AMD Radeon RX 7600" -Capturas`. A mesma opção aceita `NVIDIA GeForce RTX 3060`, `NVIDIA GeForce RTX 4090` e `NVIDIA GeForce RTX 5090`. As simulações verificam o formulário sem testar o hardware.
+
+Para testar o canal da 0.5.7 com esta versão, veja [as instruções de manutenção](https://github.com/skrtt777/VODKA-Remaster/tree/main#origem-e-compilação). Com o catálogo da versão publicado, `.\tests\catalogo-online.ps1` verifica a assinatura do índice hospedado no GitHub, baixa as duas amostras em uma pasta temporária e confere a instalação. Nenhum mod é ativado no perfil local.
+
+## Licenças e componentes
+
+O [SDL 3.4.20](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.20) é distribuído com a licença zlib em `runtime/sdl3/sdl3-license.txt`. Para obter essa pasta use `scripts/get-runtimes.ps1` do motor na revisão indicada, com `-Components SDL3` e destino `runtime/sdl3`. A leitura automática verifica o SHA-256 da DLL. A instalação com esta versão oferece XInput como alternativa.
+
+O código do motor segue [GPL-3.0-or-later](LICENSE). O cabeçalho do [AMD Anti-Lag 2 SDK](https://github.com/GPUOpen-LibrariesAndSDKs/AntiLag2-SDK/tree/390aa4a8c8655d0ae6e90079db2c85e103a96da3) acompanha a licença do fornecedor. Confira a cópia em `runtime/licenses/AMD-AntiLag2-LICENSE.txt`. Os componentes AMD, NVIDIA, Direct3D e os demais recursos têm suas próprias licenças e avisos incluídos no pacote. A distribuição não inclui os componentes opcionais de renderização neural, Ray Reconstruction ou Frame Warp.
+
+[Voltar ao painel](README.md) · [Formato de mods](MODS.md)

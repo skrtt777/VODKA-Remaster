@@ -1,0 +1,55 @@
+# Ensaios do Dimas Vodka 0.9.0 Beta
+
+[Guia para testar na RX 7600](VALIDACAO.md) · [Roteiro da 1.0](ROADMAP.md) · [Voltar ao painel](README.md)
+
+## Como interpretar
+
+Estes resultados vêm de um único PC com GeForce RTX 4090, driver 621.47, Core i9-14900K, 32 GiB de RAM, Windows 11 x64 e monitor de 2560 × 1440 a 170 Hz. A comparação de FSR e DLSS usa o mesmo adaptador. **A RX 7600 ainda precisa de medições próprias.** Nenhum desses números foi usado como promessa de desempenho na Radeon.
+
+Cada partida começa com a mesma cópia de progresso. A sequência de comandos dentro do motor entra na campanha, faz uma breve caminhada e movimenta a câmera periodicamente em uma rua à noite. Há trânsito, mudanças de iluminação e pequenas diferenças de enquadramento entre partidas. O PC também executou tarefas de desenvolvimento e testes do painel. A comparação serve para verificar a execução e a contagem de quadros. Não há base para classificar tecnologias por diferenças pequenas.
+
+### Critério dos três trechos
+
+A referência é o início do registro da sessão. Os primeiros 210 segundos ficam fora da análise. Depois, três trechos consecutivos de cinco minutos usam apenas janelas completas dentro dos intervalos de 210 a 510, 510 a 810 e 810 a 1.110 segundos. A movimentação de câmera se repete. **São três trechos da mesma sessão.** Ainda é preciso repetir a prova em rotas de trânsito intenso, direção rápida e chuva à noite.
+
+Cada janela deve ter 4 a 6,5 segundos, registro de foco em primeiro plano, pelo menos 3.000 chamadas de desenho por quadro, fila de preparação vazia, nenhum descarte por falta de pipeline e contagens compatíveis com o CSV. O tempo válido pode ficar abaixo dos 900 segundos. O P99 resume os intervalos do motor, em milissegundos. Valores menores são melhores. Para cada indicador usamos a mediana das janelas de cada trecho e depois a mediana dos três resultados.
+
+## Comparação em 1080p
+
+Perfil Series S com cache aquecido, sem limite de FPS e sem mods. Em Qualidade, o motor informou **1280 × 720 → 1920 × 1080**. O FSR utilizado nesta GeForce foi o 3.1.6, inclusive na geração. Com DLSS 2× o motor ativou o Reflex automaticamente. Os testes de DLSS não incluem renderização neural DLSS 5.
+
+| Imagem e geração | FPS base | FPS de saída do motor | P99 (ms) | Segundos válidos | Quadros extras | Pausas > 50 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| DLSS Qualidade + DLSS 2× | 49,19 | 98,38 | 29,14 | 858,64 | 42.234 | 0 |
+| FSR Qualidade sem geração | 48,36 | 48,36 | 29,59 | 879,22 | 0 | 0 |
+| FSR Qualidade + FSR 2× | 48,33 | 91,35 | 29,63 | 874,02 | 37.214 | 0 |
+
+Em FSR 2× foram contados 42.357 quadros de base e 37.214 adicionais nas janelas aceitas. A opção 2× indica o objetivo do gerador. O ritmo de produção e a apresentação afetam quantos quadros adicionais o motor consegue entregar.
+
+### Conferência independente de movimento
+
+Fora dos três trechos, a captura da janela pelo Windows com FFmpeg coletou uma amostra de cerca de 12 s e outra de 15 s. Comparamos imagens consecutivas em uma área central reduzida em tons de cinza. O resultado é a taxa de imagens com conteúdo diferente por segundo. A composição do Windows, as repetições, a região analisada e o próprio custo de captura afetam a contagem. Esse método não distingue a origem de cada quadro nem mede latência ou a frequência efetiva no monitor.
+
+| Perfil | Mudanças/s na primeira amostra | Mudanças/s na segunda amostra |
+|---|---:|---:|
+| DLSS Qualidade + DLSS 2× | 71,16 | 76,40 |
+| FSR Qualidade + FSR 2× | 75,71 | 76,60 |
+| FSR Qualidade sem geração | 46,92 | 44,07 |
+
+### Incidente de abertura do F4
+
+Na partida com FSR sem geração, o processo do painel saiu uma vez antes de registrar os atalhos. Reabri o painel durante o aquecimento. A campanha continuou respondendo. A correção posterior confirma o executável da própria instalação sem depender da lista de módulos em carregamento. A causa da exceção inicial não tinha registro de pilha. As verificações da nova versão incluem o início com o motor ainda indisponível, a saída antecipada, o limite de espera e a rejeição de outra instalação.
+
+### Encerramento
+
+Os testes usaram o fechamento normal da janela do jogo pelo Windows. Quando o prazo de suspensão de um segundo foi atingido, o registro confirmou o esvaziamento da fila de gravações já aceitas. Esse sinal não confirma que a campanha pediu um novo save. O programa separa os dois estados em **Meu PC → Detalhes**. Salve antes de fechar e confira a data do progresso.
+
+### Reproduzir a análise
+
+No checkout da beta, use o registro local da última partida com **Registrar tempos de quadro** ligado. Troque o diretório de instalação se necessário.
+
+~~~powershell
+python -B -X utf8 relatorio.py --instalacao "$env:LOCALAPPDATA\VODKA-Remaster-Beta" --inicio 210 --duracao 300 --quantidade 3
+~~~
+
+O comando lê os registros locais. Compartilhe somente os números que desejar. O programa não precisa de acesso ao jogo para analisar uma sessão já gravada.

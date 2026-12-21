@@ -142,3 +142,40 @@ function Install-DataPackages([string]$base,[string]$version,$packages,[string]$
         }
     }
 }
+
+
+# Criador local de pacotes declarativos. O arquivo pode ser compartilhado sem dados da máquina.
+function Export-ColorMod([string]$rgb,[string]$path){
+    if($rgb -cnotmatch '\A[0-9A-Fa-f]{6}\z' -or [IO.Path]::GetExtension($path) -ine '.zip'){throw 'Informe uma cor RGB e escolha um arquivo ZIP.'}
+    if([IO.File]::Exists($path) -and ([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint)){throw 'Escolha outro arquivo ZIP.'}
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    Add-Type -AssemblyName System.IO.Compression
+    $rgb=$rgb.ToUpperInvariant()
+    $data=[Text.Encoding]::UTF8.GetBytes((@{hudTheme="#$rgb"} | ConvertTo-Json -Compress))
+    $sha=[Security.Cryptography.SHA256]::Create()
+    try{$digest=[BitConverter]::ToString($sha.ComputeHash($data)).Replace('-','').ToLowerInvariant()}finally{$sha.Dispose()}
+    $meta=[ordered]@{
+        id='tema-'+$rgb.ToLowerInvariant()
+        name="Tema $rgb"
+        description="Personaliza os realces e cartões do F4 com a cor #$rgb. Use um tema por vez."
+        kind='data';version='1.0.0';apiVersion=1
+        panel=[ordered]@{min='0.9.0';max='1.0.99'}
+        engine=[ordered]@{min='0.9.0';max='1.0.99'}
+        order=10;dependencies=@();conflicts=@()
+        files=@([ordered]@{path='dados.json';sha256=$digest})
+    }
+    $entries=[ordered]@{'mod.json'=[Text.Encoding]::UTF8.GetBytes(($meta|ConvertTo-Json -Depth 5 -Compress));'dados.json'=$data}
+    $temp=$path+'.'+[guid]::NewGuid().ToString('N')+'.tmp'
+    try{
+        $archive=[IO.Compression.ZipFile]::Open($temp,[IO.Compression.ZipArchiveMode]::Create)
+        try{
+            foreach($name in $entries.Keys){
+                $e=$archive.CreateEntry($name,[IO.Compression.CompressionLevel]::Optimal)
+                $e.LastWriteTime=[DateTimeOffset]::new(2026,1,1,0,0,0,[timespan]::Zero)
+                $stream=$e.Open()
+                try{$stream.Write($entries[$name],0,$entries[$name].Length)}finally{$stream.Dispose()}
+            }
+        }finally{$archive.Dispose()}
+        if([IO.File]::Exists($path)){[IO.File]::Replace($temp,$path,[NullString]::Value)}else{[IO.File]::Move($temp,$path)}
+    }finally{if([IO.File]::Exists($temp)){[IO.File]::Delete($temp)}}
+}

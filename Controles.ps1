@@ -1,6 +1,6 @@
 ﻿# Navegação local. O controle só é consultado enquanto a janela tem foco.
 function Move-MenuTab([int]$direction){
-    $tabs=@('General','Advanced','Profiles','Mods','Pc')
+    $tabs=@('General','Advanced','Profiles','Mods','Pc','Guide')
     $index=([array]::IndexOf($tabs,$ui.stage)+$direction+$tabs.Count)%$tabs.Count
     Open-Page $tabs[$index]
     [void]$win.FindName($tabs[$index]+'Tab').Focus()
@@ -40,9 +40,9 @@ $win.Add_PreviewKeyDown({
     param($sender,$eventArgs)
     if($updateState.install){return}
     if($eventArgs.KeyboardDevice.Modifiers -eq 'Control'){
-        if($eventArgs.Key -in 'D1','D2','D3','D4','D5'){
+        if($eventArgs.Key -in 'D1','D2','D3','D4','D5','D6'){
             $index=[int]$eventArgs.Key-[int][Windows.Input.Key]::D1
-            Open-Page @('General','Advanced','Profiles','Mods','Pc')[$index]
+            Open-Page @('General','Advanced','Profiles','Mods','Pc','Guide')[$index]
         }elseif($eventArgs.Key -eq 'F'){
             Open-Page 'Advanced'
             [void]$search.Focus()

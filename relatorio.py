@@ -1,4 +1,6 @@
 from pathlib import Path
+from datetime import datetime
+import argparse
 import statistics as st, re, csv, html, sys, math, json
 root=Path(__file__).resolve().parent
 data=root/'resultados'
@@ -20,7 +22,7 @@ def trace_data(path):
                 values.append(us); counts[b]=counts.get(b,0)+1;prev=b
     return values,counts,invalid
 
-def batches(file,trace=None,required=False):
+def batches(file,trace=None,required=False,*,foreground=True):
     if not file or not file.is_file():return []
     _,counts,invalid=trace_data(trace)
     validate=required or (trace and trace.is_file())
@@ -34,7 +36,7 @@ def batches(file,trace=None,required=False):
             draws=float(d['min_draws']);ms=float(d['window_ms']);fps=float(d['base_fps'])
             p50,p95,p99=(float(d[k]) for k in ('p50_ms','p95_ms','p99_ms'))
             over50,over100=int(d['over50']),int(d['over100'])
-            ok=(batch>1 and batch not in seen and frames==n and n>=2 and draws>=3000 and
+            ok=((not foreground or d.get('focus','active')=='active') and batch>1 and batch not in seen and frames==n and n>=2 and draws>=3000 and
                 int(d['making'])==int(d['dropped'])==0 and 4000<=ms<=6500 and fps>0 and
                 0<=over100<=over50<=n and 0<=p50<=p95<=p99 and all(map(math.isfinite,(draws,fps,p99))) and
                 (not validate or (not invalid and counts.get(batch)==n)))
@@ -42,7 +44,10 @@ def batches(file,trace=None,required=False):
             if not ok:continue
             out=d.get('present_fps','unknown')
             shown=float(out) if re.fullmatch(r'\d{1,8}(\.\d+)?',out) else None
-            rows.append(dict(batch=batch,fps=fps,p50=p50,p95=p95,p99=p99,draws=draws,ms=ms,shown=shown,over50=over50,over100=over100))
+            extra=d.get('generated','')
+            rows.append(dict(batch=batch,fps=fps,p50=p50,p95=p95,p99=p99,draws=draws,ms=ms,
+                             shown=shown,over50=over50,over100=over100,frames=frames,
+                             generated=int(extra) if re.fullmatch(r'[0-9]{1,9}',extra) else None))
         except (KeyError,TypeError,ValueError):continue
     return rows
 
@@ -73,6 +78,96 @@ def stalls(path):
     if free:info+=f' · RAM livre mínima amostrada {min(free)} MiB'
     return info
 
+def clock_value(line):
+    if not re.match(r'^\d{4}-\d\d-\d\dT',line):
+        return None
+    try:
+        t=datetime.fromisoformat(line.split(' ',1)[0].replace('Z','+00:00'))
+    except ValueError:
+        return None
+    return t.timestamp() if t.tzinfo is not None else None
+
+def timed_sections(log, trace, start, length, count):
+    """Use complete, time-aligned foreground batches only. Return no raw log data."""
+    if not (0 <= start <= 86400 and 5 <= length <= 86400 and 1 <= count <= 100):
+        raise ValueError('Revise o início, a duração e a quantidade de trechos.')
+    measurements={r['batch']:r for r in batches(log,trace,required=True)}
+    sections=[[] for _ in range(count)]
+    origin=latest=None
+    seen=set()
+    warnings=set()
+    closed=False
+    with log.open(encoding='utf-8',errors='replace') as f:
+        for line in f:
+            if re.search('panicked|DXGI_ERROR_DEVICE|fatal error',line,re.I):
+                warnings.add('falha do motor')
+            if re.search('game save: (shutdown grace expired|console close timed out|operation failed)',line,re.I):
+                warnings.add('falha de save')
+            if 'title: ending (' in line:
+                closed=True
+            t=clock_value(line)
+            if t is None:
+                continue
+            if origin is None:
+                origin=t
+            latest=t if latest is None else max(latest,t)
+            if 'DIMAS_GPU_V1 ' not in line:
+                continue
+            match=re.search(r'\bbatch=(\d{1,9})\b',line)
+            if not match:
+                continue
+            b=int(match.group(1))
+            if b in seen:
+                warnings.add('lote repetido')
+                continue
+            seen.add(b)
+            row=measurements.get(b)
+            if not row:
+                continue
+            end=t-origin
+            begin=end-row['ms']/1000
+            i=math.floor((begin-start)/length)
+            if 0 <= i < count and end <= start+(i+1)*length:
+                sections[i].append(row)
+    if origin is None:
+        raise ValueError('Registro sem horário UTC reconhecido.')
+    elapsed=latest-origin
+    result={'segundos':round(elapsed,2),'encerramentoRegistrado':closed,
+            'avisos':sorted(warnings),'trechos':[]}
+    for i,rows in enumerate(sections):
+        begin=start+i*length
+        seconds=sum(r['ms'] for r in rows)/1000
+        def median(k):
+            if not rows or any(r[k] is None for r in rows):
+                return None
+            return round(st.median(r[k] for r in rows),2)
+        result['trechos'].append({
+            'inicio':begin,'fim':begin+length,'intervaloEncerrado':elapsed>=begin+length,
+            'janelas':len(rows),'segundosAceitos':round(seconds,2),
+            'fpsBase':median('fps'),'fpsSaidaMotor':median('shown'),
+            'p50ms':median('p50'),'p95ms':median('p95'),'p99ms':median('p99'),
+            'pausas50':sum(r['over50'] for r in rows),'pausas100':sum(r['over100'] for r in rows),
+            'quadrosBase':sum(r['frames'] for r in rows),
+            'extrasConfirmados':sum(r['generated'] or 0 for r in rows),
+            'janelasComSaida':sum(r['shown'] is not None for r in rows),
+            'janelasComGeracao':sum(bool(r['generated']) for r in rows),
+        })
+    return result
+
+def section_command(args):
+    folder=Path(args.instalacao)
+    latest=(folder/'ultima.txt').read_text(encoding='utf-8-sig').strip()
+    tag=args.sessao or latest
+    if not re.fullmatch(r'[0-9]{8}-[0-9]{6}-[0-9]{3}-modo[0-3]',tag):
+        raise ValueError('Identificador de sessão inválido.')
+    archive=folder/'resultados'
+    log=folder/'jogo.log' if tag==latest else archive/(tag+'.log')
+    trace=archive/(tag+'.csv')
+    if not log.is_file() or not trace.is_file():
+        raise ValueError('Selecione uma sessão gravada com registro de tempos de quadro.')
+    result=timed_sections(log,trace,args.inicio,args.duracao,args.quantidade)
+    print(json.dumps(result,ensure_ascii=False,indent=2))
+
 def main():
     files={p.stem:p for p in data.glob('*-modo?.log')}
     if (root/'ultima.txt').exists() and (root/'jogo.log').exists():files[(root/'ultima.txt').read_text().strip()]=root/'jogo.log'
@@ -80,7 +175,7 @@ def main():
 <style>body{background:#10121c;color:#eef1fa;font:16px/1.55 Segoe UI,sans-serif;margin:5% auto;width:90%;max-width:960px}article{background:#1d2236;padding:18px 26px;margin:18px 0;border-radius:12px}b,h2{color:#82eddb}small,p{color:#bcc7df}strong{font-size:23px;margin-right:24px}</style>
 <b>DIMAS VODKA &nbsp; / &nbsp; 0.9.0 beta</b><h1>Comparação de sessões</h1>
 <p>0 Referência · 1 CPU local · 2 Automático · 3 Envio antecipado</p>
-<p>Medianas de janelas de 4 a 6,5 segundos com pelo menos 3 mil chamadas de desenho em cada amostra por quadro, sem pipelines em construção ou descartes por falta de pipeline. A seleção reduz a influência de menus, mas não identifica a cena. Compare o mesmo trajeto e as mesmas opções. FPS renderizados excluem quadros gerados. Os registros antigos sem janelas sincronizadas ficam fora das medianas.</p>''']
+<p>Medianas de janelas de 4 a 6,5 segundos com pelo menos 3 mil chamadas de desenho em cada amostra por quadro, sem pipelines em construção ou descartes por falta de pipeline. A seleção reduz a influência de menus, mas não identifica a cena. Compare o mesmo trajeto e as mesmas opções. FPS renderizados excluem quadros gerados. Quando o motor informa o foco, só usamos janelas inteiras em primeiro plano. Os registros antigos sem janelas sincronizadas ficam fora das medianas.</p>''']
     for tag,path in sorted(files.items(),reverse=True):
         if not re.fullmatch(r'\d{8}-\d{6}-\d{3}-modo[0-3]',tag):continue
         trace=data/(tag+'.csv')
@@ -103,4 +198,20 @@ def main():
         if trace.exists():body.append('<small>'+analyze_csv(trace)+'</small>')
         body.append('</article>')
     (root/'Comparacao.html').write_text(''.join(body),encoding='utf-8')
-if __name__=='__main__':main()
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description='Relatório local do Dimas Vodka')
+    parser.add_argument('--instalacao', help='Pasta da instalação para medir trechos da última sessão com CSV. Sem esta opção, gera o HTML local.')
+    parser.add_argument('--sessao',help='Identificador de sessão arquivada, sem extensão.')
+    parser.add_argument('--inicio',type=int,default=210,help='Segundos a ignorar desde o primeiro registro do motor.')
+    parser.add_argument('--duracao',type=int,default=300,help='Segundos em cada trecho.')
+    parser.add_argument('--quantidade',type=int,default=3,help='Quantidade de trechos consecutivos.')
+    args=parser.parse_args()
+    if args.instalacao:
+        try:
+            section_command(args)
+        except (ValueError,OSError) as e:
+            parser.error(str(e))
+    elif args.sessao:
+        parser.error('Informe também --instalacao.')
+    else:
+        main()

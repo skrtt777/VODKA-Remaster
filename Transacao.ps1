@@ -43,7 +43,7 @@ function Assert-ManagedPath([string]$kind,[string]$path){
             if($path -notin 'preferencias.json','runtime/data/7952987A/settings.ini','mods-ativos.txt','Mods/selecionados.json'){throw "Arquivo fora do perfil: $path"}
         }
         'package' {
-            if($path -notmatch '^(AMD|Padrao|Pacotes|motores|runtime/(D3D12|dlss|streamline|fsr|licenses|shader-replace))/.+|^[a-z0-9_ .-]+$' -or $path -in 'jogo.txt','preferencias.json','mods-ativos.txt','monitor.txt','velocimetro.txt','ultima.txt','jogo.log','saida.log','painel.log','favoritos.json'){throw "Destino reservado: $path"}
+            if($path -notmatch '^(AMD|Padrao|Pacotes|motores|runtime/(D3D12|sdl3|dlss|streamline|fsr|licenses|shader-replace))/.+|^[a-z0-9_ .-]+$' -or $path -in 'jogo.txt','preferencias.json','mods-ativos.txt','monitor.txt','velocimetro.txt','ultima.txt','jogo.log','saida.log','painel.log','favoritos.json'){throw "Destino reservado: $path"}
         }
         'mods' {
             if($path -notmatch '^Mods/(selecionados\.json|pacotes/[a-z0-9.-]+/\d+\.\d+\.\d+/(mod|dados)\.json)$'){throw 'Destino de mod inválido.'}

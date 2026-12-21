@@ -8,6 +8,7 @@ function Set-ModNotice([string]$text,[bool]$problem=$false){
     $note.Foreground=if($problem){'#FFBD97'}else{'#BFE8E9'}
 }
 function Update-ModNotice {
+    if($ui.pc -and $debounce){Request-Forecast}
     $p=$script:modPlan
     if($p.problems.Count){Set-ModNotice ($p.problems -join ' · ') $true;return}
     $n=$p.data.Count+$p.native.Count
@@ -216,10 +217,10 @@ $modPoll.Interval=[timespan]::FromMilliseconds(200)
 function Lock-ModUI([bool]$on) {
     $win.FindName('Mods').IsEnabled=!$on
     foreach($id in 'Reset','Save','Play','UpdateButton'){
-        $win.FindName($id).IsEnabled=!$on -and (!$inGame -or $id -notin 'Save','Play') -and !($id -eq 'UpdateButton' -and $updateState.busy)
+        $win.FindName($id).IsEnabled=!$on -and ((!$inGame -and !$script:prep) -or $id -notin 'Save','Play') -and !($id -eq 'UpdateButton' -and $updateState.busy)
     }
 }
-function Start-ModTask([string]$kind){
+function Start-ModTask([string]$kind,[string]$createdFile=''){
     if($modTask.busy -or $updateState.install){return}
     try{
         $local=''
@@ -227,7 +228,8 @@ function Start-ModTask([string]$kind){
         if($kind -ne 'query'){
             if($inGame -or (Get-Process vodka,Painel -ErrorAction SilentlyContinue)){throw 'Feche a partida antes de instalar mods.'}
             if($script:modPlan.dirty -or $script:settingsStamp -ne (Get-SettingsStamp)){throw 'Salve a seleção de mods ou recarregue antes de instalar.'}
-            if($kind -eq 'zip'){
+            if($kind -eq 'zip' -and $createdFile){$local=$createdFile}
+            elseif($kind -eq 'zip'){
                 $picker=[Microsoft.Win32.OpenFileDialog]::new()
                 $picker.Filter='Pacote de dados Dimas (*.zip)|*.zip'
                 if(!$picker.ShowDialog($win)){return}
@@ -279,6 +281,28 @@ $modPoll.Add_Tick({
 })
 $win.Add_Closing({param($s,$e) if($modTask.busy -and $modTask.install){$e.Cancel=$true}})
 $win.Add_Closed({$modPoll.Stop();if($modTask.busy){[void]$modTask.job.BeginStop($null,$null)}})
+$win.FindName('MakeTheme').Add_Click({
+    try{
+        Add-Type -AssemblyName System.Windows.Forms
+        $color=[Windows.Forms.ColorDialog]::new()
+        try{
+            $color.FullOpen=$true
+            $color.Color=[Drawing.Color]::FromArgb(213,23,125)
+            if($color.ShowDialog() -ne [Windows.Forms.DialogResult]::OK){return}
+            $rgb=($color.Color.ToArgb() -band 0xffffff).ToString('X6')
+        }finally{$color.Dispose()}
+        $target=[Microsoft.Win32.SaveFileDialog]::new()
+        $target.Title='Guardar meu tema do F4'
+        $target.FileName='tema-'+$rgb.ToLowerInvariant()+'-1.0.0.zip'
+        $target.Filter='Tema Dimas Vodka (*.zip)|*.zip'
+        if(!$target.ShowDialog($win)){return}
+        Export-ColorMod $rgb $target.FileName
+        Set-ModNotice "Tema $rgb criado. Você já pode compartilhar o ZIP."
+        if([Windows.MessageBox]::Show($win,"Instalar o tema $rgb agora? Depois, selecione apenas um tema e clique em Salvar.",'Dimas Vodka','YesNo','Question') -eq 'Yes'){
+            Start-ModTask 'zip' $target.FileName
+        }
+    }catch{Set-ModNotice $_.Exception.Message $true}
+})
 $win.FindName('CheckMods').Add_Click({Start-ModTask 'query'})
 $win.FindName('ImportMod').Add_Click({Start-ModTask 'zip'})
 $win.FindName('SkipMods').Add_Click({Update-ModNotice})

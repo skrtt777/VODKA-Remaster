@@ -22,10 +22,17 @@ function Get-RecoveryState {
     if(![IO.File]::Exists($marker) -or (Get-Process vodka -ErrorAction SilentlyContinue)){return}
     $log="$PSScriptRoot\jogo.log"
     if([IO.File]::Exists($log)){
-        $end=(Get-Content -LiteralPath $log -Encoding UTF8 -Tail 100) -join ' '
-        if($end -match 'title: (suspending|ending) ' -and $end -notmatch 'panicked|DXGI_ERROR_DEVICE|fatal error'){
+        # Check the whole log before promoting the profile. A clean last line
+        # does not cancel an earlier failed write or a lost device.
+        $exit='pendente'
+        foreach($entry in (Select-String -LiteralPath $log -Encoding UTF8 -Pattern 'title: ending|game save:|panicked|DXGI_ERROR_DEVICE|fatal error')){
+            $status=Get-SessionEnd $entry.Line
+            if($status -eq 'gravacao'){return 'Falha de gravação. Preserve uma cópia dos saves em Progresso da campanha e confira a última data antes de jogar.'}
+            if($exit -ne 'erro' -and $status -ne 'pendente'){$exit=$status}
+        }
+        if($exit -in 'concluida','prazo'){
             $data=Get-LocalPath $PSScriptRoot "resultados/$id.ini"
-            if([IO.File]::Exists($data) -and [IO.File]::Exists("$PSScriptRoot\resultados\$id.prefs") -and (Select-String -LiteralPath $log -Quiet -Pattern 'host: [0-9.]+ fps,')){
+            if([IO.File]::Exists($data) -and [IO.File]::Exists("$PSScriptRoot\resultados\$id.prefs") -and (Select-String -LiteralPath $log -Quiet -Pattern 'DIMAS_GPU_V1 .* min_draws=(?:[3-9]\d{3}|\d{5,})(?:\.\d+)? dropped=0 making=0 ')){
                 Write-LocalText (Get-LocalPath $PSScriptRoot 'Backups/ultimo-perfil.txt') $id
             }
             [IO.File]::Delete($marker)

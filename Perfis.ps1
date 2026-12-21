@@ -30,6 +30,9 @@ function Read-PortableProfile([string]$path){
     if($p.app -cne 'DimasVodka.Profile' -or $p.schema -ne 1 -or $p -is [array] -or $p.advanced -isnot [pscustomobject]){throw 'Formato de perfil incompatível.'}
     $o=$p.profile
     if($o.ConsoleModel -cnotin 'series-s','series-x' -or $o.ConsoleModel -isnot [string] -or $o.Engine -isnot [int] -or $o.Engine -notin 1,2,3 -or $o.Record -isnot [bool] -or $o.AntiLag -isnot [bool]){throw 'Perfil geral inválido.'}
+    foreach($k in $optionalSelectors){
+        if(!$o.PSObject.Properties[$k]){$o|Add-Member -NotePropertyName $k -NotePropertyValue 0}
+    }
     foreach($k in $fields.Keys){
         if($o.$k -isnot [int] -or $o.$k -lt 0 -or $o.$k -ge $fields[$k]){throw "Escolha inválida em $k."}
     }
@@ -52,13 +55,14 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
             }
         }
         foreach($k in $fields.Keys){
+            if($k -in $optionalSelectors -and $null -eq $o.$k){$choice[$k]=0;continue}
             if("$($o.$k)" -notmatch '^\d{1,2}$' -or [int]$o.$k -ge $fields[$k]){throw 'Configuração incompatível.'}
             $choice[$k]=[int]$o.$k
         }
         $choice.ConsoleModel=$o.ConsoleModel
         Set-ConsoleChoice $choice
         Sync-Brand
-        foreach($k in 'Resolution','Display','Frames'){$win.FindName($k).SelectedIndex=$choice[$k]}
+        foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode'){$win.FindName($k).SelectedIndex=$choice[$k]}
         $engine.SelectedIndex=if($o.Engine -in 1,2,3){[int]$o.Engine-1}else{0}
         $win.FindName('Record').IsChecked=[bool]$o.Record
         $win.FindName('SkipMods').IsChecked=$true
@@ -78,7 +82,7 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
 function Get-ProfileChanges {
     $o=Get-FormProfile
     $old=Read-MenuOptions
-    $fieldsText=@{Frames='Limite';Resolution='Resolução';Scale='Imagem';Generation='Geração';Display='Janela'}
+    $fieldsText=@{PipelineMode='Carregamento';PadBackend='Controles';PadTriggers='Gatilhos';PadTouch='Touchpad';CardBudget='Limite de VRAM';StreamBudget='Texturas e geometria';Frames='Limite';Resolution='Resolução';Scale='Imagem';Generation='Geração';Display='Janela'}
     if($o.ConsoleModel -ne $old.ConsoleModel){"Console   $($old.ConsoleModel) → $($o.ConsoleModel)"}
     foreach($k in $fields.Keys){
         if($o.$k -ne $old.$k){"$($fieldsText[$k])   $($labels[$k][$old.$k]) → $($labels[$k][$o.$k])"}
@@ -193,7 +197,7 @@ function Invoke-ProfileAction([string]$action){
         [void][Windows.MessageBox]::Show($win,$_.Exception.Message,'Perfis')
     }
 }
-foreach($name in 'Suggested','SafeMode','StandardTest','QualityTest','GenerationTest'){
+foreach($name in 'Suggested','SafeMode','StandardTest','QualityTest','GenerationTest','GuideUse','GuideSafe'){
     $win.FindName($name).Add_Click({Invoke-ProfileAction $this.Tag})
 }
 foreach($name in 'LastGood','Compare','LoadProfile','RemoveProfile','StoreProfile','ExportProfile','ImportProfile'){
@@ -207,8 +211,52 @@ if(!$Teste -and !$inGame){
     $known=Read-IniMap "$runner\data\7952987A\settings.ini"
     if(@($catalog.Keys | Where-Object {!$known.ContainsKey($_)}).Count){$recovery='O arquivo de opções está incompleto. O modo seguro recria os ajustes ao salvar.'}
     if($recovery){
-        $win.FindName('ProfileNote').Text="$recovery Escolha Modo seguro ou recupere o último perfil."
+        $win.FindName('ProfileNote').Text=if($recovery -like 'Falha de gravação*'){$recovery}else{"$recovery Escolha Modo seguro ou recupere o último perfil."}
         $win.FindName('ProfileNote').Foreground='#FFCA8F'
         Open-Page 'Profiles'
     }
 }
+
+function Update-ProgressList([string]$selection) {
+    $list=$win.FindName('SaveCopies')
+    $rows=@()
+    try{$rows=@(Get-ProgressList $PSScriptRoot)}catch{$win.FindName('SaveCopyNote').Text='Confira a pasta de cópias antes de restaurar.'}
+    $script:progressCopies=$rows
+    if($rows.Count){
+        $list.ItemsSource=[string[]]@($rows|ForEach-Object {$_.label})
+        $list.SelectedIndex=0
+        if($selection){for($n=0;$n -lt $rows.Count;$n++){if($rows[$n].id -ceq $selection){$list.SelectedIndex=$n;break}}}
+    }else{
+        $list.ItemsSource=[string[]]@('Sem cópias de progresso')
+        $list.SelectedIndex=0
+    }
+    $list.IsEnabled=[bool]$rows.Count
+    $win.FindName('RestoreSave').IsEnabled=[bool]$rows.Count
+}
+function Invoke-ProgressUI([bool]$restore) {
+    $note=$win.FindName('SaveCopyNote')
+    try{
+        if($restore){
+            $n=$win.FindName('SaveCopies').SelectedIndex
+            if($n -lt 0 -or $n -ge $script:progressCopies.Count){throw 'Escolha uma data primeiro.'}
+            $selected=$script:progressCopies[$n]
+            if(!$selected.id){throw 'Escolha uma cópia primeiro.'}
+            $text="Restaurar a campanha de $($selected.label)? O painel guardará o progresso atual antes da troca. As opções e os mods serão mantidos."
+            if($Teste -or [Windows.MessageBox]::Show($win,$text,'Restaurar progresso','YesNo','Question','No') -ne 'Yes'){return}
+            $preserved=Invoke-ProgressAction $PSScriptRoot restore $selected.id
+            $note.Text=if($preserved){'Progresso restaurado. Para desfazer, restaure a cópia selecionada.'}else{'Sua campanha já usa este progresso.'}
+            Update-ProgressList $preserved
+            $win.FindName('SaveDate').Text="Último save da campanha    $(Get-LastSave 0)"
+        }else{
+            $id=Invoke-ProgressAction $PSScriptRoot save
+            Update-ProgressList $id
+            $note.Text='Cópia verificada e guardada em Backups\Progresso.'
+        }
+    }catch{
+        $note.Text=$_.Exception.Message
+        if($Teste){throw}
+    }
+}
+$win.FindName('BackupSave').Add_Click({Invoke-ProgressUI $false})
+$win.FindName('RestoreSave').Add_Click({Invoke-ProgressUI $true})
+Update-ProgressList

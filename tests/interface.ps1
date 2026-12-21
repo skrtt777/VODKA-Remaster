@@ -15,8 +15,17 @@ function SimulateClick($name){
     $b.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent,$b))
 }
 Check $script:profileInvalid 'Preferências corrompidas'
+$invalidPath=$false
+try{Save-GamePath "$PSScriptRoot\dummy.exe"}catch{$invalidPath=$true}
+Check ($invalidPath -and (Read-GamePath) -eq "$PSScriptRoot\dummy.exe") 'Seleção inválida'
+[IO.File]::WriteAllText("$PSScriptRoot\game_scarlett_master.exe",'teste')
+Save-GamePath "$PSScriptRoot\game_scarlett_master.exe"
+Check ((Read-GamePath) -eq "$PSScriptRoot\game_scarlett_master.exe") 'Localizar jogo'
 SimulateClick 'ProfilesTab'
 Capture 'perfis'
+$win.FindName('Profiles').ScrollToEnd()
+Capture 'preparo'
+$win.FindName('Profiles').ScrollToHome()
 SimulateClick 'StandardTest'
 Check ((Get-FormProfile).Scale -eq 4 -and $script:scenario -eq 'base') 'Perfil comum'
 SimulateClick 'QualityTest'
@@ -24,19 +33,23 @@ Check ((Get-FormProfile).Generation -eq 1) 'Sem FG'
 SimulateClick 'SafeMode'
 $o=Get-FormProfile
 Check ($o.Scale -eq 4 -and $o.Display -eq 2 -and $o.Frames -eq 3 -and $o.SkipMods -and $o.Generation -eq 1) 'Modo seguro'
+$win.FindName('CardBudget').SelectedIndex=2
+$win.FindName('StreamBudget').SelectedIndex=3
 $win.FindName('ProfileName').Text='Teste portátil'
 SimulateClick 'StoreProfile'
 Check ($ui.profilePaths.Count -eq 1) 'Guardar'
 $p=Read-PortableProfile $ui.profilePaths[0]
-Check ($p.profile.Display -eq 2 -and $p.ini.Count -eq 122) 'Perfil portátil'
+Check ($p.profile.Display -eq 2 -and $p.ini.Count -eq 122 -and $p.profile.CardBudget -eq 2 -and $p.profile.StreamBudget -eq 3) 'Perfil portátil'
 Invoke-Options $true
-Check ((Read-Preferences).Display -eq 2) 'Persistência'
+Check ((Read-Preferences).Display -eq 2 -and (Read-Preferences).CardBudget -eq 2 -and (Read-Preferences).StreamBudget -eq 3) 'Persistência'
 Check ((Read-IniMap "$runner\data\7952987A\settings.ini").upscaler -eq 'off') 'INI'
 $win.FindName('Resolution').SelectedIndex=10
+$win.FindName('CardBudget').SelectedIndex=0
+$win.FindName('StreamBudget').SelectedIndex=0
 Invoke-Options $true
 Check ((Read-MenuOptions).Resolution -eq 10) 'Resolução de dois dígitos'
 SimulateClick 'LoadProfile'
-Check ($win.FindName('Resolution').SelectedIndex -eq 2) 'Restauração'
+Check ($win.FindName('Resolution').SelectedIndex -eq 2 -and $win.FindName('CardBudget').SelectedIndex -eq 2 -and $win.FindName('StreamBudget').SelectedIndex -eq 3) 'Restauração'
 $before=[IO.File]::ReadAllText($prefs)
 [IO.File]::WriteAllText($prefs,$before+' ')
 $blocked=$false
@@ -62,6 +75,61 @@ Move-MenuTab 1
 Check ($ui.stage -eq 'Profiles') 'Atalho'
 Open-Page 'Pc'
 Capture 'pc'
+Check ($win.FindName('SessionOverview').Visibility -eq 'Collapsed') 'Sem partida'
+$example=[pscustomobject]@{
+    janelas=30;excluidas=15;gpu='Placa de teste';resolucao='1920x1080';console='series-s'
+    primeiroPlano=30;segundoPlano=0;janelasComGeracao=30;quadrosGeradosConfirmados=5980
+    duracaoSegundos=152.34;medianaFPS=39.74;medianaApresentados=78.9;medianaP99ms=32.17
+    medianaP50ms=25;medianaP95ms=30;pausas50PorMinuto=1;pausas100PorMinuto=0
+    encerramento='prazo';encerramentoConfirmado=$true;filaDeSavesConcluida=$true;carregamento='padrão'
+    solicitado=@{upscaler='fsr';upscaler_mode='quality';frame_generation='2x';frame_generator='fsr';reflex='off'}
+    ultimaEmJogo=@{scale_req='fsr';scale='fsr';fg='fsr';reflex='off';present_fps=78.8;base_fps=39.69;render='1280x720';output='1920x1080'}
+}
+Show-SessionOverview $example
+Check ($win.FindName('MeasuredBase').Text -eq '39,74' -and $win.FindName('MeasuredOut').Text -eq '78,9' -and $win.FindName('MeasuredP99').Text -eq '32,17') 'Resumo da partida em português'
+Check ($win.FindName('SessionNotice').Visibility -eq 'Collapsed' -and $win.FindName('SessionReport').Visibility -eq 'Collapsed') 'Relatório inicial'
+Capture 'partida'
+SimulateClick 'ShowSession'
+Check ($win.FindName('SessionReport').Visibility -eq 'Visible' -and $win.FindName('SessionReport').Text -match 'fila de gravações') 'Mais detalhes'
+Capture 'detalhes'
+SimulateClick 'ShowSession'
+Check ($win.FindName('SessionReport').Visibility -eq 'Collapsed') 'Menos detalhes'
+$example.primeiroPlano=0;$example.segundoPlano=30;$example.medianaApresentados=$null;$example.janelasComGeracao=0
+Show-SessionOverview $example
+Check ($win.FindName('MeasuredOut').Text -eq '—' -and $win.FindName('SessionNotice').Text -match 'primeiro plano') 'Saída não confirmada e foco'
+Capture 'segundo-plano'
+Show-SessionOverview $null
+SimulateClick 'GuideTab'
+Check ($ui.stage -eq 'Guide' -and $win.FindName('GuidePreset').Text -match '1080p') 'Guia e recomendação'
+Capture 'guia'
+Check ($win.FindName('GuideTab').TranslatePoint([Windows.Point]::new($win.FindName('GuideTab').ActualWidth,0),$win.FindName('Motion')).X -lt 0) 'Sobreposição no cabeçalho'
+SimulateClick 'GuideSafe'
+Check ($ui.stage -eq 'General' -and (Get-FormProfile).Frames -eq 3 -and (Get-FormProfile).SkipMods) 'Guia e modo seguro'
+Open-Page 'Guide'
+SimulateClick 'GuideUse'
+Check ($ui.stage -eq 'General' -and (Get-FormProfile).Frames -eq 2 -and (Get-FormProfile).Resolution -eq 2) 'Guia e padrão'
+SimulateClick 'GuideTab'
+SimulateClick 'GuideGraphics'
+$win.UpdateLayout()
+Check ($ui.stage -eq 'Pc' -and $win.FindName('GraphicsNeural').Text -and $win.FindName('GraphicsAMD').Text) 'Recursos gráficos'
+Check ($win.FindName('Pc').VerticalOffset -gt 100) 'Posição dos recursos'
+Check ($ui.pc.GPU -eq $script:graphics.GPU.Name -and $ui.pc.Details['Placa gráfica'] -eq $ui.pc.GPU) 'Mesmo adaptador no guia e no histórico'
+Capture 'recursos'
+SimulateClick 'PickGraphics'
+Check ($ui.stage -eq 'General') 'Ajustar gráficos'
+SimulateClick 'GuideTab'
+SimulateClick 'GuidePC'
+Check ($ui.stage -eq 'Pc') 'Guia e PC'
+Move-MenuTab 1
+Check ($ui.stage -eq 'Guide') 'Guia no controle'
+SimulateClick 'GuideTests'
+Check ($ui.stage -eq 'Profiles') 'Guia e testes'
+$beforeSave="$runner\data\7952987A\saves\jogador\jogo~01\v1\manifest"
+Write-LocalText $beforeSave 'progresso de teste'
+SimulateClick 'BackupSave'
+Check ($win.FindName('RestoreSave').IsEnabled -and $win.FindName('SaveCopies').SelectedItem -match '^\d{2}/\d{2}/\d{4}') 'Tela de progresso'
+$win.FindName('SaveCopyNote').BringIntoView()
+Capture 'progresso'
 Open-Page 'Mods'
 Capture 'mods'
 Check ($script:modPlan.index.Count -eq 2) 'Dois pacotes'

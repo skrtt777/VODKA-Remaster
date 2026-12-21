@@ -3,13 +3,13 @@ $updateState=@{busy=$false;install=$false;next='';job=$null;handle=$null;progres
 $updateTimer=[Windows.Threading.DispatcherTimer]::new()
 $updateTimer.Interval=[timespan]::FromMilliseconds(200)
 function Set-UpdateLock([bool]$locked){
-    foreach($p in 'General','Advanced','Profiles','Mods','Pc'){$win.FindName($p).IsEnabled=!$locked}
-    foreach($name in 'Replay','Play','Reset','SkipMods','Save','GeneralTab','AdvancedTab','ProfilesTab','ModsTab','PcTab'){
+    foreach($p in 'General','Advanced','Profiles','Mods','Pc','Guide'){$win.FindName($p).IsEnabled=!$locked}
+    foreach($name in 'Replay','Play','Reset','SkipMods','Save','GeneralTab','AdvancedTab','ProfilesTab','ModsTab','PcTab','GuideTab'){
         $win.FindName($name).IsEnabled=!$locked -and (!$inGame -or $name -notin 'Play','Save')
     }
 }
 function Start-UpdateCheck([bool]$install){
-    if($updateState.busy){return}
+    if($updateState.busy -or $modTask.busy){return}
     if($install){
         if(Get-Process vodka,Painel -ErrorAction SilentlyContinue){
             [void][Windows.MessageBox]::Show('Feche o jogo e o painel F4 antes de atualizar.','Dimas Vodka')
@@ -68,7 +68,7 @@ $updateTimer.Add_Tick({
     }finally{
         $updateState.job.Dispose()
         $updateState.busy=$false
-        $updateButton.IsEnabled=$true
+        $updateButton.IsEnabled=!$modTask.busy
         if($updateState.install){Set-UpdateLock $false}
         $updateState.install=$false
     }

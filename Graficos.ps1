@@ -1,4 +1,15 @@
 ﻿# Funções compartilhadas entre a consulta assíncrona, o menu e os testes.
+function Test-SdlComponent([string]$runtimeDir){
+    try{
+        $folder=Join-Path $runtimeDir 'sdl3'
+        $file=Join-Path $folder 'SDL3.dll'
+        if(![IO.File]::Exists($file)){return $false}
+        foreach($path in $folder,$file){
+            if([IO.File]::GetAttributes($path) -band [IO.FileAttributes]::ReparsePoint){return $false}
+        }
+        return (Get-FileHash -LiteralPath $file -ErrorAction Stop).Hash -eq '66844F10251CC1C10619ED5D8E4E3224F564900EE6D69BA87D63DE782ADDAE40'
+    }catch{return $false}
+}
 function Select-GraphicsCard($cards,[string]$previous) {
     $physical=@($cards | Where-Object { $_.Name -and $_.Name -notmatch 'Virtual|Remote Display|Basic (Render|Display)|Mirror Driver|Parsec|Indirect Display' })
     $matched=$physical | Where-Object Name -eq $previous | Select-Object -First 1
@@ -28,10 +39,9 @@ function Get-GraphicsInfo([string]$base) {
 }
 function Get-InitialGraphics([string]$name,[string]$base=$PSScriptRoot) {
     # FG is opt-in until a session demonstrates stable base frames on this machine.
-    $rtx=$name -match 'NVIDIA.*RTX'
-    $fsr=[IO.File]::Exists("$base\AMD\amd_fidelityfx_upscaler_dx12.dll") -and [IO.File]::Exists("$base\AMD\amd_fidelityfx_loader_dx12.dll")
-    if($rtx -and [IO.File]::Exists("$base\runtime\dlss\nvngx_dlss.dll")){return @{Scale=0;Generation=1}}
-    if($name -and $fsr){return @{Scale=6;Generation=1}}
+    $local=Get-GraphicsSupport $name $base
+    if($local.DLSS){return @{Scale=0;Generation=1}}
+    if($local.FSR){return @{Scale=6;Generation=1}}
     return @{Scale=4;Generation=1}
 }
 function Get-OptionalGraphics([string]$name,[string]$base=$PSScriptRoot) {
@@ -80,17 +90,52 @@ function Get-GraphicsIssue($o,[string]$gpu,$ini,[string]$base=$PSScriptRoot) {
         if($fgType -eq 'fsr' -and $fgOn -and $o.Generation -eq 2 -and $ini.frame_generation -in '3x','4x'){return 'A geração FSR deste motor usa 2×.'}
     }
 }
+# Uma oferta local exige o mesmo conjunto de componentes que a partida.
+# É a leitura da sessão que confirma a versão escolhida pelo driver.
+function Get-GraphicsSupport([string]$gpu,[string]$base=$PSScriptRoot){
+    $rtx=$gpu -match 'NVIDIA.*RTX'
+    $rx=$gpu -match 'Radeon.*RX\s*[5679]\d{3}'
+    $fsr=[bool]$gpu -and !(Get-GraphicsIssue @{Scale=6;Generation=1} $gpu @{} $base)
+    $fsrFG=$fsr -and !(Get-GraphicsIssue @{Scale=6;Generation=3} $gpu @{} $base)
+    $dlss=$rtx -and !(Get-GraphicsIssue @{Scale=0;Generation=1} $gpu @{} $base)
+    $dlssFG=$dlss -and !(Get-GraphicsIssue @{Scale=0;Generation=0} $gpu @{} $base)
+    $multi=$dlssFG -and !(Get-GraphicsIssue @{Scale=0;Generation=5} $gpu @{} $base)
+    $fsrLabel=if(!$gpu){'Aguardando identificação da placa.'}
+        elseif(!$fsr){'Faltam componentes. Repare a instalação para testar.'}
+        elseif(!$fsrFG){'Ampliação disponível. Falta a biblioteca de geração.'}
+        else{'Ampliação, modo nativo e geração de quadros 2×.'}
+    $dlssLabel=if(!$rtx){'Requer uma GeForce RTX.'}
+        elseif(!$dlss){'Falta a biblioteca de ampliação DLSS.'}
+        elseif($multi){'DLSS, DLAA e geração 2×, 3× ou 4×.'}
+        elseif($dlssFG){'DLSS, DLAA e geração de quadros 2×.'}
+        elseif($gpu -match 'RTX\s*(40|50)\d\d'){'DLSS e DLAA. Faltam componentes de geração.'}
+        else{'DLSS e DLAA. A geração DLSS exige RTX 40 ou 50.'}
+    $latency=if($rx){'AMD Anti-Lag 2 em Geral. Experimental. Desliga o Reflex.'}
+        elseif($rtx){'NVIDIA Reflex em Avançado. Pesquise por Reflex.'}
+        else{'Compatibilidade a confirmar pelo driver.'}
+    $generation=if($dlssFG){0}elseif($fsrFG){3}else{1}
+    $tip=switch($generation){
+        0 {'Em Geral, experimente DLSS 2× em Geração de quadros.'}
+        3 {if($dlss){'Em Geral, selecione Personalizado e combine DLSS com AMD FSR 2×.'}else{'Em Geral, experimente AMD FSR 2× em Geração de quadros.'}}
+        1 {'Deixe a geração desligada. Confira a placa e os componentes em Recursos da placa.'}
+    }
+    if($generation -ne 1){$tip+=' Mantenha o jogo em primeiro plano. Compare os FPS em Meu PC.'}
+    [pscustomobject]@{
+        FSR=$fsr;FSRFG=$fsrFG;DLSS=$dlss;DLSSFG=$dlssFG;Multi=$multi;AntiLag=$rx
+        Generation=$generation;Hint=$tip;AMD=$fsrLabel;NVIDIA=$dlssLabel;Latency=$latency
+    }
+}
 function Get-SessionPlan([string]$kind,[string]$gpu,[string]$base=$PSScriptRoot) {
     $p=Get-InitialGraphics $gpu $base
-    $o=[ordered]@{Campaign=0;ConsoleModel='series-s';Resolution=2;Frames=0;Scale=$p.Scale;Generation=1;Display=0;Engine=1;Record=$true;SkipMods=$true}
+    $o=[ordered]@{Campaign=0;ConsoleModel='series-s';Resolution=2;Frames=0;Scale=$p.Scale;Generation=1;Display=0;CardBudget=0;StreamBudget=0;PadBackend=0;PadTouch=0;PadTriggers=0;PipelineMode=0;Engine=1;Record=$true;SkipMods=$true}
     switch($kind){
         'base' {$o.Scale=4}
-        'safe' {$o.Scale=4;$o.Display=2;$o.Frames=3}
+        'safe' {$o.Scale=4;$o.Display=2;$o.Frames=3;$o.PadBackend=1;$o.PadTouch=3;$o.PadTriggers=1}
         'recommended' {$o.Frames=2;$o.Record=$false}
         'quality' {}
         'fg' {
-            if($p.Scale -eq 4){throw 'Ampliador indisponível.'}
-            $o.Generation=if($p.Scale -eq 0 -and $gpu -match 'RTX\s*(40|50)\d\d'){0}else{3}
+            $o.Generation=(Get-GraphicsSupport $gpu $base).Generation
+            if($o.Generation -eq 1){throw 'Geração indisponível. Confira os componentes em Meu PC → Recursos da placa.'}
         }
         default {throw 'Teste desconhecido.'}
     }

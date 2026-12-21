@@ -35,7 +35,7 @@ function Read-DataMod([string]$dir,[string]$version){
     $d=Read-ModJson $payload
     if((Get-LocalHash $payload) -ne $m.files[0].sha256){throw "Conteúdo alterado em $($m.id)."}
     if(@($d.PSObject.Properties.Name).Count -ne 1 -or !(
-        ($d.PSObject.Properties.Name -ccontains 'hudTheme' -and $d.hudTheme -is [string] -and $d.hudTheme -ceq 'cyan') -or
+        ($d.PSObject.Properties.Name -ccontains 'hudTheme' -and $d.hudTheme -is [string] -and $d.hudTheme -cmatch '\A(cyan|#[A-F0-9]{6})\z') -or
         ($d.PSObject.Properties.Name -ccontains 'diagnostics' -and $d.diagnostics -is [bool] -and $d.diagnostics)
     )){throw 'Ação desconhecida para a API de dados v1.'}
     [pscustomobject]@{Id=$m.id;Version=$m.version;Name=$m.name;Description=$m.description;Order=$m.order;Dependencies=$m.dependencies;Conflicts=$m.conflicts;Compatible=$compatible;Hash=(Get-LocalHash $path);Data=$d;Dir=$dir}
@@ -52,7 +52,10 @@ function Resolve-ModOrder($selected){
     foreach($m in $byId.Values){
         foreach($k in $m.Conflicts){if($byId[$k]){throw "Conflito entre $($m.Id) e $k."}}
         foreach($k in $m.Dependencies){if(!$byId[$k]){throw "$($m.Id) depende de $k."}}
-        foreach($k in $m.Data.PSObject.Properties.Name){if($flags[$k]){throw "Dois mods alteram $k."};$flags[$k]=$true}
+        foreach($k in $m.Data.PSObject.Properties.Name){if($flags[$k]){
+            if($k -eq 'hudTheme'){throw 'Escolha apenas um tema do F4 por vez.'}
+            throw "Dois mods alteram $k."
+        };$flags[$k]=$true}
     }
     $done=@{}
     while($done.Count -lt $byId.Count){
@@ -161,7 +164,7 @@ function Set-SessionDataMods([bool]$skip){
     if($skip){return}
     Test-ModPlan
     foreach($m in (Resolve-ModOrder $script:modPlan.data.Values)){
-        if($m.Data.hudTheme -eq 'cyan'){$env:REMASTER_HUD_THEME='cyan'}
+        if($m.Data.hudTheme){$env:REMASTER_HUD_THEME=[string]$m.Data.hudTheme}
         if($m.Data.diagnostics){$env:REMASTER_DIAGNOSTICS='1'}
         $script:hasDataMods=$true
     }

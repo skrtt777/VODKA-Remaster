@@ -20,7 +20,7 @@ function Measure-Load($cfg){
     if($cfg.frame_generation -notin 'default','off'){$cost*=1.05}
     return $cost
 }
-function Get-Forecast($hw,$cfg){
+function Get-Forecast($hw,$cfg,[switch]$WithMods){
     if(!$hw.GPU){return @{real='—';generated='—';note='Sem dados da GPU';why='O Windows não informou o adaptador.'}}
     $values=[Collections.Generic.List[double]]::new()
     $shown=[Collections.Generic.List[double]]::new()
@@ -28,6 +28,7 @@ function Get-Forecast($hw,$cfg){
     $load=Measure-Load $cfg
     $limited=$cfg.frame_rate -match '^\d+$'
     foreach($session in $hw.History){
+        if($WithMods){break}
         $prior=$session.config
         $same=$true
         foreach($k in $cfg.Keys){
@@ -48,6 +49,7 @@ function Get-Forecast($hw,$cfg){
     }else{
         $samples=@()
         foreach($session in $hw.History){
+            if($session.config.pipelineMode -or $session.config.cardMiB -or $session.config.streamMiB){continue}
             if($session.config.frame_rate -notin 'default','1000'){continue}
             $weight=Measure-Load $session.config
             $sorted=@($session.fps|Sort-Object)
@@ -74,6 +76,8 @@ function Get-Forecast($hw,$cfg){
         $middle=[math]::Min($cpuLimit,$ref/$load)
         if($hw.RAM -gt 0 -and $hw.RAM -lt 16){$middle*=.75}
         $low=$middle*(1-$margin);$high=$middle*(1+$margin)
+        if($cfg.pipelineMode){$why+=' O modo sob demanda pode alterar o tempo das primeiras cenas.'}
+        if($cfg.cardMiB -or $cfg.streamMiB){$why+=' Os limites manuais de memória não são modelados nesta projeção.'}
         $why+=' Simulação com resolução, escala, perfil de console, geração, núcleos, RAM e alguns ajustes de qualidade e mundo. Opções experimentais podem não ter efeito.'
     }
     if($limited){$low=[math]::Min($low,[double]$cfg.frame_rate);$high=[math]::Min($high,[double]$cfg.frame_rate)}
@@ -94,6 +98,10 @@ function Get-Forecast($hw,$cfg){
         $gen=Format-Range $shown[[math]::Floor(($shown.Count-1)*.20)] $shown[[math]::Floor(($shown.Count-1)*.80)]
         $genLabel='FPS de saída'
         $why=($why -split ' Com FG é o total teórico')[0]+' A saída usa os quadros apresentados pelo motor, incluindo os gerados. O monitor pode exibir outro total.'
+    }
+    if($WithMods){
+        $note='Estimativa sem o efeito dos mods'
+        $why+=' O histórico usa apenas partidas sem mods. O custo dos pacotes ativos pode variar.'
     }
     return @{genLabel=$genLabel;real=(Format-Range $low $high);generated=$gen;note=$note;why=$why}
 }

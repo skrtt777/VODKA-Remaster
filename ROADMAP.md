@@ -1,6 +1,8 @@
 # Dimas Vodka • roteiro da 0.5.6 à 1.0
 
-**Estado inicial — 0.5.6 publicada.** As demais versões são metas propostas, sem data prometida. A 1.0 deve permitir instalar, configurar, jogar, usar mods e voltar a uma configuração funcional sem editar arquivos. Escopo de validação inicial em Windows x64, campanha local, RX 7600 e RTX 4090. Outras placas entram na lista de testadas somente com evidência própria.
+**Marco atual — 0.9.0 Beta integrada.** A 0.5.7 pública preserva o motor da 0.5.6 e oferece entrada opcional na beta. Os itens de diagnóstico e motor entre 0.5.7 e 0.8.2 são marcos internos da ramificação beta. O [histórico](CHANGELOG.md) distingue as funcionalidades que já chegaram ao programa e a [validação](VALIDACAO.md) registra o que ainda depende de testes. As versões 0.9.1, 0.9.2 RC e 1.0 são metas sem data prometida.
+
+O objetivo da 1.0 é instalar, configurar, jogar, usar mods e voltar a uma configuração funcional sem editar arquivos. Escopo inicial em Windows x64, campanha local, RX 7600 e RTX 4090. Uma GPU só entra na lista de testadas com evidência própria.
 
 [Inventário das opções](OPCOES.md) · [Protocolo de teste](#protocolo-de-teste) · [Publicação de mods](#publicação-de-mods) · [Critérios da 1.0](#critérios-da-10)
 
@@ -24,7 +26,8 @@ Cada etapa termina com uma versão de teste, evidências e uma decisão de promo
 | Versão | Entrega para quem joga | Critério para avançar |
 |---|---|---|
 | **0.5.6** • referência | Instalador único, perfis S/X, Night Drive, F4, seleção local de mods e atualização incremental. | Guardar instalador, manifesto, configurações padrão e resultados de referência de cada PC. Marcar ausências. |
-| **0.5.7** • diagnóstico | Corrigir o teste fixo em DLSS. Criar teste comum em 1080p, S, sem FG, mods ou limitador. Exibir adaptador ativo, driver, tecnologia solicitada e efetiva. Oferecer exportação local sem caminhos pessoais. | Simular AMD, NVIDIA, GPU dupla e GPU desconhecida. Abrir nos dois PCs sem forçar tecnologia incompatível. Informar quando faltar confirmação do motor. |
+| **0.5.7** • canal principal | Atualizar a interface existente por diferença. Oferecer **Testar beta** em pasta própria e uma cópia opcional de progresso. | Preservar saves, mods e preferências da 0.5.6. Recusar índices de outro canal, arquivos alterados e sobreposição de uma beta já instalada. |
+| **0.5.7** • diagnóstico da beta | Corrigir o teste fixo em DLSS. Criar teste comum em 1080p, S, sem FG, mods ou limitador. Exibir adaptador ativo, driver, tecnologia solicitada e efetiva. Oferecer exportação local sem caminhos pessoais. | Simular AMD, NVIDIA, GPU dupla e GPU desconhecida. Abrir nos dois PCs sem forçar tecnologia incompatível. Informar quando faltar confirmação do motor. |
 | **0.5.8** • recuperação | Restaurar último perfil que iniciou corretamente. Oferecer modo seguro após falha, sem mods nem FG. Proteger gravações com cópia anterior e troca atômica. Reconsultar índice em cache sem aceitar downgrade silencioso. | Interromper download, simular falta de espaço, preferências inválidas, arquivo travado e queda durante instalação em pasta de teste. Reabrir a versão íntegra e conferir hashes de saves e ajustes. |
 | **0.6.0** • painel | Botão Jogar com perfil recomendado. Abas Simples, Avançado, Meu PC e Mods. Perfis por GPU e S/X, favoritos, busca, comparação antes de salvar, restaurar por seção e importar/exportar apenas opções. | Primeiro uso sem edição manual. Reabrir preservando escolhas. Testar teclado, controle, 720p, 1080p, 4K, escala 100–200% e abertura sem codec ou com animação desligada. |
 | **0.6.1** • opções e F4 | Catálogo comum com valores, dependências, custo estimado, necessidade de reinício e explicação. Mostrar aplicado, pendente, incompatível ou experimental. Destacar mudanças do F4 no launcher. | Auditar as 122 chaves. Salvar, aplicar, reiniciar e reverter. Nenhuma opção sem efeito confirmado aparece como validada. Mudanças concorrentes pedem resolução. |
@@ -54,6 +57,8 @@ DirectX 12 é a base comum. A API [DirectSR da Microsoft](https://devblogs.micro
 
 Na instalação examinada há DLLs AMD de upscaling 4.1.2 e geração 4.0.2 e DLLs NVIDIA DLSS/DLSSG 310.9.16.0. O arquivo presente indica uma biblioteca disponível. Para confirmar uso, registrar a criação bem-sucedida do contexto e o provedor selecionado. O caminho `fsrfg.rs` gerencia a apresentação pelo próprio motor. Verificar o espaçamento dos quadros nessa implementação. A opção `neural_rendering` do INI, por si só, não comprova DLSS 5.
 
+A aba **Meu PC → Recursos da placa** usa a mesma verificação de componentes de **Jogar campanha**. Distinguir a oferta da placa, os arquivos presentes e a opção que o motor efetivou. DLSS 5 trata da renderização neural. O teste de DLSS com FG 2× é independente dele.
+
 ### Perfis a testar
 
 - **Primeiro uso na RX 7600** — S, 1080p, FSR Qualidade, FG desligado para medir a base. Comparar Equilibrado e depois FG 2×, alterando uma variável por vez.
@@ -64,13 +69,13 @@ Na instalação examinada há DLLs AMD de upscaling 4.1.2 e geração 4.0.2 e DL
 ## Publicação de mods
 
 1. O autor cria uma pasta por mod, instruções, licença, histórico, exemplo de configuração e manifesto. Campos mínimos incluem `id`, `version`, `apiVersion`, intervalo de versões do painel e motor, tipo, arquivos, hashes SHA-256, dependências, conflitos e ordem.
-2. A automação valida o pacote em diretório temporário, recusa caminhos absolutos, travessia, links, colisões e tamanhos excessivos. Executa testes sem acesso à chave de publicação. Revisar código nativo e permissões de distribuição.
-3. Publicar arquivos versionados no GitHub Releases em canal próprio de mods. Preservar o endereço do instalador principal. Publicar o índice assinado por último, após verificar os arquivos hospedados. Manter `Mods` local fora do atualizador do núcleo.
+2. O validador local confere o pacote em diretório temporário, recusa caminhos absolutos, travessia, links, colisões e tamanhos excessivos. Executa testes sem acesso à chave de publicação. Revisar código nativo e permissões de distribuição.
+3. Publicar os ZIPs versionados em `Catalogo/` no GitHub, junto da ramificação beta. Preservar o endereço do instalador principal. Publicar o índice assinado por último, após verificar os arquivos hospedados. Manter `Mods` local fora do atualizador do núcleo.
 4. No painel, mostrar alterações, compatibilidade, tamanho e origem. Exigir confirmação para ativar código nativo novo ou alterado. DLL/ASI executa dentro do processo e pode causar travamento. A assinatura confirma a origem e a integridade do pacote.
 5. Calcular a combinação compatível antes da troca. Fechar o jogo, preparar cópias, instalar e verificar. Em caso de erro, restaurar o conjunto anterior. Se uma atualização do painel exigir desativação, avisar antes e preservar a escolha do usuário.
 6. Iniciar sem mods após falha mediante escolha, oferecer teste individual e reativar o último conjunto funcional. Nunca apagar configurações de um mod ao desativá-lo. Para mods que alteram progresso, exigir cópia separada do save de teste.
 
-**Primeiros exemplos propostos** — um tema de HUD como pacote de dados e um medidor de diagnóstico opcional como teste da API. O velocímetro existente fica disponível durante a transição. Publicar exemplos apenas depois de validar o formato e a reversão.
+**Exemplos da beta** — Ciano noturno e Diagnóstico de quadros. O criador de temas permite exportar novos pacotes RGB. Consulte o [formato de dados v1](MODS.md) antes de implementar outras ações.
 
 ## Protocolo de teste
 
@@ -95,9 +100,9 @@ Usar a mediana das três passagens por cena. P99 é o tempo abaixo do qual ficam
 - [ ] Pelo menos dois mods de exemplo validados juntos, com conflito simulado, atualização seletiva e desinstalação. Jogar sem mods funciona mesmo com um pacote defeituoso.
 - [ ] Publicar matriz de suporte, limitações, instruções para iniciantes e histórico. Separar o que foi medido do que continua em pesquisa.
 
-## Próxima entrega • 0.5.7
+## Próxima etapa • 0.9.1
 
-1. Corrigir `Menu.ps1` e seus testes de seleção. Adicionar cenários com GPU integrada, adaptador virtual, troca de fabricante e DLL ausente.
-2. Unificar `Hardware.ps1`, `Campanha.ps1` e a resposta do motor. Exibir solicitado, efetivo e motivo da substituição.
-3. Fazer `relatorio.py` indicar amostras inválidas e aplicar filtros documentados. Adicionar testes de CSV incompleto e sessão sem log.
-4. Criar pré-lançamento, enviar o mesmo roteiro de teste para os dois PCs e anexar os resultados à versão antes de recomendar qualquer perfil.
+1. Repetir o protocolo físico na RX 7600 e na RTX 4090. Comparar a saída observada pelo motor com uma captura independente. Medir a latência separadamente.
+2. Investigar divergências entre o que foi pedido e o que foi aplicado, especialmente a troca de provedor FSR, geração de quadros, Reflex e Anti-Lag 2. Conferir os quatro itens que ainda não têm leitor identificado.
+3. Reproduzir e corrigir falhas de início, retomada, controle, monitor, atualização e sessões longas. Repetir com mods, sem mods e após reiniciar o computador.
+4. Promover a candidata somente com a matriz preenchida. Manter o canal principal e a beta disponíveis separadamente durante essa etapa.

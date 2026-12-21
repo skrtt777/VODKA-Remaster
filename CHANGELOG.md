@@ -1,0 +1,44 @@
+# Histórico do Dimas Vodka
+
+[Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
+
+## 0.9.0 Beta
+
+Primeira distribuição integrada dos marcos abaixo. Nesta ramificação, os números entre 0.5.6 e 0.9.0 identificam etapas de desenvolvimento. Na ramificação principal, a versão pública 0.5.7 mantém o motor antigo e oferece a opção **Testar beta**. A beta fica separada do canal principal. Um único executável instala os componentes para AMD e NVIDIA.
+
+- Abertura do F4 com verificação do executável da própria instalação, inclusive no carregamento do jogo. Reparo do arquivo de versão danificado quando a edição pode ser confirmada.
+- Empacotamento de um mod local sem chave de publicação. O gerador confere o conteúdo e preserva o manifesto original.
+- **Guia → Recursos da placa** reúne DirectX 12, AMD FSR, NVIDIA DLSS, latência e os requisitos de DLSS 5. Guia, testes e partida conferem os mesmos componentes. O histórico usa a mesma seleção de GPU do painel.
+- Guia integrado com instruções para a placa detectada e atalhos para o perfil recomendado, a comparação e a recuperação.
+- Uma única barra em português acompanha a preparação de shaders. Os alertas de memória continuam visíveis. O relatório prioriza a última amostra válida da partida e diferencia o encerramento no limite de tempo.
+- Cópias locais verificadas em **Perfis → Progresso da campanha**. Restauração reversível, recuperação de trocas interrompidas e proteção automática antes de iniciar com mods DLL ou ASI.
+- Instalação em pasta própria e importação opcional de progresso da instalação anterior. A cópia é conferida antes de concluir a instalação. Atalho **Dimas Vodka Beta**.
+- Atualização pelo painel com verificação de assinatura, trechos de arquivo, espaço disponível e cópia de recuperação. A primeira abertura confirma o novo conjunto.
+- O motor pede foco ao Windows uma vez ao abrir a campanha, desde que não tenha havido outra interação. Diagnóstico de foco, confirmação da fila de saves, avisos de gravação e leitura mais rápida do histórico.
+- **Meu PC** separa FPS de base, FPS de saída e P99. **Detalhes** mostra tecnologias, quadros adicionais confirmados e amostras excluídas. As estimativas alertam sobre o efeito desconhecido dos mods.
+- **Meu PC** mostra o resultado da última sessão, acompanha os três testes e exporta um resumo local. **Localizar jogo** troca o caminho após mover a campanha.
+- **Perfis** ganhou preparação de shaders rápida, equilibrada ou completa, com progresso fornecido pelo motor. Limites experimentais de VRAM e carregamento começam em automático.
+- Leitura automática com SDL3, alternativa XInput, ajuste de touchpad e gatilhos. O modo seguro desativa a leitura adicional e os efeitos.
+- Carregamento antecipado como padrão. Dois modos sob demanda para testes. Perfis com carregamento ou limites de memória experimentais ficam fora da calibração.
+- **Criar tema** gera um ZIP local com a cor escolhida para o F4. O arquivo pode ser instalado ou compartilhado.
+- Recorte de suporte e pendências de hardware em [Validação](VALIDACAO.md).
+
+## 0.8 • Mods
+
+Seleção de módulos DLL e ASI confiáveis por arquivo e hash. Catálogo assinado de mods de dados, duas amostras incluídas, ordem por dependências, rejeição de conflitos e versões incompatíveis. Instalação de ZIP, atualização seletiva, versão fixa, retorno à anterior, perfil local e partida sem mods. [Guia do autor](MODS.md).
+
+## 0.7 • Motor e F4
+
+Registro por janela da resolução interna e de saída, memória de vídeo, provedor de imagem, geração, Reflex, Anti-Lag 2 e substituições. Perfis de FSR e DLSS ampliados e seleção de 3× e 4× condicionada à GPU. Anti-Lag 2 experimental e opcional. F4 compartilha o catálogo de opções e identifica dependências ausentes. Bibliotecas opcionais seguem desativadas se o componente ou a placa não puderem ser verificados.
+
+## 0.6 • Perfis e medições
+
+Perfis recomendado e seguro, testes comum, qualidade e FG, comparação antes de aplicar, favoritos, busca e restauração do filtro. Importação e exportação de configurações. Navegação por teclado e controle. Revisão das faixas de campo de visão, gama e reflexo de lente. Separação dos FPS base, total teórico e saída do motor. Leitura dos dados de tempo por janela, com exclusão de lotes incompletos.
+
+## 0.5.7 e 0.5.8 • Diagnóstico e recuperação
+
+Seleção de GPU com tratamento de adaptadores virtuais, placa integrada e troca de fabricante. O perfil comum de comparação funciona sem DLSS. Gravação por etapas com bloqueio contra edições concorrentes, cópia anterior e recuperação após interrupção.
+
+## [0.5.6](https://github.com/skrtt777/VODKA-Remaster/releases/tag/v0.5.6)
+
+Referência pública anterior com AMD e NVIDIA no mesmo instalador, perfis S e X, abertura Night Drive, painel F4 e atualização incremental no canal principal.

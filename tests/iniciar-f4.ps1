@@ -1,0 +1,85 @@
+﻿# Lança processos locais sem janela. Não abre uma partida nem envia teclas.
+param([ValidateRange(1,100)][int]$Repeticoes=12,[string]$Painel)
+$ErrorActionPreference='Stop'
+if(Get-Process vodka,Painel -ErrorAction SilentlyContinue){throw 'Feche a partida e o F4 para o teste isolado.'}
+$project=Split-Path $PSScriptRoot -Parent
+if(!$Painel){$Painel="$project\Painel.exe"}
+$tmp=[IO.Path]::GetFullPath([IO.Path]::GetTempPath())
+$work=Join-Path $tmp ('DV-PanelBoot-'+[guid]::NewGuid().ToString('N'))
+$runtime="$work\runtime"
+$cfg="$runtime\data\7952987A"
+function Start-LocalTest($exe,$arguments,$dir){
+    $info=[Diagnostics.ProcessStartInfo]::new($exe,$arguments)
+    $info.UseShellExecute=$false
+    $info.WorkingDirectory=$dir
+    $info.WindowStyle='Hidden'
+    $info.CreateNoWindow=$true
+    foreach($key in @($info.EnvironmentVariables.Keys)){
+        if($key -like 'REMASTER_*'){$info.EnvironmentVariables.Remove($key)}
+    }
+    [Diagnostics.Process]::Start($info)
+}
+function Check-Startup([bool]$wrong){
+    $nonce='Local\DV-F4-'+[guid]::NewGuid().ToString('N')
+    $exit=[Threading.EventWaitHandle]::new($false,'ManualReset',$nonce)
+    $engine=$panel=$null
+    try{
+        $origin=if($wrong){"$work\outra"}else{$runtime}
+        $engine=Start-LocalTest "$origin\vodka.exe" $nonce $origin
+        $panel=Start-LocalTest "$work\Painel.exe" "$($engine.Id) 0" $work
+        if($wrong){
+            if(!$panel.WaitForExit(4000) -or $panel.ExitCode -ne 2){throw 'Outra instalação aceita.'}
+            return
+        }
+        $started=$false
+        $clock=[Diagnostics.Stopwatch]::StartNew()
+        while($clock.ElapsedMilliseconds -lt 6000){
+            if($panel.WaitForExit(40)){break}
+            if([IO.File]::Exists("$work\painel.log")){
+                try{$started=[IO.File]::ReadAllText("$work\painel.log").Contains("Monitorando Dimas Vodka $($engine.Id)"+[Environment]::NewLine)}catch [IO.IOException]{continue}
+                if($started){break}
+            }
+        }
+        if(!$started -or $panel.HasExited -or $engine.HasExited){
+            if(Test-Path "$work\painel.log"){Get-Content "$work\painel.log" -Tail 3 -Encoding UTF8}
+            throw 'O F4 não iniciou com o motor de teste.'
+        }
+    }finally{
+        [void]$exit.Set()
+        $exit.Dispose()
+        if($engine -and !$engine.WaitForExit(5000)){throw 'O processo de teste não encerrou.'}
+        if($panel -and !$panel.WaitForExit(5000)){throw 'O F4 permaneceu aberto após a saída.'}
+    }
+    if($engine.ExitCode -ne 0 -or $panel.ExitCode -ne 0){throw 'Falha no encerramento do processo de teste.'}
+}
+try{
+    foreach($path in $work,$cfg,"$work\outra","$work\Mods"){[void][IO.Directory]::CreateDirectory($path)}
+    Copy-Item "$project\Padrao\settings.ini" $cfg
+    Copy-Item "$project\Padrao\bindings.ini" $runtime
+    Copy-Item "$project\opcoes.json","$project\logo.png" $work
+    Copy-Item -LiteralPath $Painel -Destination "$work\Painel.exe"
+    [IO.File]::WriteAllText("$work\preferencias.json",'{"Resolution":2,"ConsoleModel":"series-s"}')
+    $source=@"
+using System.Threading;
+class LocalFixture {
+    static int Main(string[] args){
+        using(var quit=EventWaitHandle.OpenExisting(args[0])){
+            return quit.WaitOne(9000) ? 0 : 1;
+        }
+    }
+}
+"@
+    [IO.File]::WriteAllText("$work\fixture.cs",$source)
+    & "$env:windir\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /target:winexe "/out:$runtime\vodka.exe" "$work\fixture.cs"
+    if($LASTEXITCODE){throw 'Compilação do processo de teste'}
+    Copy-Item "$runtime\vodka.exe" "$work\outra"
+    for($i=0;$i -lt $Repeticoes;$i++){Check-Startup $false}
+    Check-Startup $true
+    "F4 • $Repeticoes inícios e encerramentos locais, instalação incorreta recusada"
+}finally{
+    if([IO.Directory]::Exists($work) -and [IO.Path]::GetDirectoryName($work) -eq $tmp.TrimEnd('\') -and
+        [IO.Path]::GetFileName($work) -match '^DV-PanelBoot-[0-9a-f]{32}$' -and
+        !([IO.File]::GetAttributes($work) -band [IO.FileAttributes]::ReparsePoint)){
+        Remove-Item -LiteralPath $work -Recurse -Force
+    }
+}

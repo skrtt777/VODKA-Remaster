@@ -1,56 +1,69 @@
-# Dimas Vodka 0.5.6
+# Dimas Vodka 0.9.0 Beta
 
-[Roteiro da 0.5.6 à 1.0](ROADMAP.md) · [Validação das opções](OPCOES.md)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v0.9.0-beta/Dimas-Vodka.exe)
 
-## [Baixar Dimas-Vodka.exe para Windows](https://github.com/skrtt777/VODKA-Remaster/releases/latest/download/Dimas-Vodka.exe)
+**AMD e NVIDIA usam o mesmo instalador.** Basta baixar o EXE. A beta tem pasta, atalho e atualizações próprios. Quem já usa a versão principal pode entrar na beta sem baixar outro instalador.
 
-**Um único instalador para AMD e NVIDIA.** Baixe apenas o arquivo acima. A mesma versão inclui AMD FSR, NVIDIA DLSS e geração de quadros para placas compatíveis. Não precisa baixar ZIP, escolher outra edição ou instalar o VODKA 0.8.1.
+Você precisa de uma cópia local compatível do jogo. Este pacote contém o painel, o motor e seus componentes. A campanha é local. A arte da abertura é ilustrativa.
 
-A abertura Night Drive dura 12 segundos e pode ser pulada ou revista. A barra do vídeo é ilustrativa. Você já pode configurar e jogar durante a cena.
+### Já tenho Dimas Vodka
 
-### Como abrir o jogo
+Se estiver na versão 0.5.5 ou 0.5.6, salve suas opções, feche a campanha e clique em **Atualizar**. Na 0.5.7, clique em **Testar beta**. Escolha **Sim** para instalar e decida se deseja copiar o progresso. Use o atalho **Dimas Vodka Beta** para os próximos testes. O atalho **Dimas Vodka** continua abrindo o canal principal. A cópia é única. O que você fizer depois em uma das versões fica só nela.
 
-1. Feche o jogo e o painel. Abra **Downloads**, dê dois cliques em **Dimas-Vodka.exe** e confirme a instalação.
-2. Se ele pedir um arquivo, abra a pasta do jogo, entre em **Game → game** e escolha **game_scarlett_master.exe**.
-3. Clique em **Sim** para abrir o painel. Em **Geral → Tecnologia gráfica**, confira a escolha automática. Você pode selecionar **AMD · FSR** ou **NVIDIA · DLSS** e ajustar a geração de quadros.
-4. Escolha **Xbox Series S** ou **Xbox Series X** e clique em **Jogar campanha**. Nas próximas vezes abra **Dimas Vodka** na Área de Trabalho.
+### Primeira vez
 
-**Atualização pelo painel** — Quem usa a versão 0.5.4 ou anterior precisa executar o novo instalador uma última vez. A partir da 0.5.5, o painel procura atualizações ao abrir. Quando aparecer **Atualizar** ao lado da versão, salve os ajustes pendentes, feche o jogo e confirme a atualização. O Dimas Vodka baixa só os arquivos diferentes e reabre o painel. Seus saves, mods e preferências salvas são preservados.
+1. Feche o jogo. Clique em **Baixar** acima. Abra **Downloads** e dê dois cliques em **Dimas-Vodka.exe**. Confirme a instalação.
+2. Se o programa pedir um arquivo, procure **Game → game → game_scarlett_master.exe** na sua cópia e clique em **Abrir**.
+3. Se aparecer a opção de copiar o progresso, escolha **Sim** para usar uma cópia dos saves da instalação anterior. Depois disso cada instalação guarda seu próprio progresso.
+4. Clique em **Sim** para abrir o painel. Abra **Guia**. Confira a placa, clique em **Usar recomendado** e depois em **Jogar campanha**. A primeira abertura pode demorar. A barra dos shaders pode iniciar outra etapa ao entrar na campanha. Aguarde enquanto a contagem avança. Na tela do jogador local, use **Enter**, **Shift** ou **A** no controle com os comandos padrão. Aguarde o carregamento da campanha. Clique na janela do jogo se ela ficar atrás de outro programa.
+5. Se mudar o jogo de pasta, use **Meu PC → Localizar jogo**. Nas próximas vezes use **Dimas Vodka Beta** na Área de Trabalho. **F4** abre o painel durante a partida.
 
-Se estiver sem internet, continue usando a versão instalada. Para consultar novamente, clique no botão ao lado da versão.
+O instalador não tem certificado Authenticode. Baixe pela página desta versão. Se o Windows impedir a abertura, mantenha as proteções ativas. O índice de atualização e o catálogo de mods têm assinaturas próprias.
 
- Os atalhos antigos reconhecidos são arquivados em Backups. Cada tecnologia depende do suporte da placa e do driver. O painel mantém a última seleção salva.
+### Guia do painel
 
-### Personalização
+![Aba Guia com o botão Usar recomendado e o botão Jogar campanha](docs/guia-rx7600.png)
 
-Em **Avançado**, use a busca ou o filtro **Exigem reinício** para preparar a partida. **Salvar** guarda as opções sem abrir o jogo. **F4** abre o painel durante a campanha.
+*Exemplo com RX 7600 simulada para demonstrar o menu. A faixa de FPS da imagem é uma estimativa da tela de teste. As medições físicas estão nos [resultados da RTX 4090](RESULTADOS.md).*
 
-**Meu PC** consulta os componentes localmente. A previsão separa FPS renderizados e o total teórico com geração de quadros. Sem histórico compatível, a simulação tem baixa confiança.
+### Qual perfil usar
 
-Requer Windows x64 e uma cópia compatível do jogo. O jogo e os saves não estão incluídos. A campanha é local. As mensagens na arte de abertura são ilustrativas. O instalador não é assinado digitalmente. Se o Windows bloquear o arquivo, não desative a proteção.
+| Objetivo | Escolha |
+|---|---|
+| Começar na RX 7600 | Series S em 1080p, AMD FSR Qualidade e 40 FPS de limite. Primeiro teste sem geração. |
+| Testar quadros gerados na RX 7600 | Em **Geral**, escolha **AMD · FSR**, qualidade **FSR Qualidade** e geração **AMD FSR · 2×**. Confira o resultado em **Meu PC** após sair. |
+| Começar na RTX 4090 | Experimente DLSS Qualidade primeiro. Depois compare DLSS 2×, DLAA e Series X, mudando uma opção por vez. |
+| Comparar S e X | S e X são perfis de console no mesmo motor. X tende a exigir mais. A carga depende da cena e dos ajustes. |
+| Recuperar após uma falha | Escolha **Perfis → Modo seguro**. A janela abre em 1080p, com limite de 30 FPS, sem FG e sem mods. |
+| Testar os mods | Abra **Mods**. Marque **Ciano noturno** e **Diagnóstico de quadros**, desmarque **Sem mods** e clique em **Salvar**. Entre no jogo e aperte **F4**. |
 
+Em **Guia → Recursos da placa**, veja as opções para AMD e NVIDIA. O painel confere a GPU e os componentes locais. Confira em **Meu PC → Última partida → Detalhes** o que o motor conseguiu aplicar. Se usar uma RTX 30, experimente **Personalizado**, escolha **DLSS Qualidade** e teste **AMD FSR 2×**. O resultado depende dos componentes e do driver.
 
-## Origem e compilação
+**Quadros gerados dependem da GPU, do driver e da ativação durante a partida.** O painel mostra a estimativa separada dos FPS renderizados. O histórico só usa amostras compatíveis. A saída do motor pode diferir do que apareceu no monitor. O modo de renderização neural DLSS 5 é experimental e depende de RTX 50 e biblioteca verificada, ausente no pacote. Confira a [matriz de validação](VALIDACAO.md).
 
-Fork de [VODKA de skuza](https://github.com/skuza-oss/vodka) baseado no commit da4549a766325faecbd58d7c0b830b1614d2b44b. Para extrair o pacote com os fontes do motor, abra o PowerShell na pasta do instalador e execute .\Dimas-Vodka.exe --fontes. Essa etapa é opcional e exclusiva para desenvolvimento. O código do motor segue a GPL-3.0-or-later. Os componentes de terceiros mantêm suas licenças próprias.
+### Como ajudar nos testes
 
-Com Git, Rust MSVC, Windows SDK, Visual Studio Build Tools, Python 3 e o compilador C# do .NET Framework, rode na raiz deste projeto em PowerShell.
+Em **Perfis** use **01 Teste comum**, **02 Teste de qualidade** e **03 Teste com FG**. Clique em **Jogar campanha** depois de escolher cada um. Faça o mesmo trajeto por pelo menos dois minutos e saia normalmente entre os testes. Preserve as opções preparadas pelo painel.
 
-~~~powershell
-git clone https://github.com/skuza-oss/vodka.git upstream
-git -C upstream checkout da4549a766325faecbd58d7c0b830b1614d2b44b
-git -C upstream apply ../remaster.patch
-New-Item -ItemType Directory -Force motores
-.\Recompilar.ps1
-& "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /win32icon:logo.ico /out:Painel.exe Painel.cs
-~~~
+Para medir, mantenha o jogo em primeiro plano e feche o F4. Em **Meu PC**, consulte os FPS de base, a saída do motor e o P99. **Detalhes** mostra a resolução interna informada, os quadros extras confirmados e os avisos da sessão. Veja o que ainda está pendente e clique em **Exportar resumo**. O JSON reúne a última sessão e os testes válidos recentes da placa. Se quiser, marque a caixa para incluir também processador, memória, VRAM, build do Windows e frequência do monitor. Você escolhe onde salvar e com quem compartilhar. O programa não envia relatórios automaticamente. [Entenda as medições e o teste longo](VALIDACAO.md).
 
-Para empacotar, use os diretórios D3D12, licenses, dlss, streamline e shader-replace de Arquivos/runtime do ZIP e copie Arquivos/AMD para runtime/fsr. Execute python Empacotar.py e depois .\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.6.zip. O teste com -Teste procura o jogo em GTAVI\Game\game e usa uma pasta temporária.
+### Personalização e recuperação
 
-## Publicar uma atualização
+- **Avançado** oferece busca, favoritos e filtros de reinício e de ajustes experimentais. **Restaurar filtro** afeta a seleção exibida. Use **Revisar mudanças** na aba **Perfis** antes de aplicar.
+- Em **Perfis**, digite um nome e clique em **Guardar**. Use **Exportar** para compartilhar as opções. A seleção local de pacotes fica no PC. **Salvar** grava a configuração de abertura.
+- Em **Perfis**, role para baixo para **Preparar shaders**. O processo é opcional e pode consumir CPU, disco e tempo. **Salvar e preparar** grava primeiro o perfil. A escolha rápida traduz os shaders. A equilibrada testa também parte das etapas gráficas. A completa verifica todas as etapas que o motor consegue preparar. Aguarde o resumo final ou clique em **Interromper**. O cache compatível é reaproveitado.
+- Em **Perfis**, mantenha o carregamento **Antecipado** para começar. Os modos **Sob demanda** podem causar pausas na primeira visita a uma área. A opção com histórico reaproveita o que já apareceu nas sessões anteriores.
+- Em **Perfis**, a leitura de controle em **Automático** usa SDL3 quando disponível. Se houver comandos duplicados, experimente **XInput**. Também dá para escolher o comportamento do touchpad e desativar gatilhos adaptáveis. Reinicie o jogo para testar.
+- Deixe os dois controles em **Memória** no modo automático. Os limites manuais são experimentais e podem reduzir detalhes ou causar pausas.
+- Em **Perfis → Progresso da campanha**, use **Criar cópia**. Para voltar a uma data, feche o jogo, selecione a cópia e clique em **Restaurar**. O painel também guarda o progresso substituído para permitir desfazer a troca. Antes de abrir uma DLL ou ASI selecionada, a beta faz uma cópia local quando encontra progresso diferente. Mantenha uma cópia independente para se proteger de perda do disco.
+- **Mods → Criar tema** gera um ZIP com uma cor para o F4. É possível fixar uma versão de mod, voltar à anterior e jogar uma vez sem mods. Veja o [guia de mods](MODS.md).
+- **Ctrl+1 a Ctrl+6** alternam as abas. **Ctrl+F** busca opções e **Ctrl+S** salva. Com controle XInput, use LB e RB para as abas, direcional para navegar, A para confirmar e B para voltar.
+- A abertura Night Drive pode ser pulada ou revista. A barra de 0 a 100 acompanha a abertura. Use **Pausar** para reduzir o movimento.
 
-O painel consulta o índice assinado em atualizacao.json. Os arquivos são obtidos por intervalos de bytes do executável publicado. A assinatura do índice é independente da assinatura digital do instalador do Windows. O painel verifica o SHA-256 de cada alteração antes da instalação e guarda cópias dos arquivos substituídos em Backups. Para reparar manualmente, execute Dimas-Vodka.exe com a opção --reparar.
+### Atualizar
 
-1. Atualize os números da versão, incluindo versao.txt, o painel e o instalador. Gere o ZIP e o executável. Teste a instalação.
-2. Na conta Windows de publicação, execute .\Assinar-Versao.ps1 -Pacote CAMINHO-DO-ZIP com o ZIP que foi incorporado ao executável. A chave privada de publicação fica no armazenamento CNG dessa conta. Preserve esse perfil. O repositório contém somente a chave pública.
-3. Publique o executável como Dimas-Vodka.exe na versão vX.Y.Z. Confirme que o download está disponível antes de enviar o novo atualizacao.json à branch main. Não substitua um executável já publicado. Crie uma nova versão.
+A beta recebe as suas próprias atualizações. O [canal principal](https://github.com/skrtt777/VODKA-Remaster/tree/main) segue separado. Novas versões da beta aparecem ao lado do número da versão. Salve as alterações, feche o jogo e clique em **Atualizar**. O painel baixa os arquivos diferentes, confere a integridade e reinicia. Se a primeira abertura falhar, abra novamente pelo atalho para tentar a restauração.
+
+Os dois mods incluídos acompanham o painel. Para conferir novas versões do catálogo, abra **Mods → Ver novidades** e escolha quais instalar. Para jogar sem internet use os recursos já instalados.
+
+[Histórico](CHANGELOG.md) · [Roadmap até a 1.0](ROADMAP.md) · [122 opções](OPCOES.md) · [Testes e limitações](VALIDACAO.md) · [FPS medidos](RESULTADOS.md) · [Desenvolvimento e licenças](DESENVOLVIMENTO.md)

@@ -34,7 +34,7 @@ function Read-Remote([string]$url,[long]$start=-1,[long]$count=0,[long]$total=0)
         return $stream
     }finally{$response.Dispose()}
 }
-function Read-Index([string]$ref="main") {
+function Read-Index([string]$ref="beta") {
     $remote=Read-Remote "https://raw.githubusercontent.com/$repo/$ref/atualizacao.json"
     try{$envelope=[Text.Encoding]::UTF8.GetString($remote.ToArray())|ConvertFrom-Json}finally{$remote.Dispose()}
     $data=[Convert]::FromBase64String($envelope.data)
@@ -46,7 +46,7 @@ function Read-Index([string]$ref="main") {
         if(!$rsa.VerifyData($data,$sig,[Security.Cryptography.HashAlgorithmName]::SHA256,[Security.Cryptography.RSASignaturePadding]::Pkcs1)){throw 'Assinatura inválida.'}
     }finally{$rsa.Dispose();$key.Dispose()}
     $index=[Text.Encoding]::UTF8.GetString($data)|ConvertFrom-Json
-    if($index.app -cne 'DimasVodka' -or $index.schema -ne 1 -or $index.version -notmatch '^\d+\.\d+\.\d+$'){throw 'Versão incompatível.'}
+    if($index.channel -cne 'beta' -or $index.app -cne 'DimasVodka' -or $index.schema -ne 1 -or $index.version -notmatch '^\d+\.\d+\.\d+$'){throw 'Versão incompatível.'}
     $seen=@{}
     foreach($f in $index.files){
         if($f.path -notmatch '^[A-Za-z0-9_][A-Za-z0-9_./ -]+$' -or $f.path -match '(^|/)\.{1,2}(/|$)|[. ](/|$)|//|^(Backups|Mods|resultados|runtime/(data|cache))/' -or
@@ -55,7 +55,7 @@ function Read-Index([string]$ref="main") {
         Assert-ManagedPath 'package' $f.path
         $seen[$f.path]=$true
     }
-    foreach($required in 'versao.txt','Menu.ps1','Campanha.ps1','Atualizar.ps1','assinatura.pub','motores/remaster.exe'){
+    foreach($required in 'versao.txt','Menu.ps1','Campanha.ps1','Progresso.ps1','Transacao.ps1','Diagnostico.ps1','Atualizar.ps1','assinatura.pub','motores/remaster.exe'){
         if(!$seen.ContainsKey($required)){throw "Pacote incompleto: $required"}
     }
     return $index
@@ -68,7 +68,7 @@ $current=Get-CurrentVersion
 $index=Read-Index
 if([version]$index.version -le $current -or ($Instalar -and $index.version -ne $Instalar)){
     try{
-        $fresh=Read-Index 'refs/heads/main'
+        $fresh=Read-Index 'refs/heads/beta'
         if([version]$fresh.version -gt [version]$index.version){$index=$fresh}
     }catch{if($Instalar -or [version]$index.version -lt $current){throw}}
 }
@@ -90,7 +90,7 @@ try{
     })
     $Progresso.total=($changes|Measure-Object length -Sum).Sum
     Assert-FreeSpace $root (($changes | Measure-Object size -Sum).Sum)
-    $url="https://github.com/$repo/releases/download/v$Instalar/Dimas-Vodka.exe"
+    $url="https://github.com/$repo/releases/download/v$Instalar-beta/Dimas-Vodka.exe"
     foreach($f in $changes){
         $path=Join-Path $stage $f.path
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))

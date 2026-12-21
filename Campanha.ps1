@@ -1,6 +1,7 @@
 ﻿. "$PSScriptRoot\Graficos.ps1"
 . "$PSScriptRoot\Recuperacao.ps1"
 . "$PSScriptRoot\Diagnostico.ps1"
+. "$PSScriptRoot\Progresso.ps1"
 $script:scenario='custom'
 $script:skipNativeMods=$false
 function Set-NativeModSelection($settings,[string]$base,[string]$runtimeDir,[string]$session,[bool]$skip){
@@ -37,11 +38,14 @@ function Set-NativeModSelection($settings,[string]$base,[string]$runtimeDir,[str
 
 $script:mode=1
 $script:record=$false
-function Select-Engine {
+function Sync-EngineFile {
     if($script:mode -notin 1,2,3){throw 'Selecione um perfil do Dimas Vodka.'}
     $source=Join-Path $PSScriptRoot 'motores\remaster.exe'
     if(!(Test-Path $source)){throw "Motor ausente: $source"}
     if(!(Test-Path $exe) -or (Get-FileHash $exe).Hash -ne (Get-FileHash $source).Hash){Copy-Item $source $exe -Force}
+}
+function Select-Engine {
+    Sync-EngineFile
     $stamp=Get-Date -Format yyyyMMdd-HHmmss-fff
     $script:runFile="$PSScriptRoot\resultados\$stamp-modo$script:mode"
     foreach($n in 'LARP_IN_WORLD_PIPELINE_WORKERS','LARP_SUBMIT_AHEAD','REMASTER_FRAME_CSV'){
@@ -63,14 +67,32 @@ function Select-Engine {
 $ErrorActionPreference='Stop'
 $runner=Join-Path $PSScriptRoot 'runtime'
 $exe=Join-Path $runner 'vodka.exe'
-$titlePath=[IO.File]::ReadAllText((Join-Path $PSScriptRoot "jogo.txt")).Trim()
+function Read-GamePath {
+    $source=Get-LocalPath $PSScriptRoot 'jogo.txt'
+    if([IO.File]::Exists($source) -and (Get-Item -LiteralPath $source).Length -lt 16KB){return [IO.File]::ReadAllText($source).Trim()}
+    return ''
+}
+function Save-GamePath([string]$candidate){
+    if([IO.Path]::GetFileName($candidate) -ine 'game_scarlett_master.exe' -or ![IO.File]::Exists($candidate)){throw 'Escolha game_scarlett_master.exe na pasta Game\game.'}
+    $newPath=[IO.Path]::GetFullPath($candidate)
+    $lock=Lock-Local $PSScriptRoot 'update'
+    try{
+        if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'Feche o jogo antes de mudar a pasta.'}
+        Write-LocalText (Get-LocalPath $PSScriptRoot 'jogo.txt') $newPath
+        $script:titlePath=$newPath
+    }finally{$lock.Dispose()}
+}
+$titlePath=Read-GamePath
 $prefs=Join-Path $PSScriptRoot 'preferencias.json'
 $res=@('3840x2160','2560x1440','1920x1080','1280x720','1280x800','1664x936','1680x1050','1920x1200','2560x1600','3440x1440','3840x2400')
 $fps=@('1000','60','40','30','120','20')
 $dlss=@('quality','balanced','performance','native','off','keep','quality','balanced','performance','native','ultra quality','ultra performance','ultra quality','ultra performance')
 $fg=@('2x','off','keep','2x','3x','4x')
 $windowModes=@('default','borderless','windowed')
-$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=$dlss.Count;Generation=$fg.Count;Display=3}
+$cardMiB=@(0,6144,7168,8192,10240,12288,16384,20480)
+$streamMiB=@(0,2048,3072,4096,5120,6144)
+$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=$dlss.Count;Generation=$fg.Count;Display=3;CardBudget=$cardMiB.Count;StreamBudget=$streamMiB.Count;PadBackend=2;PadTouch=4;PadTriggers=2;PipelineMode=3}
+$optionalSelectors=@('PipelineMode','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers')
 function Read-Options {
     $result=[ordered]@{Campaign=0;ConsoleModel='series-s'}
     $script:profileInvalid=$false
@@ -131,7 +153,8 @@ function Confirm-RequestedGraphics($o){
     if($issue){throw $issue}
     foreach($k in 'neural_rendering','frame_warp','ray_reconstruction'){
         if($ini[$k] -eq 'on' -and !$script:optionalGraphics[$k]){
-            throw "Desative $k em Avançado. A GPU ou biblioteca opcional verificada não está disponível."
+            $feature=switch($k){'neural_rendering'{'DLSS 5'}'frame_warp'{'Frame Warp'}'ray_reconstruction'{'Reconstrução de raios'}}
+            throw "Desative $feature em Avançado ou escolha Perfis → Modo seguro. Esta opção exige placa compatível e biblioteca verificada."
         }
     }
     if($ini.neural_rendering -eq 'on' -and $o.Scale -eq 4){throw 'A renderização neural exige um ampliador de imagem.'}
@@ -144,23 +167,41 @@ function Write-SessionMetadata($o){
         record=[bool]$script:record
         antilag=[bool]$o.AntiLag
         scenario=$script:scenario
+        pipelineMode=[int]$o.PipelineMode
+        cardMiB=$cardMiB[[int]$o.CardBudget]
+        streamMiB=$streamMiB[[int]$o.StreamBudget]
         mods=(!$script:skipNativeMods -and (([IO.File]::Exists("$PSScriptRoot\mods-ativos.txt") -and (Get-Item "$PSScriptRoot\mods-ativos.txt").Length -gt 0) -or $script:hasDataMods))
         resolution=$res[$o.Resolution]
     }
     [IO.File]::WriteAllText("$script:runFile.json",($meta|ConvertTo-Json -Compress))
 }
+function Get-InputSettings($o,[string]$dir){
+    foreach($key in 'PadBackend','PadTouch','PadTriggers'){
+        if($null -ne $o.$key -and ($o.$key -isnot [int] -or $o.$key -lt 0 -or $o.$key -ge $fields[$key])){throw 'Opção de controle inválida.'}
+    }
+    $sdl=Join-Path $dir 'sdl3'
+    $allow=($o.PadBackend -ne 1 -and (Test-SdlComponent $dir))
+    return @{
+        LARP_SDL=$(if($allow){'1'}else{'0'})
+        LARP_SDL_PATH=$sdl
+        LARP_DS_TOUCHPAD=@('auto','map','split','off')[[int]$o.PadTouch]
+        LARP_DS_TRIGGERS=$(if($o.PadTriggers -eq 1){'off'}else{'auto'})
+    }
+}
 function Get-LaunchSettings($o,[switch]$BeforeInstall){
     $data=Get-ProfileDir $o.Campaign
     foreach($item in $exe,$titlePath,"$data\7952987A\settings.ini","$data\7952987A\saves"){
-        if($BeforeInstall -and $item -eq $exe){continue}
+        if($BeforeInstall -and $item -in $exe,$titlePath){continue}
         if(!(Test-Path -LiteralPath $item)){throw "Não encontrei $item"}
     }
     foreach($name in 'vise_core.dll','xinput1_4.dll','sixm.dll','sixm_host.dll'){
         if([IO.File]::Exists("$runner\$name")){throw "Verifique o arquivo extra $name na pasta do VODKA."}
     }
     $enable=$o.Scale -ne 4
-    return [ordered]@{
+    $launch=[ordered]@{
         LARP_NO_MODS='1'
+        LARP_LAZY_PIPELINES=$(if($o.PipelineMode -in 1,2){'1'}else{'0'})
+        LARP_LAZY_DRAWN_REPLAY=$(if($o.PipelineMode -eq 2){'1'}else{'0'})
         LARP_DATA_DIR=$data
         LARP_CACHE_DIR="$runner\cache"
         LARP_RESOLUTION=$res[$o.Resolution]
@@ -176,6 +217,9 @@ function Get-LaunchSettings($o,[switch]$BeforeInstall){
         LARP_IN_WORLD_PIPELINE_WORKERS=$(if($script:mode -lt 2){'2'}else{'auto'})
         LARP_SUBMIT_AHEAD=$(if($script:mode -eq 3){'1'}else{'0'})
     }
+    $pad=Get-InputSettings $o $runner
+    foreach($key in $pad.Keys){$launch[$key]=$pad[$key]}
+    return $launch
 }
 function Set-VideoOptions($settings){
     $file=Join-Path $settings.LARP_DATA_DIR '7952987A\settings.ini'
@@ -218,7 +262,15 @@ function Set-VideoOptions($settings){
 }
 function Get-RunArguments($o){
     if($o.ConsoleModel -cnotin 'series-s','series-x'){throw 'Escolha Xbox Series S ou Xbox Series X.'}
-    return 'run "'+$titlePath+'" --execute --console '+$o.ConsoleModel
+    $arguments='run "'+$titlePath+'" --execute --console '+$o.ConsoleModel
+    foreach($key in 'CardBudget','StreamBudget'){
+        if($null -eq $o.$key){continue}
+        if($o.$key -isnot [int] -or $o.$key -lt 0 -or $o.$key -ge $fields[$key]){throw 'Limite de memória inválido.'}
+        if($o.$key -eq 0){continue}
+        if($key -eq 'CardBudget'){$arguments+=' --card-budget '+$cardMiB[$o.CardBudget]}
+        else{$arguments+=' --stream-budget '+$streamMiB[$o.StreamBudget]}
+    }
+    return $arguments
 }
 function Start-Campaign($o){
     Confirm-RequestedGraphics $o
@@ -226,6 +278,7 @@ function Start-Campaign($o){
     if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'O Dimas Vodka já está aberto. Feche o jogo antes de iniciar outra sessão.'}
     if($o.Scale -in 0,1,2,3,10,11 -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){throw 'DLSS não está instalado. Selecione AMD FSR em Tecnologia gráfica.'}
     if($o.Generation -in 0,4,5 -and !(Test-Path "$runner\streamline\nvngx_dlssg.dll")){throw 'DLSS Frame Generation ausente. Desligue a geração ou escolha AMD FSR.'}
+    if([IO.File]::Exists((Get-LocalPath $PSScriptRoot 'Backups/Progresso/.troca'))){throw 'Reabra o painel para concluir a recuperação dos saves.'}
     $settings=Get-LaunchSettings $o -BeforeInstall
     if($settings.LARP_IN_WORLD_PIPELINE_WORKERS -eq 'auto'){$settings.Remove('LARP_IN_WORLD_PIPELINE_WORKERS')}
 
@@ -240,6 +293,10 @@ function Start-Campaign($o){
     Save-LocalProfile $o $settings
     Select-Engine
     Set-NativeModSelection $settings $PSScriptRoot $runner $script:runFile $script:skipNativeMods
+    if($settings.LARP_NO_MODS -eq '0' -and $o.Campaign -eq 0){
+        try{[void](New-ProgressBackup $PSScriptRoot -IfChanged)}
+        catch{throw 'Não foi possível proteger os saves antes de carregar DLL ou ASI. Confira o espaço e a pasta de progresso ou use Sem mods.'}
+    }
     [IO.File]::Copy("$runner\data\7952987A\settings.ini","$script:runFile.ini")
     foreach($n in 'LARP_FRAME_GENERATION','LARP_FRAME_GENERATOR','LARP_DISPLAY_MODE','LARP_UPSCALER_SCALE','LARP_UPSCALER','LARP_FRAME_RATE'){
         if($n -eq 'LARP_FRAME_RATE' -and $settings[$n] -eq '1000'){continue}
@@ -259,7 +316,12 @@ function Start-Campaign($o){
     $env:REMASTER_NR_READY=if($script:optionalGraphics.neural_rendering){'1'}else{'0'}
     [IO.File]::Copy($prefs,"$script:runFile.prefs")
     [IO.File]::WriteAllText("$script:runFile.pending",'Aguardando encerramento da partida')
-    $p=Start-Process -FilePath $exe -WorkingDirectory $runner -ArgumentList $runArguments -RedirectStandardOutput "$PSScriptRoot\saida.log" -RedirectStandardError "$PSScriptRoot\jogo.log" -PassThru
+    # Informe ao motor o instante da escolha Jogar. Só a janela do próprio
+    # jogo pode tentar receber o foco e apenas se não houve nova interação.
+    $env:REMASTER_PLAY_TICK=[Environment]::TickCount.ToString([Globalization.CultureInfo]::InvariantCulture)
+    try{
+        $p=Start-Process -FilePath $exe -WorkingDirectory $runner -ArgumentList $runArguments -RedirectStandardOutput "$PSScriptRoot\saida.log" -RedirectStandardError "$PSScriptRoot\jogo.log" -PassThru
+    }finally{[Environment]::SetEnvironmentVariable("REMASTER_PLAY_TICK",$null,"Process")}
     if([IO.File]::Exists("$PSScriptRoot\Painel.exe")){
         Start-Process -FilePath "$PSScriptRoot\Painel.exe" -WorkingDirectory $PSScriptRoot -ArgumentList "$($p.Id) $($o.Campaign)" -WindowStyle Hidden
     }

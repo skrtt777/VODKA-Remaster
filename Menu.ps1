@@ -15,6 +15,16 @@ try{
 }catch{$bootLock.Dispose();throw}
 
 . "$PSScriptRoot\Campanha.ps1"
+if([IO.File]::Exists((Get-LocalPath $PSScriptRoot 'Backups/Progresso/.troca'))){
+    try{
+        Invoke-ProgressAction $PSScriptRoot recover
+        if(!$Teste){[void][Windows.MessageBox]::Show('Uma restauração foi interrompida. O progresso anterior foi recuperado.','Dimas Vodka')}
+    }catch{
+        if($Teste){throw}
+        [void][Windows.MessageBox]::Show("Preserve as pastas de progresso. "+$_.Exception.Message,'Dimas Vodka')
+        return
+    }
+}
 $script:settingsStamp=Get-SettingsStamp
 $script:restoreDefaults=$false
 $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
@@ -153,13 +163,55 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
   <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#6FB31391"/><GradientStop Offset="1" Color="#00A714A9"/></RadialGradientBrush></Ellipse.Fill>
  </Ellipse>
   <StackPanel Orientation="Horizontal" Margin="30,0,0,0" VerticalAlignment="Center">
-   <Button Name="GeneralTab" Content="Geral" Height="37" Padding="16,0" Margin="0,0,6,0"/>
-   <Button Name="AdvancedTab" Content="Avançado" Height="37" Padding="16,0" Margin="0,0,6,0"/>
-   <Button Name="ProfilesTab" Content="Perfis" Height="37" Padding="16,0" Margin="0,0,6,0"/>
-   <Button Name="ModsTab" Content="Mods" Height="37" Padding="16,0" Margin="0,0,6,0"/>
-   <Button Name="PcTab" Content="Meu PC" Height="37" Padding="16,0"/>
+   <Button Name="GeneralTab" Content="Geral" Height="37" Padding="14,0" Margin="0,0,6,0"/>
+   <Button Name="AdvancedTab" Content="Avançado" Height="37" Padding="14,0" Margin="0,0,6,0"/>
+   <Button Name="ProfilesTab" Content="Perfis" Height="37" Padding="14,0" Margin="0,0,6,0"/>
+   <Button Name="ModsTab" Content="Mods" Height="37" Padding="14,0" Margin="0,0,6,0"/>
+   <Button Name="PcTab" Content="Meu PC" Height="37" Padding="14,0" Margin="0,0,6,0"/>
+   <Button Name="GuideTab" Content="Guia" Height="37" Padding="14,0" ToolTip="Primeira partida, geração de quadros e recuperação · Ctrl+6"/>
   </StackPanel>
   <Button Name="Motion" HorizontalAlignment="Right" Margin="0,0,30,0" VerticalAlignment="Center" Height="34" Background="#241937" Foreground="#6EFAFA" FontSize="13" Padding="13,0" Content="Ⅱ  Pausar"/>
+  <ScrollViewer Name="Guide" Grid.Row="1" Margin="30,0,25,10" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+   <StackPanel Margin="0,0,8,5">
+    <DockPanel>
+     <Button Name="GuidePC" DockPanel.Dock="Right" Content="Conferir PC" FontSize="13" Height="32" Background="#302541" Padding="14,0"/>
+     <StackPanel>
+      <TextBlock Text="Primeira partida" FontSize="22" FontWeight="Bold"/>
+      <TextBlock Name="GuideGpu" FontSize="13" Foreground="#85E9F1" Margin="0,3,8,0" TextTrimming="CharacterEllipsis"/>
+     </StackPanel>
+    </DockPanel>
+    <Border Margin="0,15,0,0" Padding="17,13,15,14" CornerRadius="10" Background="#112A35" BorderBrush="#235560" BorderThickness="1">
+     <DockPanel>
+      <Button Name="GuideUse" DockPanel.Dock="Right" Content="Usar recomendado" FontSize="13" Tag="recommended" Background="#166170" Padding="13,0" Height="39" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="Prepara os ajustes de fábrica sem mods. Salve ou jogue para aplicar."/>
+      <StackPanel>
+       <TextBlock Text="01    Prepare o perfil" Foreground="#75F5EC" FontWeight="SemiBold" FontSize="16"/>
+       <TextBlock Name="GuidePreset" Foreground="#E2F7FC" TextWrapping="Wrap" FontSize="13" Margin="0,5,0,0" LineHeight="20"/>
+      </StackPanel>
+     </DockPanel>
+    </Border>
+    <StackPanel Margin="17,15,14,0">
+     <TextBlock Text="02    Clique em Jogar campanha" FontSize="16" FontWeight="SemiBold"/>
+     <TextBlock Text="A primeira abertura pode levar vários minutos. Aguarde a preparação dos shaders. Na tela do jogador, aperte Enter ou A no controle. Use F4 durante a partida para ajustar o jogo." TextWrapping="Wrap" LineHeight="20" FontSize="14" Margin="0,5,0,14" Foreground="#CFC9DF"/>
+     <TextBlock Text="03    Compare a geração de quadros" FontSize="16" FontWeight="SemiBold"/>
+     <TextBlock Name="GuideFG" TextWrapping="Wrap" LineHeight="20" FontSize="14" Margin="0,5,0,12" Foreground="#CFC9DF"/>
+     <WrapPanel>
+      <Button Name="GuideGeneral" Height="34" Content="Ajustar gráficos" Background="#32243F" Foreground="#F6DAEF" FontSize="13" Padding="13,0"/>
+      <Button Name="GuideTests" Height="34" Content="Comparar perfis" Background="#32243F" Foreground="#F6DAEF" FontSize="13" Padding="13,0" Margin="8,0,0,0"/>
+      <Button Name="GuideGraphics" Height="34" Content="Recursos da placa" Background="#163747" Foreground="#75FBFE" FontSize="13" Padding="13,0" Margin="8,0,0,0"/>
+     </WrapPanel>
+    </StackPanel>
+    <Border Margin="0,18,0,0" Padding="17,12,15,13" CornerRadius="9" Background="#271A30">
+     <DockPanel>
+      <Button Name="GuideSafe" DockPanel.Dock="Right" Height="35" Content="Modo seguro" Tag="safe" FontSize="13" Background="#512443" Foreground="#FFCCE4" Padding="14,0" VerticalAlignment="Center" Margin="12,0,0,0"/>
+      <StackPanel>
+       <TextBlock Text="O jogo não abriu?" FontWeight="SemiBold" Foreground="#FFAFD5" FontSize="15"/>
+       <TextBlock Text="Confirme o arquivo em Meu PC → Localizar jogo ou tente o modo seguro sem mods, em janela a 30 FPS." TextWrapping="Wrap" LineHeight="19" Foreground="#E6D8E5" FontSize="13" Margin="0,4,0,0"/>
+      </StackPanel>
+     </DockPanel>
+    </Border>
+    <TextBlock Text="Nas próximas vezes, use o atalho Dimas Vodka Beta na Área de Trabalho. Para atualizar, feche o jogo e use o botão ao lado da versão." Margin="4,14,4,0" TextWrapping="Wrap" Foreground="#C2B8CE" FontSize="13" LineHeight="19"/>
+   </StackPanel>
+  </ScrollViewer>
   <ScrollViewer Name="Profiles" Grid.Row="1" Margin="30,0,25,10" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
     <StackPanel Margin="0,0,8,4">
       <DockPanel>
@@ -190,12 +242,61 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         <Button Name="ExportProfile" Content="Exportar" Grid.Column="3" Margin="7,0,0,0" FontSize="13" Padding="5,0" Height="36" Background="#302541"/>
       </Grid>
       <TextBlock Text="Digite um nome para guardar o perfil. A exportação inclui apenas ajustes." TextWrapping="Wrap" Margin="0,6,0,4" Foreground="#ABA2BF" FontSize="12"/>
+      <Border Background="#201B32" CornerRadius="10" Padding="14,12" Margin="0,12,0,2">
+       <StackPanel>
+        <TextBlock Text="Progresso da campanha" FontWeight="SemiBold" FontSize="15" Foreground="#EAD1FF"/>
+        <TextBlock Text="Antes de usar DLL ou ASI, o painel guarda uma cópia local se o progresso mudou. Esta pasta fica fora das atualizações." TextWrapping="Wrap" FontSize="13" Foreground="#CBC4DE" Margin="0,4,0,10" LineHeight="18"/>
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="103"/><ColumnDefinition Width="100"/></Grid.ColumnDefinitions>
+         <ComboBox Name="SaveCopies" FontSize="13" Height="36" ToolTip="Escolha a data do progresso que deseja restaurar."/>
+         <Button Name="BackupSave" Grid.Column="1" Height="36" FontSize="13" Padding="5,0" Margin="7,0,0,0" Content="Criar cópia" Background="#173D46" Foreground="#63F1EF"/>
+         <Button Name="RestoreSave" Grid.Column="2" Height="36" FontSize="13" Padding="5,0" Margin="7,0,0,0" Content="Restaurar" Background="#572341" Foreground="#FFDCEC" IsEnabled="False"/>
+        </Grid>
+        <TextBlock Name="SaveCopyNote" Text="A restauração também preserva o progresso atual." Margin="0,7,0,0" TextWrapping="Wrap" FontSize="12" Foreground="#CDC3DC"/>
+       </StackPanel>
+      </Border>
+      <Border Background="#142333" CornerRadius="10" Padding="14,12" Margin="0,12,0,2">
+       <StackPanel>
+        <TextBlock Text="Preparar shaders   ·   Opcional" FontWeight="SemiBold" FontSize="15" Foreground="#6BEDE8"/>
+        <TextBlock Text="Antes de jogar ou após trocar o driver, você pode preparar o cache. A opção rápida traduz os shaders. A completa também testa as etapas gráficas e pode levar bastante tempo." Foreground="#CCC5DB" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,4,0,8"/>
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <ComboBox Name="PrepareMode" AutomationProperties.Name="Modo de preparação"/>
+         <Button Name="Prepare" Grid.Column="2" Background="#205261" Foreground="#AEFFFD" Content="Salvar e preparar" Height="42"/>
+        </Grid>
+        <ProgressBar Height="5" Foreground="#56EAF6" Background="#27364A" BorderThickness="0" Name="PrepareBar" Margin="0,12,0,6" Minimum="0" Maximum="100"/>
+        <TextBlock Name="PrepareNote" Text="Use o mesmo perfil de console da partida." Foreground="#B8F0EE" TextWrapping="Wrap" FontSize="13" LineHeight="19"/>
+        <TextBlock Style="{StaticResource Label}" Text="Carregamento ao iniciar a partida" Margin="0,12,0,7"/>
+        <ComboBox Name="PipelineMode" ToolTip="O modo com histórico também antecipa combinações usadas nas partidas anteriores."/>
+        <TextBlock Text="Sob demanda pode reduzir a espera inicial e causar pausas na primeira vez que uma cena aparece. Se isso acontecer, volte ao padrão." Foreground="#CCC5DB" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,6,0,0"/>
+       </StackPanel>
+      </Border>
+      <Border Background="#201932" CornerRadius="10" Padding="14,12" Margin="0,12,0,2">
+       <StackPanel>
+        <TextBlock Text="Controles na partida" FontWeight="SemiBold" FontSize="15" Foreground="#E4D1FB"/>
+        <TextBlock Text="Use Automático para começar. Se os comandos estiverem duplicados, experimente XInput. Touchpad e gatilhos dependem do controle e da conexão." Foreground="#CCC5DB" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,4,0,8"/>
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/><ColumnDefinition Width="12"/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <StackPanel><TextBlock Style="{StaticResource Label}" Text="Leitura"/><ComboBox Name="PadBackend" FontSize="13"/></StackPanel>
+         <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Touchpad"/><ComboBox Name="PadTouch" FontSize="13"/></StackPanel>
+         <StackPanel Grid.Column="4"><TextBlock Style="{StaticResource Label}" Text="Gatilhos adaptáveis"/><ComboBox Name="PadTriggers" FontSize="13"/></StackPanel>
+        </Grid>
+       </StackPanel>
+      </Border>
+      <Border Background="#1B152B" CornerRadius="10" Padding="14,12" Margin="0,12,0,6">
+       <StackPanel>
+        <TextBlock Text="Memória   ·   Experimental" FontWeight="SemiBold" FontSize="15" Foreground="#FFBEDD"/>
+        <TextBlock Text="Deixe em Automático para começar. Valores menores podem reduzir detalhes e aumentar as pausas. Alterações valem na próxima partida." Foreground="#CCC5DB" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,4,0,8"/>
+        <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+         <StackPanel><TextBlock Style="{StaticResource Label}" Text="Limite de VRAM"/><ComboBox Name="CardBudget" ToolTip="O menor valor entre este e o orçamento de vídeo do Windows será usado pelo motor."/></StackPanel>
+         <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Texturas e geometria"/><ComboBox Name="StreamBudget" ToolTip="Meta para as categorias de carregamento. A reserva para dados obrigatórios permanece disponível."/></StackPanel>
+        </Grid>
+       </StackPanel>
+      </Border>
     </StackPanel>
   </ScrollViewer>
   <Grid Name="Mods" Grid.Row="1" Visibility="Collapsed" Margin="30,0,28,10">
    <Grid.RowDefinitions><RowDefinition Height="43"/><RowDefinition Height="55"/><RowDefinition/><RowDefinition Height="44"/></Grid.RowDefinitions>
    <DockPanel VerticalAlignment="Top">
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+     <Button Name="MakeTheme" Content="Criar tema" ToolTip="Escolha uma cor para o F4 e salve um ZIP que pode compartilhar." Height="32" Padding="12,0" FontSize="13" Background="#43203D" Foreground="#FFADD6" Margin="0,0,8,0"/>
      <Button Name="ImportMod" Content="Instalar ZIP" Height="32" Padding="12,0" FontSize="13" Background="#302541" Margin="0,0,8,0"/>
      <Button Name="CheckMods" Content="Ver novidades" Height="32" Padding="12,0" FontSize="13" Background="#173D46" Foreground="#63F1EF"/>
     </StackPanel>
@@ -237,8 +338,66 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
  <ScrollViewer Grid.Row="1" Name="Pc" Visibility="Collapsed" Margin="30,0,28,18" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="0,0,14,0">
    <DockPanel Margin="0,0,0,8"><Button Name="ExportReport" DockPanel.Dock="Right" Content="Exportar resumo" FontSize="13" Height="34" Padding="14,0" IsEnabled="False"/><TextBlock FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Text="Última partida"/></DockPanel>
-   <Border Background="#201A30" CornerRadius="9" Padding="15,12" Margin="0,0,0,16"><TextBlock Name="SessionReport" Foreground="#BFF4F2" TextWrapping="Wrap" FontSize="13" LineHeight="21" Text="Procurando registros locais…"/></Border>
-   <TextBlock FontSize="20" FontWeight="Bold" Text="Hardware detectado"/>
+   <CheckBox Name="ReportPC" Content="Incluir CPU, RAM, VRAM, Windows e Hz no arquivo" ToolTip="Opcional. O resumo já inclui a GPU e o driver. Nenhum arquivo é enviado automaticamente." FontSize="13" Foreground="#C8C1D8" IsEnabled="False" IsChecked="False" Margin="0,1,0,12"/>
+   <Border Background="#201A30" CornerRadius="9" Padding="15,12" Margin="0,0,0,16">
+    <StackPanel>
+     <StackPanel Name="SessionOverview" Visibility="Collapsed">
+      <UniformGrid Columns="3" Margin="0,0,0,8">
+       <StackPanel ToolTip="Mediana dos FPS que o motor renderizou nos trechos aceitos.">
+        <TextBlock Text="FPS DE BASE" Foreground="#CEC5DD" FontSize="11" FontWeight="SemiBold"/>
+        <TextBlock Name="MeasuredBase" Foreground="#65F2F0" FontWeight="Bold" FontSize="25"/>
+       </StackPanel>
+       <Border BorderBrush="#493653" BorderThickness="1,0" Padding="14,0" ToolTip="Mediana dos FPS de saída informados pelo motor. Inclui quadros gerados confirmados e pode diferir da taxa no monitor.">
+        <StackPanel>
+         <TextBlock Text="FPS DE SAÍDA" Foreground="#CEC5DD" FontSize="11" FontWeight="SemiBold"/>
+         <TextBlock Name="MeasuredOut" Foreground="#FF7BBB" FontWeight="Bold" FontSize="25"/>
+        </StackPanel>
+       </Border>
+       <StackPanel Margin="14,0,0,0" ToolTip="Mediana do P99 por trecho. Em cada trecho, 99% dos intervalos duraram até esse tempo. Quanto menor, melhor.">
+        <TextBlock Text="P99 EM MS" Foreground="#CEC5DD" FontSize="11" FontWeight="SemiBold"/>
+        <TextBlock Name="MeasuredP99" Foreground="#F2F5FC" FontWeight="Bold" FontSize="25"/>
+       </StackPanel>
+      </UniformGrid>
+      <DockPanel LastChildFill="True">
+       <Button Name="ShowSession" Content="Detalhes   ▾" DockPanel.Dock="Right" FontSize="13" Background="#3D2A4C" Padding="13,0" Height="32" Margin="8,0,0,0"/>
+       <TextBlock Name="SessionLine" Foreground="#DAD7E9" TextWrapping="Wrap" FontSize="13" LineHeight="19" VerticalAlignment="Center"/>
+      </DockPanel>
+      <TextBlock Name="SessionNotice" Foreground="#FFCC93" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,7,0,0" Visibility="Collapsed"/>
+     </StackPanel>
+     <TextBlock Name="SessionReport" Foreground="#BFF4F2" TextWrapping="Wrap" FontSize="13" LineHeight="21" Text="Procurando registros locais…"/>
+    </StackPanel>
+   </Border>
+   <DockPanel Margin="0,0,0,8"><Button Name="GoTests" DockPanel.Dock="Right" Content="Escolher teste" Padding="14,0" FontSize="13" Height="34"/><TextBlock Name="TestsTitle" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" Text="Testes desta placa"/></DockPanel>
+   <Border Background="#161B30" CornerRadius="9" Padding="15,12" Margin="0,0,0,18">
+    <StackPanel>
+     <TextBlock Name="TestResults" Foreground="#6FF7F5" TextWrapping="Wrap" FontSize="14" LineHeight="23" Text="Lendo sessões recentes…"/>
+     <TextBlock Foreground="#C8C1D8" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,7,0,0" Text="Use os três perfis sem alterar as opções. Jogue o mesmo trecho por 2 minutos com o jogo em primeiro plano. Saia entre os testes. O resumo usa resultados desta versão, placa e driver."/>
+    </StackPanel>
+   </Border>
+   <DockPanel Name="GraphicsTitle" Margin="0,0,0,10">
+    <Button Name="PickGraphics" DockPanel.Dock="Right" Content="Ajustar gráficos" Height="32" FontSize="13" Padding="14,0" Background="#166170" Foreground="#F2FFFF"/>
+    <TextBlock FontWeight="Bold" FontSize="20" VerticalAlignment="Center" Text="Recursos da placa"/>
+   </DockPanel>
+   <Border CornerRadius="10" Background="#121E2C" BorderBrush="#224452" BorderThickness="1" Padding="15,13" Margin="0,0,0,18">
+    <StackPanel>
+     <TextBlock Name="GraphicsName" FontSize="14" FontWeight="SemiBold" Foreground="#68F6F2" TextWrapping="Wrap"/>
+     <TextBlock Text="O motor usa DirectX 12 em AMD e NVIDIA. Esta lista considera a placa detectada e os arquivos instalados. Confira o que funcionou em Última partida." FontSize="13" Foreground="#CCD0E1" TextWrapping="Wrap" LineHeight="19" Margin="0,5,0,11"/>
+     <Grid>
+      <Grid.ColumnDefinitions><ColumnDefinition Width="145"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid.Resources><Style TargetType="TextBlock"><Setter Property="FontSize" Value="13"/><Setter Property="LineHeight" Value="19"/><Setter Property="TextWrapping" Value="Wrap"/><Setter Property="Margin" Value="0,4,7,4"/><Setter Property="Foreground" Value="#EFF1FA"/></Style></Grid.Resources>
+      <TextBlock FontWeight="SemiBold" Foreground="#C2C4D7" Text="AMD FSR"/>
+      <TextBlock Name="GraphicsAMD" Grid.Column="1"/>
+      <TextBlock Grid.Row="1" FontWeight="SemiBold" Foreground="#C2C4D7" Text="NVIDIA DLSS"/>
+      <TextBlock Name="GraphicsNVIDIA" Grid.Row="1" Grid.Column="1"/>
+      <TextBlock Grid.Row="2" FontWeight="SemiBold" Foreground="#C2C4D7" Text="Latência"/>
+      <TextBlock Name="GraphicsLatency" Grid.Row="2" Grid.Column="1"/>
+      <TextBlock Grid.Row="3" FontWeight="SemiBold" Foreground="#C2C4D7" Text="DLSS 5 · Neural"/>
+      <TextBlock Name="GraphicsNeural" Grid.Row="3" Grid.Column="1"/>
+     </Grid>
+    </StackPanel>
+   </Border>
+   <DockPanel><Button Name="BrowseGame" DockPanel.Dock="Right" Height="32" FontSize="13" Padding="12,0" Content="Localizar jogo" ToolTip="Se moveu a pasta do jogo, escolha o executável novamente."/><TextBlock FontSize="20" VerticalAlignment="Center" FontWeight="Bold" Text="Hardware detectado"/></DockPanel>
    <TextBlock FontSize="13" Text="Consulta local, sem enviar dados do seu PC." Foreground="#BBB4CD" Margin="0,4,0,15"/>
    <StackPanel Name="Specs"/>
    <TextBlock Text="Como calculamos os FPS" FontSize="18" FontWeight="Bold" Margin="0,18,0,8"/>
@@ -297,6 +456,12 @@ if(!$Teste){
     $win.Height=679*$factor
 }
 $labels=@{
+ PipelineMode=@('Padrão   ·   Antecipado','Sob demanda   ·   Experimental','Sob demanda com histórico   ·   Experimental')
+ PadBackend=@('Automático','XInput')
+ PadTouch=@('Completo','Só mapa','Dividido','Desligado')
+ PadTriggers=@('Automático','Desligados')
+ CardBudget=@(foreach($mb in $cardMiB){if($mb){"$($mb/1024) GiB"}else{'Automático'}})
+ StreamBudget=@(foreach($mb in $streamMiB){if($mb){"$($mb/1024) GiB"}else{'Automático'}})
  Resolution=@('3840 × 2160   ·   4K','2560 × 1440   ·   QHD','1920 × 1080   ·   Full HD','1280 × 720   ·   HD','1280 × 800','1664 × 936','1680 × 1050','1920 × 1200','2560 × 1600','3440 × 1440   ·   Ultrawide','3840 × 2400')
  Display=@('Padrão do jogo','Sem bordas','Janela')
  Frames=@('Sem limite','60 FPS','40 FPS','30 FPS','120 FPS','20 FPS')
@@ -309,6 +474,18 @@ $engine.SelectedIndex=0
 $script:graphics=Get-GraphicsInfo $PSScriptRoot
 $script:optionalGraphics=Get-OptionalGraphics $script:graphics.GPU.Name
 $initialGraphics=Get-InitialGraphics $script:graphics.GPU.Name
+$win.FindName('GuideGpu').Text=if($script:graphics.GPU.Name){$script:graphics.GPU.Name}else{'Placa de vídeo ainda sem identificação'}
+$guideScale=switch($initialGraphics.Scale){0{'DLSS Qualidade'}6{'FSR Qualidade'}default{'TAAU'}}
+$win.FindName('GuidePreset').Text="Series S em 1080p com $guideScale. Limite de 40 FPS, sem geração e sem mods."
+$support=Get-GraphicsSupport $script:graphics.GPU.Name
+$win.FindName('GuideFG').Text=$support.Hint
+$win.FindName('GraphicsName').Text=$win.FindName('GuideGpu').Text
+$win.FindName('GraphicsAMD').Text=$support.AMD
+$win.FindName('GraphicsNVIDIA').Text=$support.NVIDIA
+$win.FindName('GraphicsLatency').Text=$support.Latency
+$win.FindName('GraphicsNeural').Text=if($script:optionalGraphics.neural_rendering){'Experimental. Biblioteca verificada. Requer teste no jogo.'}
+    elseif($script:graphics.GPU.Name -notmatch 'RTX\s*50\d\d'){'Indisponível. Requer RTX 50 e biblioteca compatível.'}
+    else{'Indisponível. A biblioteca verificada é opcional e não acompanha a beta.'}
 function Read-MenuOptions {
     $o=Read-Options
     if((!(Test-Path $prefs) -or $script:profileInvalid) -and $initialGraphics){
@@ -321,7 +498,12 @@ function Read-MenuOptions {
     return $o
 }
 $choice=Read-MenuOptions
-$win.FindName('AntiLag').IsEnabled=$script:graphics.GPU.Name -match 'Radeon.*RX\s*[5679]\d{3}'
+$win.FindName('AntiLag').IsEnabled=$support.AntiLag
+if(!$support.AntiLag){
+    $win.FindName('AntiLag').Opacity=0.52
+    [Windows.Controls.ToolTipService]::SetShowOnDisabled($win.FindName('AntiLag'),$true)
+    $win.FindName('AntiLag').ToolTip='Requer uma Radeon RX compatível. Veja Meu PC → Recursos da placa.'
+}
 if(!(Test-Path $prefs)){
     $win.FindName('Record').IsChecked=$false
     $win.FindName('SkipMods').IsChecked=$true
@@ -388,7 +570,7 @@ function Get-ConsoleChoice {
     return 'series-s'
 }
 Set-ConsoleChoice $choice
-$win.FindName('Reset').Add_Click({$script:restoreDefaults=$false;$script:settingsStamp=Get-SettingsStamp;$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames'){$win.FindName($k).SelectedIndex=$choice[$k]}})
+$win.FindName('Reset').Add_Click({$script:restoreDefaults=$false;$script:settingsStamp=Get-SettingsStamp;$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode'){$win.FindName($k).SelectedIndex=$choice[$k]}})
 function Update-OutputHint {
     $idx=$win.FindName('Scale').SelectedIndex
     $native4k=$idx -ge 0 -and ($mapping.Scale[$idx] -eq 9 -or ($mapping.Scale[$idx] -eq 3 -and $win.FindName('Resolution').SelectedIndex -notin 1,2,3,4,5,6,7))
@@ -413,10 +595,30 @@ if($inGame){
     $win.FindName('Play').IsEnabled=$false
     Update-OutputHint
 }
+function Select-GameFile {
+    $picker=[Microsoft.Win32.OpenFileDialog]::new()
+    $picker.Title='Abra a pasta Game\game e escolha o arquivo da campanha'
+    $picker.Filter='Arquivo do jogo|game_scarlett_master.exe'
+    if(!$picker.ShowDialog($win)){return $false}
+    Save-GamePath $picker.FileName
+    $win.FindName('BrowseGame').Content='Jogo localizado'
+    return $true
+}
+$win.FindName('BrowseGame').IsEnabled=!$inGame
+$win.FindName('BrowseGame').Add_Click({
+    try{[void](Select-GameFile)}catch{[void][Windows.MessageBox]::Show($win,$_.Exception.Message,'Dimas Vodka')}
+})
 function Invoke-Options([bool]$saveOnly){
+    $script:saveSucceeded=$false
     $saveLock=$null
     $updateLock=$null
     try{
+        if(!$saveOnly -and !$Teste){
+            $script:titlePath=Read-GamePath
+            if(![IO.File]::Exists($script:titlePath) -or [IO.Path]::GetFileName($script:titlePath) -ine 'game_scarlett_master.exe'){
+                if(!(Select-GameFile)){return}
+            }
+        }
         $updateLock=Lock-Local $PSScriptRoot 'update'
         $saveLock=Lock-Local $PSScriptRoot
         if($script:settingsStamp -ne (Get-SettingsStamp)){throw 'Outra janela alterou as configurações. Clique em Recarregar antes de salvar.'}
@@ -447,6 +649,7 @@ function Invoke-Options([bool]$saveOnly){
             $debounce.Stop()
             Update-Forecast
             $win.FindName('Save').Content='Salvo'
+            $script:saveSucceeded=$true
         }else{
             [void](Start-Campaign $choice)
             $win.Close()
@@ -571,6 +774,8 @@ $win.FindName('Reset').Add_Click({Show-Intro $motionState.Active})
 . "$PSScriptRoot\ModsUI.ps1"
 . "$PSScriptRoot\Perfis.ps1"
 . "$PSScriptRoot\AtualizacaoUI.ps1"
+. "$PSScriptRoot\Shaders.ps1"
+Initialize-ShaderControls
 . "$PSScriptRoot\Controles.ps1"
 if($Teste){
     foreach($model in 'series-x','series-s'){
