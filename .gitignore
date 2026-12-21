@@ -21,3 +21,5 @@ __pycache__/
 !Padrao/*.ini
 !logo.png
 !tema.png
+
+!opcoes.json

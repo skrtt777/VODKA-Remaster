@@ -1,7 +1,10 @@
-Dimas Vodka 0.5.2 | Windows x64
+Dimas Vodka 0.5.3 | Windows x64
 Feche o jogo e o painel. Extraia o ZIP e abra Instalar ou atualizar.cmd.
 Escolha game_scarlett_master.exe se solicitado. Não precisa instalar o VODKA original.
 Em Perfil de console, escolha Xbox Series S ou Xbox Series X antes de jogar. A primeira abertura usa Series S. O launcher guarda a escolha ao iniciar a campanha. Os dois perfis usam os mesmos saves. Para trocar, feche o jogo e abra o painel novamente.
 Para a RX 7600 use RX 7600 - AMD FG 2x. Clique em Jogar campanha. F4 abre o painel durante a partida.
 A primeira instalação usa uma pasta de saves vazia. A atualização preserva os saves e as opções do Dimas Vodka.
 FSR está incluído. DLSS e Streamline dependem dos componentes NVIDIA opcionais já instalados.
+
+Configure o jogo em Geral e Avançado. Use Exigem reinício para preparar as opções antes de jogar. Salvar grava sem abrir o jogo. Recarregar desfaz edições pendentes.
+Meu PC mostra os componentes e o método da previsão local. FPS com FG são o total teórico com quadros gerados. A simulação inicial ainda não foi calibrada na sua máquina.

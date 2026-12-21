@@ -11,7 +11,7 @@ function Escolher-Exe([string]$titulo,[string]$nome){
 $payload=Join-Path $PSScriptRoot 'Arquivos'
 $hashes=Get-Content "$PSScriptRoot\manifesto.json" -Raw -Encoding UTF8|ConvertFrom-Json
 $files=@($hashes.psobject.Properties.Name)
-foreach($required in 'motores\remaster.exe','runtime\D3D12\D3D12Core.dll','Menu.ps1','Campanha.ps1','versao.txt','Padrao\bindings.ini','Padrao\settings.ini'){
+foreach($required in 'motores\remaster.exe','runtime\D3D12\D3D12Core.dll','Menu.ps1','Campanha.ps1','Hardware.ps1','Previsao.ps1','Personalizar.ps1','opcoes.json','versao.txt','Padrao\bindings.ini','Padrao\settings.ini'){
     if($files -notcontains $required){throw "Pacote incompleto. Falta $required"}
 }
 foreach($f in $files){

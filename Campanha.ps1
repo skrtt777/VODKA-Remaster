@@ -114,9 +114,11 @@ function Get-LastSave([int]$id){
     if($save){return $save.LastWriteTime.ToString('dd/MM/yyyy   HH:mm')}
     return 'Sem save identificado'
 }
-function Get-LaunchSettings($o){
+$script:edits=@{}
+function Get-LaunchSettings($o,[switch]$BeforeInstall){
     $data=Get-ProfileDir $o.Campaign
     foreach($item in $exe,$titlePath,"$data\7952987A\settings.ini","$data\7952987A\saves"){
+        if($BeforeInstall -and $item -eq $exe){continue}
         if(!(Test-Path -LiteralPath $item)){throw "Não encontrei $item"}
     }
     foreach($name in 'vise_core.dll','xinput1_4.dll','sixm.dll','sixm_host.dll'){
@@ -153,10 +155,21 @@ function Set-VideoOptions($settings){
         frame_generator=$settings.LARP_FRAME_GENERATOR
         frame_rate=$(if($settings.LARP_FRAME_RATE -eq '1000'){'default'}else{$settings.LARP_FRAME_RATE})
     }
+    foreach($key in $script:edits.Keys){
+        $value=$script:edits[$key]
+        if(!$catalog.Contains($key) -or $value -cnotin $catalog[$key].items){throw "Valor inválido em $key"}
+        $values[$key]=$value
+    }
     if($settings.LARP_UPSCALER_SCALE -eq 'keep'){$values.Remove('upscaler');$values.Remove('upscaler_mode')}
     if($settings.LARP_FRAME_GENERATION -eq 'keep'){$values.Remove('frame_generation');$values.Remove('frame_generator')}
     elseif($settings.LARP_FRAME_GENERATION -eq 'off'){$values.Remove('frame_generator')}
     if($settings.LARP_UPSCALER -eq 'off'){$values.Remove('upscaler_mode')}
+    $activeUpscale=$settings.LARP_UPSCALER
+    if($settings.LARP_UPSCALER_SCALE -eq 'keep' -and $content -match '(?m)^upscaler = (\w+)'){$activeUpscale=$Matches[1]}
+    $activeFG=$settings.LARP_FRAME_GENERATION
+    if($activeFG -eq 'keep' -and $content -match '(?m)^frame_generation = (\w+)'){$activeFG=$Matches[1]}
+    if($activeUpscale -eq 'off' -and $activeFG -match '^[234]x$'){throw 'Ative um ampliador de imagem ou desligue a geração de quadros.'}
+    if($script:edits['frame_warp'] -eq 'on' -and $settings.LARP_FRAME_GENERATOR -eq 'fsr' -and $activeFG -eq '2x'){throw 'Desative Frame Warp antes de usar geração de quadros AMD.'}
     if($settings.LARP_FRAME_GENERATOR -eq 'fsr' -and $settings.LARP_FRAME_GENERATION -eq '2x'){
         if($settings.LARP_UPSCALER -eq 'off'){throw 'Selecione FSR, DLSS ou XeSS antes da geração de quadros.'}
         $values.frame_warp='off'
@@ -176,6 +189,15 @@ function Set-VideoOptions($settings){
 function Get-RunArguments($o){
     if($o.ConsoleModel -cnotin 'series-s','series-x'){throw 'Escolha Xbox Series S ou Xbox Series X.'}
     return 'run "'+$titlePath+'" --execute --console '+$o.ConsoleModel
+}
+function Save-Preferences($o){
+    $o.Engine=$script:mode
+    $o.Record=$script:record
+    $o.SkipMods=$script:skipNativeMods
+    $tmp=$prefs+'.tmp'
+    $o|ConvertTo-Json|Set-Content -LiteralPath $tmp -Encoding UTF8
+    if([IO.File]::Exists($prefs)){[IO.File]::Replace($tmp,$prefs,$prefs+'.anterior')}else{[IO.File]::Move($tmp,$prefs)}
+    if($RX7600 -and !$SemFG){[IO.File]::WriteAllText("$PSScriptRoot\rx-personalizado.ativo",'1')}
 }
 function Start-Campaign($o){
     $runArguments=Get-RunArguments $o
@@ -204,7 +226,7 @@ function Start-Campaign($o){
     }
     foreach($k in $settings.Keys){[Environment]::SetEnvironmentVariable($k,[string]$settings[$k],'Process')}
     [IO.File]::WriteAllText("$script:runFile.console",$o.ConsoleModel)
-    $o|ConvertTo-Json|Set-Content -LiteralPath $prefs -Encoding UTF8
+    Save-Preferences $o
     $p=Start-Process -FilePath $exe -WorkingDirectory $runner -ArgumentList $runArguments -RedirectStandardOutput "$PSScriptRoot\saida.log" -RedirectStandardError "$PSScriptRoot\jogo.log" -PassThru
     if([IO.File]::Exists("$PSScriptRoot\Painel.exe")){
         Start-Process -FilePath "$PSScriptRoot\Painel.exe" -WorkingDirectory $PSScriptRoot -ArgumentList "$($p.Id) $($o.Campaign)" -WindowStyle Hidden

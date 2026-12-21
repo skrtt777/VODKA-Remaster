@@ -1,0 +1,1587 @@
+{
+ "hdr": {
+  "label": "HDR",
+  "group": "Imagem",
+  "restart": true,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "hdr_peak_brightness": {
+  "label": "Pico de brilho HDR",
+  "group": "Imagem",
+  "restart": false,
+  "items": [
+   "default",
+   "400",
+   "500",
+   "600",
+   "700",
+   "800",
+   "900",
+   "1000",
+   "1100",
+   "1200",
+   "1300",
+   "1400",
+   "1500",
+   "1600",
+   "1700",
+   "1800",
+   "1900",
+   "2000",
+   "2500",
+   "3000",
+   "4000"
+  ]
+ },
+ "hdr_black_level": {
+  "label": "Nível de preto HDR",
+  "group": "Imagem",
+  "restart": false,
+  "items": [
+   "default",
+   "0",
+   "5",
+   "10",
+   "15",
+   "20",
+   "25",
+   "30",
+   "35",
+   "40",
+   "45",
+   "50",
+   "55",
+   "60",
+   "65",
+   "70",
+   "75",
+   "80",
+   "85",
+   "90",
+   "95",
+   "100"
+  ]
+ },
+ "hdr_brightness": {
+  "label": "Brilho HDR",
+  "group": "Imagem",
+  "restart": false,
+  "items": [
+   "default",
+   "0",
+   "5",
+   "10",
+   "15",
+   "20",
+   "25",
+   "30",
+   "35",
+   "40",
+   "45",
+   "50",
+   "55",
+   "60",
+   "65",
+   "70",
+   "75",
+   "80",
+   "85",
+   "90",
+   "95",
+   "100"
+  ]
+ },
+ "hdr_paper_white": {
+  "label": "Branco do HUD",
+  "group": "Imagem",
+  "restart": false,
+  "items": [
+   "default",
+   "80",
+   "100",
+   "120",
+   "150",
+   "180",
+   "203",
+   "250",
+   "300",
+   "400",
+   "500"
+  ]
+ },
+ "upscaler_sharpening": {
+  "label": "Nitidez",
+  "group": "Tecnologia gráfica",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "0.1",
+   "0.2",
+   "0.3",
+   "0.4",
+   "0.5",
+   "0.6",
+   "0.7",
+   "0.8",
+   "0.9",
+   "1"
+  ]
+ },
+ "upscaler_sharpener": {
+  "label": "Filtro de nitidez",
+  "group": "Tecnologia gráfica",
+  "restart": false,
+  "items": [
+   "default",
+   "rcas",
+   "cas",
+   "nis"
+  ]
+ },
+ "ray_reconstruction": {
+  "label": "Reconstrução de raios",
+  "group": "Tecnologia gráfica",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "neural_rendering": {
+  "label": "Renderização neural",
+  "group": "Tecnologia gráfica",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "neural_rendering_scale": {
+  "label": "Escala neural",
+  "group": "Tecnologia gráfica",
+  "restart": false,
+  "items": [
+   "default",
+   "100%",
+   "75%",
+   "50%",
+   "25%"
+  ]
+ },
+ "reflex": {
+  "label": "NVIDIA Reflex",
+  "group": "Tecnologia gráfica",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on",
+   "boost"
+  ]
+ },
+ "frame_warp": {
+  "label": "Frame Warp",
+  "group": "Tecnologia gráfica",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "frame_warp_reach": {
+  "label": "Alcance do Frame Warp",
+  "group": "Tecnologia gráfica",
+  "restart": false,
+  "items": [
+   "default",
+   "1.0",
+   "1.5",
+   "1.9",
+   "2.5",
+   "3.0",
+   "4.0"
+  ]
+ },
+ "texture_detail": {
+  "label": "Detalhe das texturas",
+  "group": "Mundo",
+  "restart": true,
+  "items": [
+   "default",
+   "full",
+   "1 level down",
+   "2 levels down"
+  ]
+ },
+ "depth_of_field": {
+  "label": "Profundidade de campo",
+  "group": "Imagem",
+  "restart": true,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "first_person": {
+  "label": "Primeira pessoa",
+  "group": "Controles e painel",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "first_person_fov": {
+  "label": "Campo de visão",
+  "group": "Controles e painel",
+  "restart": false,
+  "items": [
+   "default",
+   "70 to 120"
+  ]
+ },
+ "vignette": {
+  "label": "Vinheta",
+  "group": "Imagem",
+  "restart": true,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "aim_vignette": {
+  "label": "Vinheta de mira",
+  "group": "Imagem",
+  "restart": true,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "dark_edges": {
+  "label": "Bordas escuras",
+  "group": "Imagem",
+  "restart": true,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "heat_haze": {
+  "label": "Ondulação de calor",
+  "group": "Imagem",
+  "restart": true,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "draw_scale": {
+  "label": "Distância de desenho",
+  "group": "Mundo",
+  "restart": false,
+  "items": [
+   "default",
+   "20%",
+   "30%",
+   "40%",
+   "50%",
+   "60%",
+   "70%",
+   "80%",
+   "90%",
+   "100%",
+   "125%",
+   "150%"
+  ]
+ },
+ "crowd_density": {
+  "label": "Pedestres",
+  "group": "Mundo",
+  "restart": false,
+  "items": [
+   "default",
+   "0%",
+   "10%",
+   "25%",
+   "40%",
+   "50%",
+   "65%",
+   "75%",
+   "85%",
+   "100%",
+   "125%",
+   "150%"
+  ]
+ },
+ "traffic_density": {
+  "label": "Trânsito",
+  "group": "Mundo",
+  "restart": false,
+  "items": [
+   "default",
+   "0%",
+   "10%",
+   "25%",
+   "40%",
+   "50%",
+   "65%",
+   "75%",
+   "85%",
+   "100%",
+   "125%",
+   "150%"
+  ]
+ },
+ "scaling_mode": {
+  "label": "Escala interna",
+  "group": "Imagem",
+  "restart": true,
+  "items": [
+   "default",
+   "1/1",
+   "1/2",
+   "2/3",
+   "3/4",
+   "4/5",
+   "5/6",
+   "7/8",
+   "9/10",
+   "11/12",
+   "14/15",
+   "29/30"
+  ]
+ },
+ "taa": {
+  "label": "Antisserrilhamento TAA",
+  "group": "Imagem",
+  "restart": true,
+  "items": [
+   "default",
+   "0",
+   "1",
+   "2"
+  ]
+ },
+ "motion_blur": {
+  "label": "Desfoque de movimento",
+  "group": "Imagem",
+  "restart": true,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "motion_blur_limit": {
+  "label": "Limite de desfoque",
+  "group": "Imagem",
+  "restart": false,
+  "items": [
+   "default",
+   "4",
+   "8",
+   "12",
+   "16",
+   "24",
+   "32"
+  ]
+ },
+ "motion_blur_scale": {
+  "label": "Intensidade do desfoque",
+  "group": "Imagem",
+  "restart": false,
+  "items": [
+   "default",
+   "0.25",
+   "0.5",
+   "0.75",
+   "1",
+   "1.5",
+   "2"
+  ]
+ },
+ "gamma": {
+  "label": "Gama",
+  "group": "Imagem",
+  "restart": false,
+  "items": [
+   "default",
+   "0 to 30"
+  ]
+ },
+ "sync_interval": {
+  "label": "Intervalo de sincronização",
+  "group": "Imagem",
+  "restart": true,
+  "items": [
+   "default",
+   "1",
+   "2",
+   "3",
+   "4"
+  ]
+ },
+ "rain_fix": {
+  "label": "Correção da chuva",
+  "group": "Imagem",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "panel_scale": {
+  "label": "Escala do monitor nativo",
+  "group": "Controles e painel",
+  "restart": false,
+  "items": [
+   "default",
+   "75%",
+   "100%",
+   "125%",
+   "150%",
+   "200%"
+  ]
+ },
+ "perf_alerts": {
+  "label": "Alertas de desempenho",
+  "group": "Controles e painel",
+  "restart": false,
+  "items": [
+   "default",
+   "auto",
+   "always",
+   "off"
+  ]
+ },
+ "left_stick_sensitivity": {
+  "label": "Sensibilidade esquerda",
+  "group": "Controles e painel",
+  "restart": false,
+  "items": [
+   "default",
+   "25%",
+   "50%",
+   "60%",
+   "70%",
+   "80%",
+   "90%",
+   "100%",
+   "110%",
+   "120%",
+   "130%",
+   "140%",
+   "150%",
+   "175%",
+   "200%"
+  ]
+ },
+ "left_stick_curve": {
+  "label": "Curva esquerda",
+  "group": "Controles e painel",
+  "restart": false,
+  "items": [
+   "default",
+   "linear",
+   "quadratic"
+  ]
+ },
+ "right_stick_sensitivity": {
+  "label": "Sensibilidade direita",
+  "group": "Controles e painel",
+  "restart": false,
+  "items": [
+   "default",
+   "25%",
+   "50%",
+   "60%",
+   "70%",
+   "80%",
+   "90%",
+   "100%",
+   "110%",
+   "120%",
+   "130%",
+   "140%",
+   "150%",
+   "175%",
+   "200%"
+  ]
+ },
+ "right_stick_curve": {
+  "label": "Curva direita",
+  "group": "Controles e painel",
+  "restart": false,
+  "items": [
+   "default",
+   "linear",
+   "quadratic"
+  ]
+ },
+ "panel_position": {
+  "label": "Posição do monitor nativo",
+  "group": "Controles e painel",
+  "restart": false,
+  "items": [
+   "default",
+   "top-left",
+   "top-right",
+   "bottom-left",
+   "bottom-right"
+  ]
+ },
+ "menu_scale": {
+  "label": "Escala do menu nativo",
+  "group": "Controles e painel",
+  "restart": false,
+  "items": [
+   "default",
+   "75%",
+   "80%",
+   "85%",
+   "90%",
+   "95%",
+   "100%",
+   "105%",
+   "110%",
+   "115%"
+  ]
+ },
+ "overlay_opacity": {
+  "label": "Opacidade do menu nativo",
+  "group": "Controles e painel",
+  "restart": false,
+  "items": [
+   "default",
+   "40%",
+   "45%",
+   "50%",
+   "55%",
+   "60%",
+   "65%",
+   "70%",
+   "75%",
+   "80%",
+   "85%",
+   "90%",
+   "95%",
+   "100%"
+  ]
+ },
+ "desired_fps": {
+  "label": "Meta de FPS",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "30",
+   "40",
+   "60"
+  ]
+ },
+ "directional_shadow_quality": {
+  "label": "Sombras direcionais",
+  "group": "Experimentais",
+  "restart": true,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "global_illumination_quality": {
+  "label": "Iluminação global",
+  "group": "Experimentais",
+  "restart": true,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "graphics_quality_preset": {
+  "label": "Perfil gráfico",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0",
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ "lighting_quality": {
+  "label": "Iluminação",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "local_shadow_quality": {
+  "label": "Sombras locais",
+  "group": "Experimentais",
+  "restart": true,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "mirror_quality": {
+  "label": "Espelhos",
+  "group": "Experimentais",
+  "restart": true,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "particle_quality": {
+  "label": "Partículas",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "reflection_quality": {
+  "label": "Reflexos",
+  "group": "Experimentais",
+  "restart": true,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "subsurface_scatter_quality": {
+  "label": "Dispersão subsuperficial",
+  "group": "Experimentais",
+  "restart": true,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "tessellation": {
+  "label": "Tesselação",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "texture_quality": {
+  "label": "Texturas",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "volumetrics_quality": {
+  "label": "Volumetria",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "water_quality": {
+  "label": "Água",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "async_compute_enabled": {
+  "label": "Computação assíncrona",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "alpha_transmission": {
+  "label": "Transmissão alfa",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "bvh_quality": {
+  "label": "Qualidade BVH",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "damage_models_enabled": {
+  "label": "Modelos de dano",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "decal_quality": {
+  "label": "Decalques",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "decoration_resolution_shift": {
+  "label": "Resolução de detalhes",
+  "group": "Experimentais",
+  "restart": true,
+  "items": [
+   "default",
+   "0",
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ "deepsurface_quality": {
+  "label": "Superfícies profundas",
+  "group": "Experimentais",
+  "restart": true,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "directional_screen_space_shadow_quality": {
+  "label": "Sombras em tela",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0",
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ "fur_display_quality": {
+  "label": "Pelagem",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "grass_lod": {
+  "label": "Detalhe da grama",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0.25",
+   "0.5",
+   "0.75",
+   "1",
+   "1.5",
+   "2",
+   "4"
+  ]
+ },
+ "hair_gpu_memory_budget": {
+  "label": "Memória de cabelo",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "hair_simulation_quality": {
+  "label": "Simulação de cabelo",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "lod_scale": {
+  "label": "Distância de detalhe",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0.25",
+   "0.5",
+   "0.75",
+   "1",
+   "1.5",
+   "2",
+   "4"
+  ]
+ },
+ "tex_lod_scale_global": {
+  "label": "Texturas globais",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0.25",
+   "0.5",
+   "0.75",
+   "1",
+   "1.5",
+   "2",
+   "4"
+  ]
+ },
+ "tex_lod_scale_mat_high": {
+  "label": "Materiais altos",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0.0625",
+   "0.125",
+   "0.1875",
+   "0.25",
+   "0.375",
+   "0.5",
+   "1"
+  ]
+ },
+ "tex_lod_scale_mat_med": {
+  "label": "Materiais médios",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0.125",
+   "0.25",
+   "0.375",
+   "0.5",
+   "0.75",
+   "1",
+   "2"
+  ]
+ },
+ "tex_lod_scale_mat_low": {
+  "label": "Materiais baixos",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0.25",
+   "0.5",
+   "0.75",
+   "1",
+   "1.5",
+   "2",
+   "4"
+  ]
+ },
+ "tex_lod_scale_buildings": {
+  "label": "Texturas de prédios",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0.25",
+   "0.5",
+   "0.75",
+   "1",
+   "1.5",
+   "2",
+   "4"
+  ]
+ },
+ "tex_lod_scale_objects": {
+  "label": "Texturas de objetos",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0.25",
+   "0.5",
+   "0.75",
+   "1",
+   "1.5",
+   "2",
+   "4"
+  ]
+ },
+ "tex_lod_scale_hd": {
+  "label": "Texturas HD",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0.25",
+   "0.5",
+   "0.75",
+   "1",
+   "1.5",
+   "2",
+   "4"
+  ]
+ },
+ "tex_lod_scale_orphan_hd": {
+  "label": "Texturas HD isoladas",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0.25",
+   "0.5",
+   "0.75",
+   "1",
+   "1.5",
+   "2",
+   "4"
+  ]
+ },
+ "tex_lod_scale_lod": {
+  "label": "Texturas LOD",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0.5",
+   "1",
+   "1.5",
+   "2",
+   "3",
+   "4",
+   "8"
+  ]
+ },
+ "tex_lod_scale_slod1": {
+  "label": "Texturas SLOD 1",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "1",
+   "2",
+   "3",
+   "4",
+   "6",
+   "8",
+   "16"
+  ]
+ },
+ "tex_lod_scale_slod2": {
+  "label": "Texturas SLOD 2",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "2",
+   "4",
+   "6",
+   "8",
+   "12",
+   "16",
+   "32"
+  ]
+ },
+ "tex_lod_scale_slod3": {
+  "label": "Texturas SLOD 3",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "4",
+   "8",
+   "12",
+   "16",
+   "24",
+   "32",
+   "64"
+  ]
+ },
+ "tex_lod_scale_slod4": {
+  "label": "Texturas SLOD 4",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "8",
+   "16",
+   "24",
+   "32",
+   "48",
+   "64",
+   "128"
+  ]
+ },
+ "small_cull_threshold": {
+  "label": "Corte de objetos pequenos",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0",
+   "0.5",
+   "1",
+   "2",
+   "4"
+  ]
+ },
+ "max_tex_upgrades_per_frame": {
+  "label": "Texturas por quadro",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "1",
+   "2",
+   "5",
+   "10",
+   "20",
+   "40"
+  ]
+ },
+ "texture_streaming_quality": {
+  "label": "Streaming de texturas",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "lens_flares_screen_res_div_exponent": {
+  "label": "Resolução dos reflexos de lente",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0 to 4"
+  ]
+ },
+ "ped_max_texture_quality": {
+  "label": "Texturas de pedestres",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "ped_prop_max_texture_quality": {
+  "label": "Acessórios de pedestres",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "pom_quality": {
+  "label": "Mapeamento de relevo",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "rt_directional_shadows": {
+  "label": "RT direcional",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "rt_local_shadows": {
+  "label": "RT local",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "rt_lod_light_shadows": {
+  "label": "RT de luzes distantes",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "rt_dynamic_shadows": {
+  "label": "RT dinâmico",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "shadow_alpha_shadow_quality": {
+  "label": "Sombras com transparência",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "shadow_alpha_tinted_shadows": {
+  "label": "Sombras coloridas",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "shadow_grass_shadows": {
+  "label": "Sombras da grama",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "shadow_long_shadows": {
+  "label": "Sombras longas",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "shadow_particle_shadows": {
+  "label": "Sombras de partículas",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "shadow_soft_shadows": {
+  "label": "Sombras suaves",
+  "group": "Experimentais",
+  "restart": true,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "sharpen_intensity": {
+  "label": "Intensidade de nitidez",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0",
+   "0.25",
+   "0.5",
+   "0.75",
+   "1",
+   "1.25",
+   "1.5",
+   "2"
+  ]
+ },
+ "ssro_sample_count": {
+  "label": "Amostras SSRO",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "1",
+   "2",
+   "4",
+   "8"
+  ]
+ },
+ "transfer_queues_enabled": {
+  "label": "Filas de transferência",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "tree_quality": {
+  "label": "Árvores",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "tree_tessellation_enabled": {
+  "label": "Tesselação de árvores",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "imposter_quality": {
+  "label": "Objetos distantes",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "vehicle_lod_bias": {
+  "label": "Detalhe de veículos",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "-1",
+   "-0.5",
+   "0",
+   "0.5",
+   "1"
+  ]
+ },
+ "vehicle_max_texture_quality": {
+  "label": "Texturas de veículos",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "vehicle_hd_count": {
+  "label": "Veículos em HD",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0",
+   "1",
+   "2",
+   "3",
+   "4",
+   "6",
+   "8"
+  ]
+ },
+ "volumetrics_lighting_quality": {
+  "label": "Luz volumétrica",
+  "group": "Experimentais",
+  "restart": true,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "volumetrics_raymarch_resolution_unclamped": {
+  "label": "Resolução de raios volumétricos",
+  "group": "Experimentais",
+  "restart": true,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "water_lighting_quality": {
+  "label": "Iluminação da água",
+  "group": "Experimentais",
+  "restart": true,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "water_reflection_res_x": {
+  "label": "Reflexos na água · largura",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "256",
+   "512",
+   "1024",
+   "2048"
+  ]
+ },
+ "water_reflection_res_y": {
+  "label": "Reflexos na água · altura",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "128",
+   "256",
+   "512",
+   "1024"
+  ]
+ },
+ "water_reflection_ssr": {
+  "label": "Reflexos SSR na água",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "water_simulation_quality": {
+  "label": "Simulação da água",
+  "group": "Experimentais",
+  "restart": true,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "water_surface_wave_sim_quality": {
+  "label": "Simulação de ondas",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "water_tessellation_quality": {
+  "label": "Tesselação da água",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "weapon_max_texture_quality": {
+  "label": "Texturas de armas",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "world_height_shadow_quality": {
+  "label": "Sombras do terreno",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "0",
+   "1",
+   "2",
+   "3"
+  ]
+ },
+ "map_msaa": {
+  "label": "MSAA do mapa",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "vrs_enabled": {
+  "label": "Sombreamento variável",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "off",
+   "on"
+  ]
+ },
+ "timecycle_quality": {
+  "label": "Ciclo de iluminação",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "low",
+   "medium",
+   "high",
+   "ultra"
+  ]
+ },
+ "manual_mip_bias": {
+  "label": "Ajuste de mipmap",
+  "group": "Experimentais",
+  "restart": false,
+  "items": [
+   "default",
+   "-2",
+   "-1",
+   "-0.5",
+   "0",
+   "0.5",
+   "1"
+  ]
+ }
+}
