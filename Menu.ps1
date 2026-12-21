@@ -1,7 +1,22 @@
 ﻿param([switch]$Teste,[switch]$Estabilidade,[switch]$RX7600,[switch]$SemFG)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework
+. "$PSScriptRoot\Transacao.ps1"
+$bootLock=Lock-Local $PSScriptRoot 'boot'
+try{
+    $startup=Resume-LocalWrite $PSScriptRoot
+    if($startup -eq 'restored'){
+        $bootLock.Dispose()
+        if(!$Teste){[void][Windows.MessageBox]::Show('Uma gravação foi interrompida. A versão anterior foi restaurada.','Dimas Vodka')}
+        & "$PSScriptRoot\Menu.ps1" @PSBoundParameters
+        return
+    }
+    if($startup -ne 'opening'){$bootLock.Dispose()}
+}catch{$bootLock.Dispose();throw}
+
 . "$PSScriptRoot\Campanha.ps1"
+$script:settingsStamp=Get-SettingsStamp
+$script:restoreDefaults=$false
 [xml]$layout=@"
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.6" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
 <Window.Resources>
@@ -230,7 +245,7 @@ $script:optionalGraphics=Get-OptionalGraphics $script:graphics.GPU.Name
 $initialGraphics=Get-InitialGraphics $script:graphics.GPU.Name
 function Read-MenuOptions {
     $o=Read-Options
-    if(!(Test-Path $prefs) -and $initialGraphics){
+    if((!(Test-Path $prefs) -or $script:profileInvalid) -and $initialGraphics){
         $o.Resolution=2
         $o.Frames=2
         $o.Scale=$initialGraphics.Scale
@@ -249,6 +264,7 @@ if($Estabilidade){
     $script:scenario='base'
     $win.FindName('Record').IsChecked=$true
     $win.FindName('SkipMods').IsChecked=$true
+    $script:restoreDefaults=$true
     $win.Title='Dimas Vodka | Teste de estabilidade'
 }
 foreach($k in $fields.Keys){
@@ -305,7 +321,7 @@ function Get-ConsoleChoice {
     return 'series-s'
 }
 Set-ConsoleChoice $choice
-$win.FindName('Reset').Add_Click({$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames'){$win.FindName($k).SelectedIndex=$choice[$k]}})
+$win.FindName('Reset').Add_Click({$script:restoreDefaults=$false;$script:settingsStamp=Get-SettingsStamp;$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames'){$win.FindName($k).SelectedIndex=$choice[$k]}})
 function Update-OutputHint {
     $idx=$win.FindName('Scale').SelectedIndex
     $native4k=$idx -ge 0 -and ($mapping.Scale[$idx] -eq 9 -or ($mapping.Scale[$idx] -eq 3 -and $win.FindName('Resolution').SelectedIndex -notin 1,2,3,4,5,6,7))
@@ -331,7 +347,12 @@ if($inGame){
     Update-OutputHint
 }
 function Invoke-Options([bool]$saveOnly){
+    $saveLock=$null
+    $updateLock=$null
     try{
+        $updateLock=Lock-Local $PSScriptRoot 'update'
+        $saveLock=Lock-Local $PSScriptRoot
+        if($script:settingsStamp -ne (Get-SettingsStamp)){throw 'Outra janela alterou as configurações. Clique em Recarregar antes de salvar.'}
         $script:skipNativeMods=[bool]$win.FindName("SkipMods").IsChecked
         $choice.ConsoleModel=Get-ConsoleChoice
         $script:mode=1+$engine.SelectedIndex
@@ -346,8 +367,8 @@ function Invoke-Options([bool]$saveOnly){
         Confirm-RequestedGraphics $choice
         if($saveOnly){
             $settings=Get-LaunchSettings $choice -BeforeInstall
-            Set-VideoOptions $settings
-            Save-Preferences $choice
+            Save-LocalProfile $choice $settings
+            $script:restoreDefaults=$false
             $script:edits.Clear()
             Read-Advanced
             if($ui.stage -eq 'Advanced'){Show-Options}
@@ -358,7 +379,13 @@ function Invoke-Options([bool]$saveOnly){
             [void](Start-Campaign $choice)
             $win.Close()
         }
-    }catch{[void][Windows.MessageBox]::Show($_.Exception.Message,'Dimas Vodka')}
+    }catch{
+        if($Teste){throw}
+        [void][Windows.MessageBox]::Show($win,$_.Exception.Message,'Dimas Vodka')
+    }finally{
+        if($saveLock){$saveLock.Dispose()}
+        if($updateLock){$updateLock.Dispose()}
+    }
 }
 $win.FindName('Play').Add_Click({Invoke-Options $false})
 $win.FindName('Save').Add_Click({Invoke-Options $true})
@@ -526,6 +553,7 @@ if($Teste){
     if($win.FindName('Dust').Children.Count -ne 23){throw 'Animação indisponível'}
     Set-Motion $false
     if($percent.Text -ne '100%' -or $fillScale.ScaleX -ne 1){throw 'Pausa incompleta'}
+    if($startup -eq 'opening'){Complete-LocalWrite $PSScriptRoot;$bootLock.Dispose()}
     $win.Close()
     return
 }
@@ -593,6 +621,9 @@ $replay.Add_Click({
 if(!(Test-Path -LiteralPath $drivePath)){$replay.Visibility='Collapsed'}
 $win.Add_Closed({Close-Drive})
 $win.Add_ContentRendered({
+    if($startup -eq 'opening' -and !$driveState.started){
+        try{Complete-LocalWrite $PSScriptRoot}finally{$bootLock.Dispose()}
+    }
     if(!$driveState.started){
         $driveState.started=$true
         Set-Motion $motionState.Enabled

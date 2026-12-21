@@ -11,18 +11,21 @@ $options=$win.FindName('Options')
 $translations=@{'default'='Padrão';'on'='Ativado';'off'='Desativado';'low'='Baixo';'medium'='Médio';'high'='Alto';'ultra'='Ultra';'full'='Completo';'1 level down'='1 nível abaixo';'2 levels down'='2 níveis abaixo';'auto'='Automático';'linear'='Linear';'quadratic'='Quadrático';'bottom-right'='Inferior direito';'top-right'='Superior direito';'top-left'='Superior esquerdo';'bottom-left'='Inferior esquerdo'}
 function Read-Advanced {
     $ui.saved=@{}
-    $ini="$runner\data\7952987A\settings.ini"
+    $ini=if($script:restoreDefaults){"$PSScriptRoot\Padrao\settings.ini"}else{"$runner\data\7952987A\settings.ini"}
     if(Test-Path $ini){
         foreach($line in [IO.File]::ReadAllLines($ini)){
             if($line -match '^(\w+)\s*=\s*(.+)$'){$ui.saved[$Matches[1]]=$Matches[2].Trim()}
         }
     }
     $script:edits.Clear()
+    foreach($k in 'first_person_fov','gamma','lens_flares_screen_res_div_exponent'){
+        if($ui.saved[$k] -in '70 to 120','0 to 30','0 to 4'){$script:edits[$k]='default'}
+    }
 }
 function Read-Extras {
-    if($Estabilidade){return}
+    if($Estabilidade -or $script:profileInvalid){return}
     if(!(Test-Path $prefs)){return}
-    try{$old=Get-Content $prefs -Raw|ConvertFrom-Json}catch{return}
+    try{$old=Read-Preferences}catch{return}
     if($old.Engine -in 1,2,3){$engine.SelectedIndex=[int]$old.Engine-1}
         if($null -ne $old.Record){$win.FindName('Record').IsChecked=[bool]$old.Record}
         if($null -ne $old.SkipMods){$win.FindName('SkipMods').IsChecked=[bool]$old.SkipMods}

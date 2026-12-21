@@ -1,4 +1,5 @@
 ﻿. "$PSScriptRoot\Graficos.ps1"
+. "$PSScriptRoot\Recuperacao.ps1"
 . "$PSScriptRoot\Diagnostico.ps1"
 $script:scenario='custom'
 $script:skipNativeMods=$false
@@ -72,8 +73,8 @@ $windowModes=@('default','borderless','windowed')
 $fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=10;Generation=4;Display=3}
 function Read-Options {
     $result=[ordered]@{Campaign=0;ConsoleModel='series-s'}
-    $saved=$null
-    if([IO.File]::Exists($prefs)){try{$saved=Get-Content -LiteralPath $prefs -Raw|ConvertFrom-Json}catch{}}
+    $script:profileInvalid=$false
+    $saved=Read-Preferences
     if($saved -and $saved.ConsoleModel -ceq 'series-x'){$result.ConsoleModel='series-x'}
     foreach($k in $fields.Keys){
         $result[$k]=0
@@ -175,7 +176,7 @@ function Get-LaunchSettings($o,[switch]$BeforeInstall){
 }
 function Set-VideoOptions($settings){
     $file=Join-Path $settings.LARP_DATA_DIR '7952987A\settings.ini'
-    $content=[IO.File]::ReadAllText($file)
+    $content=if($script:restoreDefaults){[IO.File]::ReadAllText("$PSScriptRoot\Padrao\settings.ini")}else{[IO.File]::ReadAllText($file)}
     $new=$content
     $values=[ordered]@{
         display_mode=$settings.LARP_DISPLAY_MODE
@@ -210,23 +211,11 @@ function Set-VideoOptions($settings){
         if([regex]::Matches($new,$rule).Count -ne 1){throw "Confira $k em settings.ini"}
         $new=[regex]::Replace($new,$rule,"$k = $($values[$k])")
     }
-    if($content -cne $new){
-        if(![IO.File]::Exists("$file.antes-menu")){[IO.File]::Copy($file,"$file.antes-menu")}
-        [IO.File]::WriteAllText("$file.menu.tmp",$new)
-        [IO.File]::Replace("$file.menu.tmp",$file,"$file.anterior")
-    }
+    return $new
 }
 function Get-RunArguments($o){
     if($o.ConsoleModel -cnotin 'series-s','series-x'){throw 'Escolha Xbox Series S ou Xbox Series X.'}
     return 'run "'+$titlePath+'" --execute --console '+$o.ConsoleModel
-}
-function Save-Preferences($o){
-    $o.Engine=$script:mode
-    $o.Record=$script:record
-    $o.SkipMods=$script:skipNativeMods
-    $tmp=$prefs+'.tmp'
-    $o|ConvertTo-Json|Set-Content -LiteralPath $tmp -Encoding UTF8
-    if([IO.File]::Exists($prefs)){[IO.File]::Replace($tmp,$prefs,$prefs+'.anterior')}else{[IO.File]::Move($tmp,$prefs)}
 }
 function Start-Campaign($o){
     Confirm-RequestedGraphics $o
@@ -234,17 +223,19 @@ function Start-Campaign($o){
     if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'O Dimas Vodka já está aberto. Feche o jogo antes de iniciar outra sessão.'}
     if($o.Scale -in 0,1,2,3 -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){throw 'DLSS não está instalado. Selecione AMD FSR em Tecnologia gráfica.'}
     if($o.Generation -eq 0 -and !(Test-Path "$runner\streamline\nvngx_dlssg.dll")){throw 'DLSS Frame Generation ausente. Desligue a geração ou escolha AMD FSR.'}
-    Select-Engine
-    $settings=Get-LaunchSettings $o
+    $settings=Get-LaunchSettings $o -BeforeInstall
     if($settings.LARP_IN_WORLD_PIPELINE_WORKERS -eq 'auto'){$settings.Remove('LARP_IN_WORLD_PIPELINE_WORKERS')}
-    Set-NativeModSelection $settings $PSScriptRoot $runner $script:runFile $script:skipNativeMods
+
     if($settings.LARP_UPSCALER -eq 'fsr' -or $settings.LARP_FRAME_GENERATOR -eq 'fsr'){
         foreach($lib in 'loader','upscaler','framegeneration'){
             if($lib -eq 'framegeneration' -and $settings.LARP_FRAME_GENERATION -eq 'off'){continue}
             if(!(Test-Path -LiteralPath "$($settings.LARP_FSR_PATH)\amd_fidelityfx_$($lib)_dx12.dll")){throw "Falta AMD FidelityFX ($lib). Reinstale o pacote completo."}
         }
     }
-    Set-VideoOptions $settings
+    if($script:modPlan){Test-ModPlan}
+    Save-LocalProfile $o $settings
+    Select-Engine
+    Set-NativeModSelection $settings $PSScriptRoot $runner $script:runFile $script:skipNativeMods
     [IO.File]::Copy("$runner\data\7952987A\settings.ini","$script:runFile.ini")
     foreach($n in 'LARP_FRAME_GENERATION','LARP_FRAME_GENERATOR','LARP_DISPLAY_MODE','LARP_UPSCALER_SCALE','LARP_UPSCALER','LARP_FRAME_RATE'){
         if($n -eq 'LARP_FRAME_RATE' -and $settings[$n] -eq '1000'){continue}
@@ -258,7 +249,8 @@ function Start-Campaign($o){
     [IO.File]::WriteAllText("$script:runFile.console",$o.ConsoleModel)
     Write-SessionMetadata $o
     $env:REMASTER_NR_READY=if($script:optionalGraphics.neural_rendering){'1'}else{'0'}
-    Save-Preferences $o
+    [IO.File]::Copy($prefs,"$script:runFile.prefs")
+    [IO.File]::WriteAllText("$script:runFile.pending",'Aguardando encerramento da partida')
     $p=Start-Process -FilePath $exe -WorkingDirectory $runner -ArgumentList $runArguments -RedirectStandardOutput "$PSScriptRoot\saida.log" -RedirectStandardError "$PSScriptRoot\jogo.log" -PassThru
     if([IO.File]::Exists("$PSScriptRoot\Painel.exe")){
         Start-Process -FilePath "$PSScriptRoot\Painel.exe" -WorkingDirectory $PSScriptRoot -ArgumentList "$($p.Id) $($o.Campaign)" -WindowStyle Hidden
