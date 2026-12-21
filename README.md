@@ -1,6 +1,8 @@
-# VODKA Remaster 0.5.0
+# VODKA Remaster 0.5.1
 
-## [Baixar o instalador da RX 7600](https://github.com/skrtt777/VODKA-Remaster/releases/download/v0.5.0/Instalar-RX7600.exe)
+O painel 0.5.1 usa o motor Remaster 0.5.0. A máscara e o fundo se movimentam enquanto o menu está aberto. A barra marca a animação de entrada do painel. Você pode jogar imediatamente ou usar **Pausar animação**. Para rever a abertura, clique em **Animar painel** depois de pausar.
+
+## [Baixar o instalador da RX 7600](https://github.com/skrtt777/VODKA-Remaster/releases/download/v0.5.1/Instalar-RX7600.exe)
 
 Para Windows x64. Você precisa ter sua própria cópia compatível do jogo. O instalador já traz o motor, os controles, os shaders de substituição, o Direct3D 12 Agility e o AMD FidelityFX. Não precisa baixar o VODKA 0.8.1. O jogo e os saves ficam fora do pacote.
 
@@ -13,7 +15,7 @@ A arte do menu é ilustrativa. A campanha é local e não acessa servidores da R
 
 ## Outras placas e atualizações
 
-O pacote [Remaster-0.5.0.zip](https://github.com/skrtt777/VODKA-Remaster/releases/download/v0.5.0/Remaster-0.5.0.zip) também tem o instalador manual e os fontes. Extraia a pasta e execute **Instalar ou atualizar.cmd**. Uma instalação limpa vem com FSR. DLSS depende dos componentes opcionais da NVIDIA, preservados na atualização se já estiverem presentes.
+O pacote [Remaster-0.5.1.zip](https://github.com/skrtt777/VODKA-Remaster/releases/download/v0.5.1/Remaster-0.5.1.zip) também tem o instalador manual e os fontes. Extraia a pasta e execute **Instalar ou atualizar.cmd**. Uma instalação limpa vem com FSR. DLSS depende dos componentes opcionais da NVIDIA, preservados na atualização se já estiverem presentes.
 
 Uma instalação nova começa com uma campanha separada. O instalador mantém os saves, controles e preferências do Remaster na atualização. Os arquivos substituídos são guardados em Backups na pasta da instalação.
 
@@ -32,4 +34,4 @@ New-Item -ItemType Directory -Force motores
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /win32icon:logo.ico /out:Painel.exe Painel.cs
 ~~~
 
-Para empacotar, use os diretórios D3D12, licenses e shader-replace de Arquivos/runtime do ZIP e copie Arquivos/AMD para runtime/fsr. Execute python Empacotar.py e depois .\Criar-Facil.ps1 -Pacote .\Enviar\Remaster-0.5.0.zip. O teste com -Teste procura o jogo em GTAVI\Game\game e usa uma pasta temporária.
+Para empacotar, use os diretórios D3D12, licenses e shader-replace de Arquivos/runtime do ZIP e copie Arquivos/AMD para runtime/fsr. Execute python Empacotar.py e depois .\Criar-Facil.ps1 -Pacote .\Enviar\Remaster-0.5.1.zip. O teste com -Teste procura o jogo em GTAVI\Game\game e usa uma pasta temporária.

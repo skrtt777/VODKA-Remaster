@@ -1,4 +1,4 @@
-VODKA Remaster 0.5.0 | Windows x64
+VODKA Remaster 0.5.1 | Windows x64
 Feche o jogo e o painel. Extraia o ZIP e abra Instalar ou atualizar.cmd.
 Escolha game_scarlett_master.exe se solicitado. Não precisa instalar o VODKA original.
 Para a RX 7600 use RX 7600 - AMD FG 2x. Clique em Jogar campanha. F4 abre o painel durante a partida.

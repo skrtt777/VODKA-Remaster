@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework
 . "$PSScriptRoot\Campanha.ps1"
 [xml]$layout=@"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="VODKA Remaster 0.5.0" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="VODKA Remaster 0.5.1" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
 <Window.Resources>
  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#F2F5FC"/></Style>
  <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#D4CFE6"/><Setter Property="Margin" Value="0,0,0,7"/></Style>
@@ -41,30 +41,67 @@ Add-Type -AssemblyName PresentationFramework
    <Border Name="B" CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
     <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
    </Border>
-   <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Opacity" Value="0.82"/></Trigger></ControlTemplate.Triggers>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Effect"><Setter.Value><DropShadowEffect Color="#D42DA9" ShadowDepth="0" BlurRadius="16" Opacity="0.48"/></Setter.Value></Setter></Trigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value=".78"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value=".45"/></Trigger>
+   </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
 </Window.Resources>
 <Viewbox Stretch="Uniform">
 <Grid Width="1160" Height="640" Background="#0D0A17">
  <Grid.ColumnDefinitions><ColumnDefinition Width="518"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
- <Grid Background="#090810">
-  <Image Name="Logo" RenderOptions.BitmapScalingMode="HighQuality" Width="200" Height="133" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="-6,12,0,0"/>
-  <StackPanel VerticalAlignment="Top" Margin="164,42,0,0">
-   <TextBlock FontFamily="Segoe UI Black" FontSize="31" Text="VODKA REMASTER"/>
-   <TextBlock FontSize="13" FontWeight="SemiBold" Foreground="#54EFFC" Text="EDIÇÃO INDEPENDENTE    /    0.5.0" Margin="2,3,0,0"/>
-  </StackPanel>
-  <Image Name="Tema" RenderOptions.BitmapScalingMode="HighQuality" VerticalAlignment="Top" Height="292" Margin="0,158,0,0" Stretch="UniformToFill"/>
-  <Border Height="2" VerticalAlignment="Top" Margin="0,450,0,0"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#00E9FF"/><GradientStop Offset="1" Color="#FF028C"/></LinearGradientBrush></Border.Background></Border>
-  <StackPanel VerticalAlignment="Top" Margin="34,488,24,0">
-   <TextBlock Text="CAMPANHA SOLO" FontSize="13" FontWeight="Bold" Foreground="#FF68BC"/>
-   <TextBlock Name="Info" FontWeight="SemiBold" FontSize="18" Margin="0,9,0,14"/>
-   <TextBlock Name="SaveDate" Foreground="#BCB5D1" FontSize="14"/>
+ <Grid ClipToBounds="True" Background="#090815">
+  <Canvas Height="382" VerticalAlignment="Top" ClipToBounds="True">
+   <Canvas Width="1672" Height="941" Canvas.Left="-9" Canvas.Top="-8" Name="Scene">
+    <Canvas.RenderTransform><TransformGroup><ScaleTransform ScaleX=".448" ScaleY=".448"/><TranslateTransform/></TransformGroup></Canvas.RenderTransform>
+    <Image Name="Tema" Width="1672" Height="941" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+    <Path Name="MaskOff" Fill="#070416" Opacity="0" Data="M232,120 Q280,91 428,125 L394,227 341,307 258,296 221,237 Z">
+     <Path.OpacityMask><RadialGradientBrush RadiusX=".57" RadiusY=".57"><GradientStop Color="#FF000000"/><GradientStop Offset=".80" Color="#FF000000"/><GradientStop Offset="1" Color="#00000000"/></RadialGradientBrush></Path.OpacityMask>
+    </Path>
+    <Canvas Name="Neon" Opacity=".8">
+     <Path Stroke="#FF71EE" StrokeThickness="6" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M274,151 L312,194 M315,149 L269,192 M365,166 L390,208 M393,169 L359,203 M248,219 Q310,275 365,243 M261,213 L254,244 M277,224 L271,256 M295,232 L287,265 M313,237 L305,272 M329,237 L321,274 M345,236 L337,269 M358,234 L352,260">
+      <Path.Effect><BlurEffect Radius="10"/></Path.Effect>
+     </Path>
+     <Ellipse Width="270" Height="250" Canvas.Left="184" Canvas.Top="78"><Ellipse.Fill><RadialGradientBrush><GradientStop Color="#48F800B8"/><GradientStop Offset="1" Color="#00E70092"/></RadialGradientBrush></Ellipse.Fill></Ellipse>
+    </Canvas>
+   </Canvas>
+   <Canvas Name="Dust" IsHitTestVisible="False"/>
+   <Rectangle Width="518" Height="382"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#42090815"/><GradientStop Offset=".32" Color="#00090815"/><GradientStop Offset=".63" Color="#10090815"/><GradientStop Offset=".805" Color="#FF090815"/><GradientStop Offset="1" Color="#FF090815"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+  </Canvas>
+  <Border Height="350" VerticalAlignment="Top" Width="48" HorizontalAlignment="Right"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#000D0A17"/><GradientStop Offset="1" Color="#D90D0A17"/></LinearGradientBrush></Border.Background></Border>
+  <Grid Margin="30,297,30,0" Height="65" VerticalAlignment="Top">
+   <TextBlock Name="IntroLabel" Foreground="#62F8F5" FontFamily="Consolas" FontWeight="Bold" FontSize="15" Text="INICIANDO PAINEL"/>
+   <TextBlock Name="Percent" Text="0%" Foreground="#FFFFFF" FontFamily="Consolas" FontSize="18" FontWeight="Bold" HorizontalAlignment="Right"/>
+   <Border CornerRadius="3" Height="6" Background="#302445" Margin="0,8,0,0"/>
+   <Border Name="FillBar" CornerRadius="3" Height="6" Margin="0,8,0,0">
+    <Border.RenderTransform><ScaleTransform ScaleX="0"/></Border.RenderTransform>
+    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#27FAED"/><GradientStop Offset=".5" Color="#9A70FF"/><GradientStop Offset="1" Color="#FF1584"/></LinearGradientBrush></Border.Background>
+   </Border>
+  </Grid>
+  <Grid Height="132" VerticalAlignment="Top" Margin="21,353,0,0">
+   <Image Name="Logo" RenderOptions.BitmapScalingMode="HighQuality" Width="146" Height="100" HorizontalAlignment="Left" Stretch="UniformToFill">
+    <Image.OpacityMask><RadialGradientBrush RadiusX=".5" RadiusY=".52"><GradientStop Color="#FF000000" Offset=".53"/><GradientStop Color="#00000000" Offset="1"/></RadialGradientBrush></Image.OpacityMask>
+   </Image>
+   <StackPanel VerticalAlignment="Center" Margin="159,0,0,0">
+    <TextBlock FontFamily="Segoe UI Black" FontSize="34" Text="VODKA REMASTER"/>
+    <TextBlock FontWeight="SemiBold" FontSize="13" Foreground="#F95BA9" Text="CAMPANHA SOLO    /    0.5.1" Margin="2,4,0,0"/>
+   </StackPanel>
+  </Grid>
+  <Border Height="1" Background="#2D243D" VerticalAlignment="Top" Margin="30,492,30,0"/>
+  <StackPanel VerticalAlignment="Top" Margin="32,524,20,0">
+   <TextBlock Name="Info" FontWeight="SemiBold" FontSize="17"/>
+   <TextBlock Name="SaveDate" Foreground="#BBB4CD" FontSize="14" Margin="0,12,0,0"/>
   </StackPanel>
  </Grid>
- <Grid Grid.Column="1">
+ <Grid Grid.Column="1" ClipToBounds="True">
  <Grid.RowDefinitions><RowDefinition Height="84"/><RowDefinition Height="*"/><RowDefinition Height="88"/></Grid.RowDefinitions>
- <TextBlock Text="Configurações" Margin="30,26,0,0" FontSize="27" FontWeight="Bold"/>
+ <Ellipse Name="Light" IsHitTestVisible="False" Grid.RowSpan="3" Width="820" Height="550" Margin="-410,-307,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity=".60">
+  <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#6FB31391"/><GradientStop Offset="1" Color="#00A714A9"/></RadialGradientBrush></Ellipse.Fill>
+ </Ellipse>
+ <Button Name="Motion" HorizontalAlignment="Right" Margin="0,0,30,0" VerticalAlignment="Center" Height="34" Background="#241937" Foreground="#6EFAFA" FontSize="13" Padding="13,0" Content="Ⅱ   Pausar animação"/>
+ <TextBlock IsHitTestVisible="False" Text="Configurações" Margin="30,26,0,0" FontSize="27" FontWeight="Bold"/>
  <Grid Grid.Row="1" Margin="30,4,30,0">
   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="22"/><ColumnDefinition/></Grid.ColumnDefinitions>
   <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition Height="26"/></Grid.RowDefinitions>
@@ -82,7 +119,9 @@ Add-Type -AssemblyName PresentationFramework
   <DockPanel LastChildFill="False" VerticalAlignment="Center">
    <Button Name="Reset" Content="Recarregar perfil" Background="#322642" Foreground="#E6E9F2"/>
    <CheckBox Name="SkipMods" Content="Sem mods externos" Foreground="#C9BEE0" VerticalAlignment="Center" Margin="18,0,0,0" FontSize="13"/>
-   <Button DockPanel.Dock="Right" Name="Play" Content="Jogar campanha" IsDefault="True" MinWidth="166"/>
+   <Button DockPanel.Dock="Right" Name="Play" Content="Jogar campanha   ›" IsDefault="True" MinWidth="166">
+    <Button.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#DB0078"/><GradientStop Offset="1" Color="#A21597"/></LinearGradientBrush></Button.Background>
+   </Button>
   </DockPanel>
  </Border>
 </Grid>
@@ -231,6 +270,105 @@ $win.FindName('Play').Add_Click({
         $win.Close()
     }catch{[void][Windows.MessageBox]::Show($_.Exception.Message,'GTA VI')}
 })
+# Native WPF clocks keep the UI responsive while controls are in use.
+$sceneMove=$win.FindName('Scene').RenderTransform.Children[1]
+$fillScale=$win.FindName('FillBar').RenderTransform
+$motionButton=$win.FindName('Motion')
+$percent=$win.FindName('Percent')
+$introLabel=$win.FindName('IntroLabel')
+$motionState=@{Enabled=[Windows.SystemParameters]::ClientAreaAnimation;Active=$false}
+$opacityProperty=[Windows.UIElement]::OpacityProperty
+$xProperty=[Windows.Media.TranslateTransform]::XProperty
+$yProperty=[Windows.Media.TranslateTransform]::YProperty
+$scaleProperty=[Windows.Media.ScaleTransform]::ScaleXProperty
+$textProperty=[Windows.Controls.TextBlock]::TextProperty
+function Start-Loop($target,$property,[double[]]$points,[bool]$smooth=$false){
+    $anim=[Windows.Media.Animation.DoubleAnimationUsingKeyFrames]::new()
+    $anim.RepeatBehavior=[Windows.Media.Animation.RepeatBehavior]::Forever
+    for($i=0;$i -lt $points.Length;$i+=2){
+        $frame=[Windows.Media.Animation.SplineDoubleKeyFrame]::new()
+        $frame.KeyTime=[Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromSeconds($points[$i]))
+        $frame.Value=$points[$i+1]
+        if($smooth){$frame.KeySpline=[Windows.Media.Animation.KeySpline]::new(.42,0,.58,1)}
+        [void]$anim.KeyFrames.Add($frame)
+    }
+    $target.BeginAnimation($property,$anim)
+}
+function Show-Intro([bool]$animate){
+    $fillScale.BeginAnimation($scaleProperty,$null)
+    $percent.BeginAnimation($textProperty,$null)
+    $introLabel.BeginAnimation($textProperty,$null)
+    $introLabel.Text='PAINEL PRONTO'
+    $percent.Text='100%'
+    $fillScale.ScaleX=1
+    if(!$animate){return}
+    $label=[Windows.Media.Animation.StringAnimationUsingKeyFrames]::new()
+    $counter=[Windows.Media.Animation.StringAnimationUsingKeyFrames]::new()
+    $bar=[Windows.Media.Animation.DoubleAnimationUsingKeyFrames]::new()
+    foreach($i in 0..100){
+        $time=[Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::FromSeconds(3.6*($i/100)+.16))
+        [void]$counter.KeyFrames.Add([Windows.Media.Animation.DiscreteStringKeyFrame]::new("$i%",$time))
+        [void]$bar.KeyFrames.Add([Windows.Media.Animation.LinearDoubleKeyFrame]::new(($i/100),$time))
+        if($i -in 0,100){
+            $caption=if($i -eq 0){'INICIANDO PAINEL'}else{'PAINEL PRONTO'}
+            [void]$label.KeyFrames.Add([Windows.Media.Animation.DiscreteStringKeyFrame]::new($caption,$time))
+        }
+    }
+    $zero=[Windows.Media.Animation.KeyTime]::FromTimeSpan([TimeSpan]::Zero)
+    foreach($a in $label,$counter,$bar){$a.KeyFrames[0].KeyTime=$zero}
+    $percent.BeginAnimation($textProperty,$counter)
+    $introLabel.BeginAnimation($textProperty,$label)
+    $fillScale.BeginAnimation($scaleProperty,$bar)
+}
+function Set-Motion([bool]$on){
+    $motionState.Active=$on
+    $dust=$win.FindName('Dust')
+    $dust.Children.Clear()
+    $light=$win.FindName('Light')
+    $off=$win.FindName('MaskOff')
+    $glow=$win.FindName('Neon')
+    $motionButton.Content=if($motionState.Enabled){'Ⅱ   Pausar animação'}else{'▶   Animar painel'}
+    if(!$on){
+        $light.BeginAnimation($opacityProperty,$null)
+        $off.BeginAnimation($opacityProperty,$null)
+        $glow.BeginAnimation($opacityProperty,$null)
+        $sceneMove.BeginAnimation($xProperty,$null)
+        $sceneMove.BeginAnimation($yProperty,$null)
+        Show-Intro $false
+        return
+    }
+    Start-Loop $sceneMove $xProperty @(0,0,9,-20,18,0) $true
+    Start-Loop $sceneMove $yProperty @(0,-6,6,4,12,-6) $true
+    Start-Loop $light $opacityProperty @(0,.67,2.25,.85,2.75,.24,3.2,.32,3.6,.96,6.6,.72,7.1,.28,7.9,.93,10,.67) $true
+    Start-Loop $off $opacityProperty @(0,0,2.3,0,2.65,.99,3.1,.99,3.35,.12,3.7,0,6.6,0,7,.95,7.55,.95,7.85,0,10,0)
+    Start-Loop $glow $opacityProperty @(0,.7,1.8,1,2.3,.65,2.61,0,3.1,0,3.4,1,5,.55,6.6,1,6.94,0,7.55,0,7.9,1,10,.7)
+    $rand=[Random]::new(61)
+    foreach($i in 1..23){
+        $dot=[Windows.Shapes.Ellipse]::new()
+        $dot.Height=$rand.Next(1,4)
+        $dot.Width=$dot.Height
+        $dot.Fill=if($i%2){[Windows.Media.Brushes]::Aqua}else{[Windows.Media.Brushes]::HotPink}
+        [Windows.Controls.Canvas]::SetLeft($dot,$rand.Next(0,490))
+        [Windows.Controls.Canvas]::SetTop($dot,$rand.Next(55,310))
+        $dot.RenderTransform=[Windows.Media.TranslateTransform]::new()
+        [void]$dust.Children.Add($dot)
+        $cycle=$rand.Next(4,14)
+        Start-Loop $dot.RenderTransform $yProperty @(0,32,$cycle,-82)
+        Start-Loop $dot.RenderTransform $xProperty @(0,0,$cycle,22)
+        Start-Loop $dot $opacityProperty @(0,0,($cycle*.32),.78,($cycle*.75),.32,$cycle,0)
+    }
+    Show-Intro $true
+}
+$motionButton.Add_Click({
+    $motionState.Enabled=!$motionState.Enabled
+    Set-Motion $motionState.Enabled
+})
+$win.Add_StateChanged({
+    if($win.WindowState -eq 'Minimized'){Set-Motion $false}
+    elseif($motionState.Enabled -and !$motionState.Active){Set-Motion $true}
+})
+$win.FindName('Reset').Add_Click({Show-Intro $motionState.Active})
+
 if($Teste){
     if($RX7600){
         $expected=if($SemFG){1}else{3}
@@ -254,6 +392,7 @@ if($Teste){
     $win.ShowActivated=$false
     $win.Opacity=0
     $win.Show()
+    Set-Motion $false
     $win.Content.Child.Background=$win.Background
     $win.Measure([Windows.Size]::new(1176,679))
     $win.Arrange([Windows.Rect]::new(0,0,1176,679))
@@ -271,7 +410,12 @@ if($Teste){
     try{$enc.Save($out)}finally{$out.Dispose()}
 
     $win.FindName('SaveDate').Text
+    Set-Motion $true
+    if($win.FindName('Dust').Children.Count -ne 23){throw 'Animação indisponível'}
+    Set-Motion $false
+    if($percent.Text -ne '100%' -or $fillScale.ScaleX -ne 1){throw 'Pausa incompleta'}
     $win.Close()
     return
 }
+$win.Add_ContentRendered({Set-Motion $motionState.Enabled})
 [void]$win.ShowDialog()
