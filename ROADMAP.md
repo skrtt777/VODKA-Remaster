@@ -1,6 +1,6 @@
 # Dimas Vodka • roteiro da 0.5.6 à 1.0
 
-**Marco atual — 0.9.1 Beta.** A 0.5.7 pública preserva o motor da 0.5.6 e oferece entrada opcional na beta. Os itens de diagnóstico e motor entre 0.5.7 e 0.8.2 são marcos internos da ramificação beta. O [histórico](https://github.com/skrtt777/VODKA-Remaster/blob/beta/CHANGELOG.md) distingue as funcionalidades que já chegaram ao programa e a [validação](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md) registra o que ainda depende de testes. As versões 0.9.2 RC e 1.0 são metas sem data prometida.
+**Marco atual — 0.9.2 RC no canal beta.** A 0.5.7 pública preserva o motor da 0.5.6 e oferece entrada opcional na beta. Os itens de diagnóstico e motor entre 0.5.7 e 0.8.2 são marcos internos da ramificação beta. O [histórico](https://github.com/skrtt777/VODKA-Remaster/blob/beta/CHANGELOG.md) distingue as funcionalidades que já chegaram ao programa e a [validação](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md) registra o que ainda depende de testes. A 1.0 estável depende dos critérios publicados abaixo.
 
 O objetivo da 1.0 é instalar, configurar, jogar, usar mods e voltar a uma configuração funcional sem editar arquivos. Escopo inicial em Windows x64, campanha local, RX 7600 e RTX 4090. Uma GPU só entra na lista de testadas com evidência própria.
 
@@ -116,6 +116,12 @@ Usar a mediana das três passagens por cena. P99 é o tempo abaixo do qual ficam
 2. O painel, o F4 e a análise dos registros usam o sinal de campanha ativa. Ele corrige um caso observado na tela de salvar, em que o cenário em 3D continuava gerando mais de 3.000 desenhos por quadro em pausa.
 3. Em **Meu PC → Estabilidade**, a conferência separa o tempo com e sem os mods de referência e permite exportar os números. A verificação física de cada placa continua necessária.
 4. Na RTX 4090, duas partidas alternaram os menus de salvar e carregar com a campanha. Os testes confirmaram o [filtro de pausa](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md#tempo-real-de-campanha-na-091) e a volta a um save manual criado em um compartimento vazio. Atingir o prazo de suspensão ainda é possível.
+
+## Verificação da 0.9.2 RC
+
+1. O motor foi compilado em checkout limpo. O instalador e as faixas de atualização foram verificados. Os testes recusaram alterações de arquivos e do índice de atualização.
+2. A [preparação repetida](https://github.com/skrtt777/VODKA-Remaster/blob/beta/RESULTADOS.md#preparação-repetida-na-092-rc) reaproveitou a busca sem mudar a contagem de shaders aceitos e ignorados. A análise de travadas preserva trechos com descartes e compilação em um relatório separado.
+3. Ainda é preciso atribuir a variação observada no tempo de quadro à carga do PC, ao motor ou à própria cena por meio de mais comparações equivalentes. A RX 7600 permanece sem dados físicos.
 
 ## Para a candidata da 1.0
 
