@@ -2,13 +2,14 @@
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework
 . "$PSScriptRoot\Aviso.ps1"
+. "$PSScriptRoot\Mouse.ps1"
 if(!$Teste -and !(Test-DiagnosticNotice $PSScriptRoot)){
     if(!(Show-DiagnosticNotice Abrir)){return}
     Save-DiagnosticNotice $PSScriptRoot
 }
 . "$PSScriptRoot\Campanha.ps1"
 [xml]$layout=@"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.8" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.9" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
 <Window.Resources>
  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#F2F5FC"/></Style>
  <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#D4CFE6"/><Setter Property="Margin" Value="0,0,0,7"/></Style>
@@ -119,7 +120,7 @@ if(!$Teste -and !(Test-DiagnosticNotice $PSScriptRoot)){
    <StackPanel VerticalAlignment="Center" Margin="159,0,0,0">
     <TextBlock FontFamily="Segoe UI Black" FontSize="34" Text="DIMAS VODKA"/>
     <StackPanel Orientation="Horizontal" Margin="2,6,0,0">
-     <TextBlock Text="VERSÃO  0.5.8" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+     <TextBlock Text="VERSÃO  0.5.9" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
      <Button Name="UpdateButton" Content="Verificar atualização" FontSize="12" Padding="13,0" Margin="16,0,0,0" Height="30" Foreground="#6EFAFA" Background="#241937"/>
     </StackPanel>
    </StackPanel>
@@ -185,6 +186,10 @@ if(!$Teste -and !(Test-DiagnosticNotice $PSScriptRoot)){
   <StackPanel Grid.Row="2" Grid.ColumnSpan="3"><TextBlock Style="{StaticResource Label}" Text="Tecnologia gráfica"/><ComboBox Name="Brand"/></StackPanel>
   <StackPanel Grid.Row="4"><TextBlock Style="{StaticResource Label}" Text="Motor e processamento"/><ComboBox Name="Engine"/></StackPanel>
   <StackPanel Grid.Row="4" Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Diagnóstico"/><CheckBox Name="Record" Foreground="#BCF0E6" FontSize="14" Margin="0,10,0,0" Content="Registrar tempos de quadro" ToolTip="O CSV fica salvo neste PC. Desmarcar a opção mantém os registros básicos."/></StackPanel>
+  <DockPanel Grid.Row="5" Grid.ColumnSpan="3" LastChildFill="False" VerticalAlignment="Center" Margin="0,0,0,4">
+   <CheckBox Name="MouseY" Content="Inverter eixo vertical do mouse" FontSize="13" Foreground="#D7D0EB" VerticalAlignment="Center" ToolTip="Salva ao clicar. Desmarque para olhar para cima ao mover o mouse para cima. Não altera o controle."/>
+   <TextBlock Name="MouseYSense" Foreground="#81EDE2" FontSize="12" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
+  </DockPanel>
  </Grid>
  <Border Grid.Row="2" BorderBrush="#352743" BorderThickness="0,1,0,0" Padding="30,0">
   <DockPanel LastChildFill="False" VerticalAlignment="Center">
@@ -342,6 +347,7 @@ $win.FindName('Scale').Add_SelectionChanged({Update-OutputHint})
 Update-OutputHint
 
 $inGame=[bool](Get-Process vodka -ErrorAction SilentlyContinue)
+Set-DimasMouseControl $PSScriptRoot ([bool]$Teste) $inGame
 if($inGame){
     $win.FindName('Play').Content='Feche o jogo para testar'
     $win.FindName('Play').IsEnabled=$false

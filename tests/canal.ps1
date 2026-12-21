@@ -1,4 +1,4 @@
-﻿# Exige o conteúdo de --fontes da 0.5.5, 0.5.6 ou 0.5.7, o pacote assinado local e o índice da beta.
+﻿# Exige o conteúdo de --fontes da 0.5.5, 0.5.6, 0.5.7 ou 0.5.8, o pacote assinado local e o índice da beta.
 # -Online usa os dois atualizadores distribuídos, sem trocar o transporte nos caminhos de sucesso.
 param(
     [Parameter(Mandatory)][string]$Anterior,
@@ -76,7 +76,7 @@ try{
     Write-TestData $game 'Marcador, nenhum jogo é executado.'
     & "$Anterior\Instalar.ps1" -Destino $main -Jogo $game -Teste
     $previous=[IO.File]::ReadAllText("$main\versao.txt").Trim()
-    Check ($previous -cin '0.5.5','0.5.6','0.5.7') 'Origem errada'
+    Check ($previous -cin '0.5.5','0.5.6','0.5.7','0.5.8') 'Origem errada'
     $current=Read-LocalIndex $repo
     $betaIndex=Read-LocalIndex $BetaDir
     $keep=@{'jogo.txt'=$game}
@@ -107,7 +107,7 @@ try{
         }
         try{
             & "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -File "$main\Menu.ps1" -Teste
-            if($LASTEXITCODE){throw 'Painel 0.5.8'}
+            if($LASTEXITCODE){throw 'Painel principal'}
             [IO.File]::Copy("$main\teste.png","$repo\teste.png",$true)
         }finally{
             foreach($name in $keep.Keys){Write-TestData "$main\$name" $keep[$name]}
