@@ -1,6 +1,6 @@
 # Dimas Vodka • roteiro da 0.5.6 à 1.0
 
-**Marco atual — 0.9.0 Beta integrada.** A 0.5.7 pública preserva o motor da 0.5.6 e oferece entrada opcional na beta. Os itens de diagnóstico e motor entre 0.5.7 e 0.8.2 são marcos internos da ramificação beta. O [histórico](https://github.com/skrtt777/VODKA-Remaster/blob/beta/CHANGELOG.md) distingue as funcionalidades que já chegaram ao programa e a [validação](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md) registra o que ainda depende de testes. As versões 0.9.1, 0.9.2 RC e 1.0 são metas sem data prometida.
+**Marco atual — 0.9.1 Beta.** A 0.5.7 pública preserva o motor da 0.5.6 e oferece entrada opcional na beta. Os itens de diagnóstico e motor entre 0.5.7 e 0.8.2 são marcos internos da ramificação beta. O [histórico](https://github.com/skrtt777/VODKA-Remaster/blob/beta/CHANGELOG.md) distingue as funcionalidades que já chegaram ao programa e a [validação](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md) registra o que ainda depende de testes. As versões 0.9.2 RC e 1.0 são metas sem data prometida.
 
 O objetivo da 1.0 é instalar, configurar, jogar, usar mods e voltar a uma configuração funcional sem editar arquivos. Escopo inicial em Windows x64, campanha local, RX 7600 e RTX 4090. Uma GPU só entra na lista de testadas com evidência própria.
 
@@ -105,14 +105,21 @@ Usar a mediana das três passagens por cena. P99 é o tempo abaixo do qual ficam
 | Verificação | Evidência e pendências |
 |---|---|
 | Migração e catálogo | Passaram as [atualizações públicas desde 0.5.5 e 0.5.6](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md#verificação-da-publicação), a instalação opcional da beta e o download dos dois pacotes do catálogo. |
-| Motor na RTX 4090 | [Oito partidas](https://github.com/skrtt777/VODKA-Remaster/blob/beta/RESULTADOS.md) com três trechos válidos, incluindo S e X em 1080p, DLSS, FSR e a combinação DLSS com geração FSR. Repetir a medição em 1440p por causa da perda de foco. |
+| Motor na RTX 4090 | [Nove partidas](https://github.com/skrtt777/VODKA-Remaster/blob/beta/RESULTADOS.md) com três trechos válidos, incluindo S e X em 1080p, DLSS, FSR e a combinação DLSS com geração FSR. Repetição em 1440p aprovada com 880,24 segundos aceitos nos três trechos. |
 | Durante a partida | [Mods de dados ativos e modo seguro](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md#conferência-dos-dois-mods-no-f4) com dez ciclos de leitura e desenho em cada modo. Ainda faltam testes físicos do atalho e de reconexão do controle. |
-| Progresso | Os arquivos conferidos na atualização foram preservados. O fechamento da janela atingiu o prazo de suspensão e a fila de gravações aceitas esvaziou. Validar também um save novo dentro da campanha e recarregá-lo. |
+| Progresso | Os arquivos conferidos na atualização foram preservados. O fechamento da janela atingiu o prazo de suspensão e a fila de gravações aceitas esvaziou. A [verificação com um novo save manual](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md#retorno-ao-save-manual) foi feita na 0.9.1. |
 | Estabilidade | Faltam as sessões contínuas de duas horas, as rotas variadas e a matriz física da RX 7600. Resultados na RTX 4090 não validam outra placa. |
 
-## Próxima etapa • 0.9.1
+## Verificação da 0.9.1
 
-1. Repetir o protocolo físico na RX 7600 e na RTX 4090. Comparar a saída observada pelo motor com uma captura independente. Medir a latência separadamente.
-2. Investigar divergências entre o que foi pedido e o que foi aplicado, especialmente a troca de provedor FSR, geração de quadros, Reflex e Anti-Lag 2. Conferir os quatro itens que ainda não têm leitor identificado.
-3. Reproduzir e corrigir falhas de início, retomada, controle, monitor, atualização e sessões longas. Repetir com mods, sem mods e após reiniciar o computador.
+1. A proteção da campanha agora cobre também partidas sem mods. Além da fila de gravações, o motor informa quantas leituras e gravações da campanha foram concluídas. O F4 registra o resultado final do processo.
+2. O painel, o F4 e a análise dos registros usam o sinal de campanha ativa. Ele corrige um caso observado na tela de salvar, em que o cenário em 3D continuava gerando mais de 3.000 desenhos por quadro em pausa.
+3. Em **Meu PC → Estabilidade**, a conferência separa o tempo com e sem os mods de referência e permite exportar os números. A verificação física de cada placa continua necessária.
+4. Na RTX 4090, duas partidas alternaram os menus de salvar e carregar com a campanha. Os testes confirmaram o [filtro de pausa](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md#tempo-real-de-campanha-na-091) e a volta a um save manual criado em um compartimento vazio. Atingir o prazo de suspensão ainda é possível.
+
+## Para a candidata da 1.0
+
+1. Repetir o protocolo na RTX 4090 e colher os resultados da RX 7600 quando a placa estiver disponível. Registrar a versão efetiva de ampliação e geração, uso de memória, desligamento e qualquer substituição feita pelo driver.
+2. Repetir o teste de retorno ao save e validar a comutação de tela, as opções de baixa latência e o custo dos mods. Não usar o tempo em pausa para completar os testes de duas horas.
+3. Testar a atualização para a candidata a partir da versão principal e da beta. Manter o progresso de cada pasta independente e conferir a volta à instalação anterior.
 4. Promover a candidata somente com a matriz preenchida. Manter o canal principal e a beta disponíveis separadamente durante essa etapa.
