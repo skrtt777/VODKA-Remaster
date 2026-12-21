@@ -1,4 +1,4 @@
-﻿# Exige o conteúdo de --fontes da 0.5.6, o pacote assinado local e o índice da beta.
+﻿# Exige o conteúdo de --fontes da 0.5.5 ou 0.5.6, o pacote assinado local e o índice da beta.
 # -Online usa os dois atualizadores distribuídos, sem trocar o transporte nos caminhos de sucesso.
 param(
     [Parameter(Mandatory)][string]$Anterior,
@@ -75,7 +75,8 @@ try{
     $game="$sandbox\Jogo local\game_scarlett_master.exe"
     Write-TestData $game 'Marcador, nenhum jogo é executado.'
     & "$Anterior\Instalar.ps1" -Destino $main -Jogo $game -Teste
-    Check ([IO.File]::ReadAllText("$main\versao.txt").Trim() -eq '0.5.6') 'Origem errada'
+    $previous=[IO.File]::ReadAllText("$main\versao.txt").Trim()
+    Check ($previous -cin '0.5.5','0.5.6') 'Origem errada'
     $current=Read-LocalIndex $repo
     $betaIndex=Read-LocalIndex $BetaDir
     $keep=@{'jogo.txt'=$game}
@@ -95,7 +96,7 @@ try{
     Check ($ok.version -eq $current.version -and $ok.bytes -eq $p.total -and $p.total -gt 0) 'Atualização incompleta'
     Compare-Program $main $current
     Compare-User
-    "Principal $($ok.version) conferida • $($ok.count) arquivos • $($ok.bytes) bytes"
+    "Principal $previous → $($ok.version) conferida • $($ok.count) arquivos • $($ok.bytes) bytes"
     if($Captura){
         foreach($name in 'preferencias.json','runtime\bindings.ini',"$data\settings.ini",'mods-ativos.txt'){
             $keep[$name]=[IO.File]::ReadAllText("$main\$name")

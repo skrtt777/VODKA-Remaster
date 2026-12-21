@@ -10,9 +10,11 @@
 
 Feche a campanha e salve os ajustes. Abra **Dimas Vodka**, clique em **Atualizar** ao lado da versão e confirme. Se a versão já for a **0.5.7**, você está em dia. A versão verifica o processo do jogo antes de iniciar o F4, preservando o motor e as configurações da 0.5.6.
 
+No teste com os arquivos públicos, a atualização direta da 0.5.5 baixou 3,88 MB. Da 0.5.6 foram 203 KB. Os tamanhos variam se a instalação tiver arquivos diferentes.
+
 ### Quero testar os novos recursos e mods
 
-1. Na 0.5.7 clique em **Testar beta**. Confirme a instalação. O painel reaproveita seus arquivos e baixa as diferenças.
+1. Na 0.5.7 clique em **Testar beta**. Confirme a instalação. O painel reaproveita seus arquivos e baixa as diferenças. No teste com a 0.5.7, foram 13,3 MB.
 2. Para começar a partir do seu save, clique em **Sim** quando aparecer a pergunta sobre progresso. Cada versão terá saves independentes a partir dessa cópia. Para começar do zero, clique em **Não**.
 3. Abra **Dimas Vodka Beta**. Em **Guia**, clique em **Usar recomendado** e depois em **Jogar campanha**. Quem tem RX 7600 pode começar com **Series S, 1080p, FSR Qualidade e limite de 40 FPS**. Compare a geração 2× só depois de conferir como o jogo roda sem ela.
 4. **Dimas Vodka** abre a versão principal. **Dimas Vodka Beta** abre a versão de testes, com perfis, cópias de progresso, diagnóstico, 122 opções e [mods de exemplo](https://github.com/skrtt777/VODKA-Remaster/blob/beta/MODS.md). Cada canal recebe as próprias atualizações pelo painel.
@@ -60,7 +62,7 @@ python -X utf8 Manutencao.py .\Dimas-Vodka-fontes.zip
 .\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.7.zip
 ~~~
 
-Para testar a atualização e a entrada na beta, extraia o conteúdo do ZIP antigo em `anterior`. A pasta `..\beta` precisa do índice assinado e do instalador correspondente da beta. Faça a verificação em uma cópia de desenvolvimento com os índices e executáveis correspondentes. A opção `-Online` usa os arquivos publicados nas etapas de sucesso.
+Para testar a atualização e a entrada na beta, extraia o conteúdo do ZIP da versão 0.5.5 ou 0.5.6 em `anterior`. A pasta `..\beta` precisa do índice assinado e do instalador correspondente da beta. Faça a verificação em uma cópia de desenvolvimento com os índices e executáveis correspondentes. A opção `-Online` usa os arquivos publicados nas etapas de sucesso.
 
 ~~~powershell
 .\tests\canal.ps1 -Anterior .\anterior -BetaDir ..\beta
