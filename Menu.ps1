@@ -17,8 +17,9 @@ try{
 . "$PSScriptRoot\Campanha.ps1"
 $script:settingsStamp=Get-SettingsStamp
 $script:restoreDefaults=$false
+$appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
 [xml]$layout=@"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.6" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka $appVersion · Beta" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
 <Window.Resources>
  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#F2F5FC"/></Style>
  <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#D4CFE6"/><Setter Property="Margin" Value="0,0,0,7"/></Style>
@@ -129,7 +130,7 @@ $script:restoreDefaults=$false
    <StackPanel VerticalAlignment="Center" Margin="159,0,0,0">
     <TextBlock FontFamily="Segoe UI Black" FontSize="34" Text="DIMAS VODKA"/>
     <StackPanel Orientation="Horizontal" Margin="2,6,0,0">
-     <TextBlock Text="VERSÃO  0.5.6" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+     <TextBlock Text="BETA  $appVersion" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
      <Button Name="UpdateButton" Content="Verificar atualização" FontSize="12" Padding="13,0" Margin="16,0,0,0" Height="30" Foreground="#6EFAFA" Background="#241937"/>
     </StackPanel>
    </StackPanel>
@@ -138,10 +139,10 @@ $script:restoreDefaults=$false
    <TextBlock FontWeight="SemiBold" Foreground="#AAA3C0" FontSize="12" Text="ESTIMATIVA DE DESEMPENHO"/>
    <UniformGrid Columns="2" Rows="1" Height="56">
     <StackPanel Orientation="Horizontal"><TextBlock Name="Real" Text="…" FontSize="30" FontWeight="Bold" Foreground="#5DF1F1" VerticalAlignment="Center"/><TextBlock Text="FPS base" VerticalAlignment="Center" Margin="9,6,0,0" FontSize="14"/></StackPanel>
-    <StackPanel Orientation="Horizontal"><TextBlock Name="WithFG" Text="…" FontSize="28" FontWeight="Bold" Foreground="#FF69B2" VerticalAlignment="Center"/><TextBlock Text="FG teórico" VerticalAlignment="Center" Margin="9,6,0,0" FontSize="14"/></StackPanel>
+    <StackPanel Orientation="Horizontal"><TextBlock Name="WithFG" Text="…" FontSize="25" FontWeight="Bold" Foreground="#FF69B2" VerticalAlignment="Center"/><TextBlock Text="FG teórico" VerticalAlignment="Center" Margin="9,6,0,0" FontSize="14"/></StackPanel>
    </UniformGrid>
-   <TextBlock Name="Confidence" Text="Consultando hardware e sessões locais…" Foreground="#C8C3D7" FontSize="14"/>
-   <TextBlock Name="Info" FontWeight="SemiBold" FontSize="14" Margin="0,19,0,0"/>
+   <TextBlock Name="Confidence" TextTrimming="CharacterEllipsis" Text="Consultando hardware e sessões locais…" Foreground="#C8C3D7" FontSize="14"/>
+   <TextBlock Name="Info" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="14" Margin="0,19,0,0"/>
    <TextBlock Name="SaveDate" Foreground="#AAA3C0" FontSize="13" Margin="0,6,0,0"/>
   </StackPanel>
  </Grid>
@@ -150,12 +151,47 @@ $script:restoreDefaults=$false
  <Ellipse Name="Light" IsHitTestVisible="False" Grid.RowSpan="3" Width="820" Height="550" Margin="-410,-307,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity=".60">
   <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#6FB31391"/><GradientStop Offset="1" Color="#00A714A9"/></RadialGradientBrush></Ellipse.Fill>
  </Ellipse>
- <Button Name="Motion" HorizontalAlignment="Right" Margin="0,0,30,0" VerticalAlignment="Center" Height="34" Background="#241937" Foreground="#6EFAFA" FontSize="13" Padding="13,0" Content="Ⅱ   Pausar animação"/>
- <StackPanel Orientation="Horizontal" Margin="30,0,0,0" VerticalAlignment="Center">
-  <Button Name="GeneralTab" Content="Geral" Height="37" Padding="19,0" Margin="0,0,7,0"/>
-  <Button Name="AdvancedTab" Content="Avançado" Height="37" Padding="19,0" Margin="0,0,7,0"/>
-  <Button Name="PcTab" Content="Meu PC" Height="37" Padding="19,0"/>
- </StackPanel>
+  <StackPanel Orientation="Horizontal" Margin="30,0,0,0" VerticalAlignment="Center">
+   <Button Name="GeneralTab" Content="Geral" Height="37" Padding="16,0" Margin="0,0,6,0"/>
+   <Button Name="AdvancedTab" Content="Avançado" Height="37" Padding="16,0" Margin="0,0,6,0"/>
+   <Button Name="ProfilesTab" Content="Perfis" Height="37" Padding="16,0" Margin="0,0,6,0"/>
+   <Button Name="ModsTab" Content="Mods" Height="37" Padding="16,0" Margin="0,0,6,0"/>
+   <Button Name="PcTab" Content="Meu PC" Height="37" Padding="16,0"/>
+  </StackPanel>
+  <Button Name="Motion" HorizontalAlignment="Right" Margin="0,0,30,0" VerticalAlignment="Center" Height="34" Background="#241937" Foreground="#6EFAFA" FontSize="13" Padding="13,0" Content="Ⅱ  Pausar"/>
+  <ScrollViewer Name="Profiles" Grid.Row="1" Margin="30,0,25,10" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
+    <StackPanel Margin="0,0,8,4">
+      <DockPanel>
+        <Button Name="Compare" Content="Revisar mudanças" Height="32" DockPanel.Dock="Right" Padding="12,0" FontSize="13" Background="#302541"/>
+        <TextBlock FontSize="21" FontWeight="SemiBold" Text="Perfis de partida"/>
+      </DockPanel>
+      <TextBlock Name="ProfileNote" Text="Escolha um perfil e confira as opções antes de salvar ou jogar." TextWrapping="Wrap" FontSize="13" Margin="0,6,0,14" Foreground="#C8C1D8"/>
+      <UniformGrid Columns="2" Rows="3">
+        <Button Name="Suggested" Background="#12343D" Margin="0,0,5,9" Height="62" Tag="recommended"><StackPanel><TextBlock Text="Recomendado" Foreground="#6AEFF1" FontWeight="SemiBold"/><TextBlock Text="1080p  ·  40 FPS  ·  sem FG" FontSize="12" Foreground="#C4D8E6"/></StackPanel></Button>
+        <Button Name="SafeMode" Background="#33243A" Margin="5,0,0,9" Height="62" Tag="safe"><StackPanel><TextBlock Text="Modo seguro" Foreground="#FFC4DB" FontWeight="SemiBold"/><TextBlock Text="Janela  ·  30 FPS  ·  sem mods" FontSize="12" Foreground="#E8CEE3"/></StackPanel></Button>
+        <Button Name="StandardTest" Background="#221C32" Margin="0,0,5,9" Height="62" Tag="base"><StackPanel><TextBlock Text="01    Teste comum"/><TextBlock Text="1080p  ·  TAAU  ·  sem limite" FontSize="12" Foreground="#BFB9D0"/></StackPanel></Button>
+        <Button Name="QualityTest" Background="#221C32" Margin="5,0,0,9" Height="62" Tag="quality"><StackPanel><TextBlock Text="02    Teste de qualidade"/><TextBlock Text="FSR ou DLSS  ·  sem FG" FontSize="12" Foreground="#BFB9D0"/></StackPanel></Button>
+        <Button Name="GenerationTest" Background="#221C32" Margin="0,0,5,9" Height="62" Tag="fg"><StackPanel><TextBlock Text="03    Teste com FG"/><TextBlock Text="Mesma rota  ·  geração 2×" FontSize="12" Foreground="#BFB9D0"/></StackPanel></Button>
+        <Button Name="LastGood" Background="#221C32" Margin="5,0,0,9" Height="62"><StackPanel><TextBlock Text="Última partida encerrada"/><TextBlock Text="Recuperar ajustes de abertura" FontSize="12" Foreground="#BFB9D0"/></StackPanel></Button>
+      </UniformGrid>
+      <DockPanel Margin="0,8,0,7"><TextBlock Text="Meus perfis" FontWeight="SemiBold" FontSize="16"/><TextBlock Name="ProfileGPU" Foreground="#9BDBE8" TextTrimming="CharacterEllipsis" FontSize="13" TextAlignment="Right" Margin="8,2,0,0"/></DockPanel>
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="86"/><ColumnDefinition Width="94"/></Grid.ColumnDefinitions>
+        <ComboBox Name="SavedProfiles" Height="36" FontSize="13" MaxDropDownHeight="180"/>
+        <Button Name="LoadProfile" Content="Usar" Grid.Column="1" Margin="7,0,0,0" Padding="7,0" FontSize="13" Height="36" Background="#173D46" Foreground="#63F1EF"/>
+        <Button Name="RemoveProfile" Content="Arquivar" Grid.Column="2" Margin="7,0,0,0" Padding="7,0" FontSize="13" Height="36" Background="#322841"/>
+      </Grid>
+      <Grid Margin="0,9,0,0">
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="94"/><ColumnDefinition Width="95"/><ColumnDefinition Width="95"/></Grid.ColumnDefinitions>
+        <TextBox Name="ProfileName" Height="36" VerticalContentAlignment="Center" FontSize="13" Background="#1D172C" BorderBrush="#483C5C" Foreground="White" CaretBrush="Cyan" Padding="10,0" MaxLength="40" ToolTip="Digite um nome para guardar os ajustes atuais. Exemplo: RX 7600 noite"/>
+        <Button Name="StoreProfile" Content="Guardar" Grid.Column="1" Margin="7,0,0,0" FontSize="13" Padding="5,0" Height="36" Background="#66214C"/>
+        <Button Name="ImportProfile" Content="Importar" Grid.Column="2" Margin="7,0,0,0" FontSize="13" Padding="5,0" Height="36" Background="#302541"/>
+        <Button Name="ExportProfile" Content="Exportar" Grid.Column="3" Margin="7,0,0,0" FontSize="13" Padding="5,0" Height="36" Background="#302541"/>
+      </Grid>
+      <TextBlock Text="Digite um nome para guardar o perfil. A exportação inclui apenas ajustes." TextWrapping="Wrap" Margin="0,6,0,4" Foreground="#ABA2BF" FontSize="12"/>
+    </StackPanel>
+  </ScrollViewer>
+  <Grid Name="Mods" Grid.Row="1" Visibility="Collapsed" Margin="30,0,28,12"></Grid>
  <Grid Grid.Row="1" Margin="30,4,30,10" Name="Advanced" Visibility="Collapsed">
   <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition Height="38"/><RowDefinition Height="*"/><RowDefinition Height="35"/></Grid.RowDefinitions>
   <Grid>
@@ -195,7 +231,8 @@ $script:restoreDefaults=$false
   <StackPanel Grid.Row="3" Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Geração de quadros"/><ComboBox Name="Generation"/></StackPanel>
   <StackPanel Grid.Row="2" Grid.ColumnSpan="3"><TextBlock Style="{StaticResource Label}" Text="Tecnologia gráfica"/><ComboBox Name="Brand"/></StackPanel>
   <StackPanel Grid.Row="4"><TextBlock Style="{StaticResource Label}" Text="Motor e processamento"/><ComboBox Name="Engine"/></StackPanel>
-  <StackPanel Grid.Row="4" Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Diagnóstico"/><CheckBox Name="Record" Foreground="#BCF0E6" FontSize="14" Margin="0,10,0,0" Content="Registrar tempos de quadro"/></StackPanel>
+  <StackPanel Grid.Row="4" Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Diagnóstico"/><CheckBox Name="Record" Foreground="#BCF0E6" FontSize="13" Margin="0,1,0,0" Content="Registrar tempos de quadro"/>
+     <CheckBox Name="AntiLag" Foreground="#E5CDFA" FontSize="13" Margin="0,7,0,0" Content="AMD Anti-Lag 2  ·  experimental" ToolTip="Disponível para teste em Radeon. Exige Reflex desligado e suporte do driver."/></StackPanel>
  </Grid>
  <Border Grid.Row="2" BorderBrush="#352743" BorderThickness="0,1,0,0" Padding="30,0">
   <DockPanel LastChildFill="False" VerticalAlignment="Center">
@@ -255,8 +292,9 @@ function Read-MenuOptions {
     return $o
 }
 $choice=Read-MenuOptions
+$win.FindName('AntiLag').IsEnabled=$script:graphics.GPU.Name -match 'Radeon.*RX\s*[5679]\d{3}'
 if(!(Test-Path $prefs)){
-    $win.FindName('Record').IsChecked=$true
+    $win.FindName('Record').IsChecked=$false
     $win.FindName('SkipMods').IsChecked=$true
 }
 if($Estabilidade){
@@ -355,6 +393,8 @@ function Invoke-Options([bool]$saveOnly){
         if($script:settingsStamp -ne (Get-SettingsStamp)){throw 'Outra janela alterou as configurações. Clique em Recarregar antes de salvar.'}
         $script:skipNativeMods=[bool]$win.FindName("SkipMods").IsChecked
         $choice.ConsoleModel=Get-ConsoleChoice
+        $choice.AntiLag=[bool]$win.FindName('AntiLag').IsChecked
+        if($choice.AntiLag){$script:edits['reflex']='off'}
         $script:mode=1+$engine.SelectedIndex
         $script:record=[bool]$win.FindName("Record").IsChecked
         foreach($k in $fields.Keys){$choice[$k]=$win.FindName($k).SelectedIndex}
@@ -395,7 +435,7 @@ $fillScale=$win.FindName('FillBar').RenderTransform
 $motionButton=$win.FindName('Motion')
 $percent=$win.FindName('Percent')
 $introLabel=$win.FindName('IntroLabel')
-$motionState=@{Enabled=[Windows.SystemParameters]::ClientAreaAnimation;Active=$false}
+$motionState=@{Enabled=([Windows.SystemParameters]::ClientAreaAnimation -and ![IO.File]::Exists("$PSScriptRoot\sem-animacao.txt"));Active=$false}
 $opacityProperty=[Windows.UIElement]::OpacityProperty
 $xProperty=[Windows.Media.TranslateTransform]::XProperty
 $yProperty=[Windows.Media.TranslateTransform]::YProperty
@@ -447,7 +487,7 @@ function Set-Motion([bool]$on){
     $light=$win.FindName('Light')
     $off=$win.FindName('MaskOff')
     $glow=$win.FindName('Neon')
-    $motionButton.Content=if($motionState.Enabled){'Ⅱ   Pausar animação'}else{'▶   Animar painel'}
+    $motionButton.Content=if($motionState.Enabled){'Ⅱ  Pausar'}else{'▶  Animar'}
     if(!$on){
         $light.BeginAnimation($opacityProperty,$null)
         $off.BeginAnimation($opacityProperty,$null)
@@ -482,6 +522,12 @@ function Set-Motion([bool]$on){
 $motionButton.Add_Click({
     $motionState.Enabled=!$motionState.Enabled
     Set-Motion $motionState.Enabled
+    if(!$Teste){
+        try{
+            $motionPath=Get-LocalPath $PSScriptRoot 'sem-animacao.txt'
+            if($motionState.Enabled){[IO.File]::Delete($motionPath)}else{Write-LocalText $motionPath '1'}
+        }catch{$motionButton.ToolTip='A preferência de animação não pôde ser salva.'}
+    }
 })
 $win.Add_StateChanged({
     if($win.WindowState -eq 'Minimized'){Set-Motion $false}
@@ -490,6 +536,7 @@ $win.Add_StateChanged({
 $win.FindName('Reset').Add_Click({Show-Intro $motionState.Active})
 
 . "$PSScriptRoot\Personalizar.ps1"
+. "$PSScriptRoot\Perfis.ps1"
 . "$PSScriptRoot\AtualizacaoUI.ps1"
 if($Teste){
     foreach($model in 'series-x','series-s'){

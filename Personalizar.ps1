@@ -26,6 +26,7 @@ function Read-Extras {
     if($Estabilidade -or $script:profileInvalid){return}
     if(!(Test-Path $prefs)){return}
     try{$old=Read-Preferences}catch{return}
+    $win.FindName('AntiLag').IsChecked=([bool]$old.AntiLag -and $win.FindName('AntiLag').IsEnabled)
     if($old.Engine -in 1,2,3){$engine.SelectedIndex=[int]$old.Engine-1}
         if($null -ne $old.Record){$win.FindName('Record').IsChecked=[bool]$old.Record}
         if($null -ne $old.SkipMods){$win.FindName('SkipMods').IsChecked=[bool]$old.SkipMods}
@@ -91,13 +92,14 @@ function Update-Count {
 }
 function Open-Page($page){
     $ui.stage=$page
-    foreach($tab in 'General','Advanced','Pc'){
+    foreach($tab in 'General','Advanced','Profiles','Mods','Pc'){
         $active=$page -eq $tab
         $win.FindName($tab).Visibility=if($active){'Visible'}else{'Collapsed'}
         $btn=$win.FindName($tab+'Tab')
         $btn.Background=if($active){'#AC126D'}else{'#271D36'}
     }
     if($page -eq 'Advanced'){Show-Options}
+    if($page -eq 'Profiles'){Update-ProfileList}
 }
 function Update-Forecast {
     if(!$ui.pc){return}
@@ -130,6 +132,12 @@ function Update-Forecast {
         $prediction.generated='—'
         $prediction.note='Selecione uma tecnologia de imagem para usar FG.'
     }
+    $inputPlan=@{Scale=$sc;Generation=$gen}
+    $reason=Get-GraphicsIssue $inputPlan $ui.pc.GPU $cfg
+    if($reason){
+        $prediction.real='—';$prediction.generated='—'
+        $prediction.note=$reason;$prediction.why=$reason
+    }
     $win.FindName('Real').Text=$prediction.real
     $win.FindName('WithFG').Text=$prediction.generated
     $win.FindName('Confidence').Text=$prediction.note
@@ -142,6 +150,7 @@ $debounce.Interval=[timespan]::FromMilliseconds(145)
 $debounce.Add_Tick({$debounce.Stop();Update-Forecast})
 function Request-Forecast {
     $win.FindName('Save').Content='Salvar'
+    if(!$ui.settingProfile -and !$Estabilidade){$script:scenario='custom'}
     $debounce.Stop();$debounce.Start()
 }
 function Show-Hardware($hw){
@@ -176,12 +185,14 @@ $win.FindName('ExportReport').Add_Click({
 Open-Page 'General'
 $win.FindName('GeneralTab').Add_Click({Open-Page 'General'})
 $win.FindName('AdvancedTab').Add_Click({Open-Page 'Advanced'})
+$win.FindName('ProfilesTab').Add_Click({Open-Page 'Profiles'})
+$win.FindName('ModsTab').Add_Click({Open-Page 'Mods'})
 $win.FindName('PcTab').Add_Click({Open-Page 'Pc'})
 $category.Add_SelectionChanged({Show-Options})
 $search.Add_TextChanged({Show-Options})
 $win.FindName('Reset').Add_Click({Read-Advanced;Read-Extras;Open-Page $ui.stage;Request-Forecast})
 foreach($id in 'Resolution','Frames','Scale','Generation','Engine','Display','Brand'){$win.FindName($id).Add_SelectionChanged({Request-Forecast})}
-foreach($id in 'SeriesS','SeriesX','SkipMods','Record'){$win.FindName($id).Add_Click({Request-Forecast})}
+foreach($id in 'SeriesS','SeriesX','SkipMods','Record','AntiLag'){$win.FindName($id).Add_Click({Request-Forecast})}
 if($inGame){$win.FindName('Save').IsEnabled=$false}
 if($Teste){
     Show-Hardware (& "$PSScriptRoot\Hardware.ps1" $PSScriptRoot)

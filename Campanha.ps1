@@ -120,7 +120,7 @@ function Get-LastSave([int]$id){
 }
 $script:edits=@{}
 function Get-RequestedConfig($o){
-    $ini=Read-IniMap "$runner\data\7952987A\settings.ini"
+    $ini=if($script:restoreDefaults){Read-IniMap "$PSScriptRoot\Padrao\settings.ini"}else{Read-IniMap "$runner\data\7952987A\settings.ini"}
     foreach($k in $script:edits.Keys){$ini[$k]=$script:edits[$k]}
     return $ini
 }
@@ -248,6 +248,9 @@ function Start-Campaign($o){
     foreach($k in $settings.Keys){[Environment]::SetEnvironmentVariable($k,[string]$settings[$k],'Process')}
     [IO.File]::WriteAllText("$script:runFile.console",$o.ConsoleModel)
     Write-SessionMetadata $o
+    $env:REMASTER_RR_READY=if($script:optionalGraphics.ray_reconstruction){'1'}else{'0'}
+    $env:REMASTER_WARP_READY=if($script:optionalGraphics.frame_warp){'1'}else{'0'}
+    $env:REMASTER_ANTILAG2=if($o.AntiLag -and $script:graphics.GPU.Name -match 'Radeon.*RX\s*[5679]\d{3}'){'1'}else{'0'}
     $env:REMASTER_NR_READY=if($script:optionalGraphics.neural_rendering){'1'}else{'0'}
     [IO.File]::Copy($prefs,"$script:runFile.prefs")
     [IO.File]::WriteAllText("$script:runFile.pending",'Aguardando encerramento da partida')
