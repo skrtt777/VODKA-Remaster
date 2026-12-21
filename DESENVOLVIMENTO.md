@@ -71,6 +71,23 @@ Para reproduzir só a navegação e os textos da RX 7600, use `.\tests\painel.ps
 
 Para testar o canal da 0.5.7 com esta versão, veja [as instruções de manutenção](https://github.com/skrtt777/VODKA-Remaster/tree/main#origem-e-compilação). Com o catálogo da versão publicado, `.\tests\catalogo-online.ps1` verifica a assinatura do índice hospedado no GitHub, baixa as duas amostras em uma pasta temporária e confere a instalação. Nenhum mod é ativado no perfil local.
 
+## Ler um resumo de teste da RX 7600
+
+O jogador só precisa do painel. Em **Perfis**, execute os testes 01, 02 e 03. Depois use **Meu PC → Exportar resumo**. O arquivo é local. Revise o conteúdo antes de compartilhar. Para analisar um resumo recebido, use Python 3.10 ou posterior nesta ramificação.
+
+~~~powershell
+python -I -B -X utf8 comparar_resumos.py "primeira.json"
+python -I -B -X utf8 comparar_resumos.py "primeira.json" "segunda.json"
+python -I -B -X utf8 tests/teste_comparacao.py
+~~~
+
+O [comparador](comparar_resumos.py) é uma ferramenta de desenvolvimento disponível no repositório. Ele lê os resultados em `testes`, a GPU, o driver e a versão do painel. Não envia dados pela rede. A leitura aceita um JSON de até 512 KiB. Somente campos validados aparecem na saída.
+
+- Com um arquivo, o comparador mostra as medianas de FPS base, saída, P99 e pausas por minuto. Compara 02 e 03 quando o ampliador é o mesmo. Nessa comparação, o modo de geração de quadros é a variável de interesse.
+- Com dois arquivos, a segunda coleta é comparada com a primeira, inclusive entre versões diferentes do painel. O comparador exige a mesma GPU e o mesmo driver, confere os provedores de cada teste e sinaliza queda superior a 5% no FPS base ou aumento superior a 10% no P99. Repita os testes para investigar. O alerta isolado não prova uma regressão.
+- O histórico pode repetir um teste de uma partida anterior. Refaça os três antes de exportar a segunda coleta. Confira manualmente se o PC, o horário no jogo, o percurso, os programas em segundo plano e o estado do cache eram equivalentes. O arquivo não identifica o computador, o percurso ou o horário da medição.
+- O painel usa as janelas válidas da partida. Para isolar os três trechos cronometrados dos [ensaios](RESULTADOS.md), use `relatorio.py` com o registro e o CSV locais. As duas análises podem retornar números diferentes.
+
 ## Licenças e componentes
 
 O [SDL 3.4.20](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.20) é distribuído com a licença zlib em `runtime/sdl3/sdl3-license.txt`. Para obter essa pasta use `scripts/get-runtimes.ps1` do motor na revisão indicada, com `-Components SDL3` e destino `runtime/sdl3`. A leitura automática verifica o SHA-256 da DLL. A instalação com esta versão oferece XInput como alternativa.

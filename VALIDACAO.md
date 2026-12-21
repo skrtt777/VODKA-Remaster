@@ -15,6 +15,8 @@ Esta é uma versão de teste. A manutenção 0.5.7 do canal principal oferece o 
 
 Não mande pastas do jogo, configurações completas, dumps ou saves para uma discussão pública. Ao relatar um problema, informe a versão, o perfil, quando aconteceu e como repetir.
 
+Para quem vai receber os resultados, há um [comparador local para um ou dois resumos](DESENVOLVIMENTO.md#ler-um-resumo-de-teste-da-rx-7600). Quem joga faz tudo pelo painel.
+
 ## Como ler o resultado
 
 - **FPS base** conta os quadros que o motor renderizou. **Saída do motor** inclui os quadros adicionais informados pelo provedor. O monitor, a sincronização e a composição do Windows podem produzir outro resultado.
