@@ -1,4 +1,4 @@
-﻿# Dimas Vodka 0.5.4
+﻿# Dimas Vodka 0.5.5
 
 ## [Baixar Dimas-Vodka.exe para Windows](https://github.com/skrtt777/VODKA-Remaster/releases/latest/download/Dimas-Vodka.exe)
 
@@ -11,7 +11,11 @@
 3. Clique em **Sim** para abrir o painel. Em **Geral → Tecnologia gráfica**, confira a escolha automática. Você pode selecionar **AMD · FSR** ou **NVIDIA · DLSS** e ajustar a geração de quadros.
 4. Escolha **Xbox Series S** ou **Xbox Series X** e clique em **Jogar campanha**. Nas próximas vezes abra **Dimas Vodka** na Área de Trabalho.
 
-Para atualizar uma instalação antiga, execute o mesmo arquivo. A atualização preserva os saves e as preferências. Os atalhos antigos reconhecidos são arquivados em Backups. Cada tecnologia depende do suporte da placa e do driver. O painel mantém a última seleção salva.
+**Atualização pelo painel** — Quem usa a versão 0.5.4 ou anterior precisa executar o novo instalador uma última vez. A partir da 0.5.5, o painel procura atualizações ao abrir. Quando aparecer **Atualizar** ao lado da versão, salve os ajustes pendentes, feche o jogo e confirme a atualização. O Dimas Vodka baixa só os arquivos diferentes e reabre o painel. Seus saves, mods e preferências salvas são preservados.
+
+Se estiver sem internet, continue usando a versão instalada. Para consultar novamente, clique no botão ao lado da versão.
+
+ Os atalhos antigos reconhecidos são arquivados em Backups. Cada tecnologia depende do suporte da placa e do driver. O painel mantém a última seleção salva.
 
 ### Personalização
 
@@ -37,4 +41,12 @@ New-Item -ItemType Directory -Force motores
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /win32icon:logo.ico /out:Painel.exe Painel.cs
 ~~~
 
-Para empacotar, use os diretórios D3D12, licenses, dlss, streamline e shader-replace de Arquivos/runtime do ZIP e copie Arquivos/AMD para runtime/fsr. Execute python Empacotar.py e depois .\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.4.zip. O teste com -Teste procura o jogo em GTAVI\Game\game e usa uma pasta temporária.
+Para empacotar, use os diretórios D3D12, licenses, dlss, streamline e shader-replace de Arquivos/runtime do ZIP e copie Arquivos/AMD para runtime/fsr. Execute python Empacotar.py e depois .\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.5.zip. O teste com -Teste procura o jogo em GTAVI\Game\game e usa uma pasta temporária.
+
+## Publicar uma atualização
+
+O painel consulta o índice assinado em atualizacao.json. Os arquivos são obtidos por intervalos de bytes do executável publicado. A assinatura do índice é independente da assinatura digital do instalador do Windows. O painel verifica o SHA-256 de cada alteração antes da instalação e guarda cópias dos arquivos substituídos em Backups. Para reparar manualmente, execute Dimas-Vodka.exe com a opção --reparar.
+
+1. Atualize os números da versão, incluindo versao.txt, o painel e o instalador. Gere o ZIP e o executável. Teste a instalação.
+2. Na conta Windows de publicação, execute .\Assinar-Versao.ps1 -Pacote CAMINHO-DO-ZIP com o ZIP que foi incorporado ao executável. A chave privada de publicação fica no armazenamento CNG dessa conta. Preserve esse perfil. O repositório contém somente a chave pública.
+3. Publique o executável como Dimas-Vodka.exe na versão vX.Y.Z. Confirme que o download está disponível antes de enviar o novo atualizacao.json à branch main. Não substitua um executável já publicado. Crie uma nova versão.

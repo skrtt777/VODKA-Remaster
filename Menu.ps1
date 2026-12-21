@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework
 . "$PSScriptRoot\Campanha.ps1"
 [xml]$layout=@"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.4" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.5" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
 <Window.Resources>
  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#F2F5FC"/></Style>
  <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#D4CFE6"/><Setter Property="Margin" Value="0,0,0,7"/></Style>
@@ -106,7 +106,10 @@ Add-Type -AssemblyName PresentationFramework
    </Image>
    <StackPanel VerticalAlignment="Center" Margin="159,0,0,0">
     <TextBlock FontFamily="Segoe UI Black" FontSize="34" Text="DIMAS VODKA"/>
-    <TextBlock FontWeight="SemiBold" FontSize="13" Foreground="#F95BA9" Text="CAMPANHA SOLO    /    0.5.4" Margin="2,4,0,0"/>
+    <StackPanel Orientation="Horizontal" Margin="2,6,0,0">
+     <TextBlock Text="VERSÃO  0.5.5" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+     <Button Name="UpdateButton" Content="Verificar atualização" FontSize="12" Padding="13,0" Margin="16,0,0,0" Height="30" Foreground="#6EFAFA" Background="#241937"/>
+    </StackPanel>
    </StackPanel>
   </Grid>
   <StackPanel VerticalAlignment="Top" Margin="31,470,26,0">
@@ -462,6 +465,7 @@ $win.Add_StateChanged({
 $win.FindName('Reset').Add_Click({Show-Intro $motionState.Active})
 
 . "$PSScriptRoot\Personalizar.ps1"
+. "$PSScriptRoot\AtualizacaoUI.ps1"
 if($Teste){
     foreach($model in 'series-x','series-s'){
         Set-ConsoleChoice @{ConsoleModel=$model}

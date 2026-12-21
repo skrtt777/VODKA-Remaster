@@ -1,4 +1,4 @@
-﻿ Dimas Vodka 0.5.4
+﻿ Dimas Vodka 0.5.5
 
  Dimas-Vodka.exe
 
@@ -11,7 +11,11 @@ Um único instalador para AMD e NVIDIA. Baixe apenas o arquivo acima. A mesma ve
 3. Clique em Sim para abrir o painel. Em Geral → Tecnologia gráfica, confira a escolha automática. Você pode selecionar AMD · FSR ou NVIDIA · DLSS e ajustar a geração de quadros.
 4. Escolha Xbox Series S ou Xbox Series X e clique em Jogar campanha. Nas próximas vezes abra Dimas Vodka na Área de Trabalho.
 
-Para atualizar uma instalação antiga, execute o mesmo arquivo. A atualização preserva os saves e as preferências. Os atalhos antigos reconhecidos são arquivados em Backups. Cada tecnologia depende do suporte da placa e do driver. O painel mantém a última seleção salva.
+Atualização pelo painel — Quem usa a versão 0.5.4 ou anterior precisa executar o novo instalador uma última vez. A partir da 0.5.5, o painel procura atualizações ao abrir. Quando aparecer Atualizar ao lado da versão, salve os ajustes pendentes, feche o jogo e confirme a atualização. O Dimas Vodka baixa só os arquivos diferentes e reabre o painel. Seus saves, mods e preferências salvas são preservados.
+
+Se estiver sem internet, continue usando a versão instalada. Para consultar novamente, clique no botão ao lado da versão.
+
+ Os atalhos antigos reconhecidos são arquivados em Backups. Cada tecnologia depende do suporte da placa e do driver. O painel mantém a última seleção salva.
 
  Personalização
 
@@ -20,5 +24,3 @@ Em Avançado, use a busca ou o filtro Exigem reinício para preparar a partida. 
 Meu PC consulta os componentes localmente. A previsão separa FPS renderizados e o total teórico com geração de quadros. Sem histórico compatível, a simulação tem baixa confiança.
 
 Requer Windows x64 e uma cópia compatível do jogo. O jogo e os saves não estão incluídos. A campanha é local. As mensagens na arte de abertura são ilustrativas. O instalador não é assinado digitalmente. Se o Windows bloquear o arquivo, não desative a proteção.
-
-

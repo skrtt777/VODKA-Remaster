@@ -23,7 +23,7 @@ dest=out/("Dimas-Vodka-"+version+".zip")
 temp=dest.with_suffix(".tmp")
 with zipfile.ZipFile(temp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5) as z:
     manifest={}
-    payload={name:Path(name) for name in ['Hardware.ps1','Personalizar.ps1','Previsao.ps1','opcoes.json','logo.png','logo.ico','tema.png','Campanha.ps1','Menu.ps1','Dimas Vodka.cmd','versao.txt','Resumo.cmd','Resumo.ps1','Padrao/settings.ini','Padrao/bindings.ini']}
+    payload={name:Path(name) for name in ['Atualizar.ps1','AtualizacaoUI.ps1','assinatura.pub','Hardware.ps1','Personalizar.ps1','Previsao.ps1','opcoes.json','logo.png','logo.ico','tema.png','Campanha.ps1','Menu.ps1','Dimas Vodka.cmd','versao.txt','Resumo.cmd','Resumo.ps1','Padrao/settings.ini','Padrao/bindings.ini']}
     payload['LICENSE']=srcroot/'upstream/LICENSE'
     payload['Painel.exe']=Path('Painel.exe')
     payload['motores/remaster.exe']=engine
@@ -69,7 +69,7 @@ with zipfile.ZipFile(temp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5) 
     z.writestr("manifesto.json",json.dumps(manifest,indent=2))
     for name in ["Instalar.ps1","Instalar ou atualizar.cmd","INSTRUCOES.txt"]:
         z.write(name)
-    for name in ["Recompilar.ps1","Painel.cs","remaster.patch","Empacotar.py","Facil.cs","Facil.ps1","Criar-Facil.ps1"]:
+    for name in ["Recompilar.ps1","Painel.cs","remaster.patch","Empacotar.py","Facil.cs","Facil.ps1","Criar-Facil.ps1","indexar.py","Assinar-Versao.ps1"]:
         z.write(name,"Fontes/"+name)
     z.writestr("Fontes/ORIGEM.txt","VODKA 0.8.1 + Dimas Vodka "+version+" / "+datetime.date.today().isoformat()+"\n"+git("rev-parse","HEAD").decode()+"\nGPL-3.0-or-later. Alterações incluídas em remaster.patch e já aplicadas na pasta upstream.\nCrie motores e rode Recompilar.ps1 com Rust MSVC. Painel com csc /target:winexe Painel.cs.\n")
     names=git("ls-files","-z").decode().strip("\0").split("\0")+newpaths

@@ -1,0 +1,89 @@
+﻿$updateButton=$win.FindName('UpdateButton')
+$updateState=@{busy=$false;install=$false;next='';job=$null;handle=$null;progress=$null}
+$updateTimer=[Windows.Threading.DispatcherTimer]::new()
+$updateTimer.Interval=[timespan]::FromMilliseconds(200)
+function Set-UpdateLock([bool]$locked){
+    $win.FindName('General').IsEnabled=!$locked
+    $win.FindName('Advanced').IsEnabled=!$locked
+    foreach($name in 'Play','Reset','SkipMods','Save','GeneralTab','AdvancedTab','PcTab'){
+        $win.FindName($name).IsEnabled=!$locked -and (!$inGame -or $name -notin 'Play','Save')
+    }
+}
+function Start-UpdateCheck([bool]$install){
+    if($updateState.busy){return}
+    if($install){
+        if(Get-Process vodka,Painel -ErrorAction SilentlyContinue){
+            [void][Windows.MessageBox]::Show('Feche o jogo e o painel F4 antes de atualizar.','Dimas Vodka')
+            return
+        }
+        $notice="Instalar a versão $($updateState.next) agora? O painel vai reiniciar. Salve antes se tiver ajustes pendentes. Seus saves, mods e configurações salvas serão mantidos."
+        if([Windows.MessageBox]::Show($win,$notice,'Dimas Vodka','YesNo','Question') -ne 'Yes'){return}
+        Set-UpdateLock $true
+    }
+    $updateState.install=$install
+    $updateState.busy=$true
+    $updateButton.IsEnabled=$false
+    $updateButton.Content=if($install){'Comparando…'}else{'Verificando…'}
+    $updateState.progress=[hashtable]::Synchronized(@{total=0;received=0;installing=$false})
+    $job=[PowerShell]::Create()
+    [void]$job.AddCommand("$PSScriptRoot\Atualizar.ps1")
+    if($install){[void]$job.AddParameter('Instalar',$updateState.next).AddParameter('Progresso',$updateState.progress)}
+    $updateState.job=$job
+    $updateState.handle=$job.BeginInvoke()
+    $updateTimer.Start()
+}
+$updateTimer.Add_Tick({
+    $p=$updateState.progress
+    if(!$updateState.handle.IsCompleted){
+        if($p.installing){$updateButton.Content='Instalando…'}
+        elseif($p.total){$updateButton.Content="Baixando $([int](100*$p.received/$p.total))%"}
+        return
+    }
+    $updateTimer.Stop()
+    $installed=$false
+    try{
+        $response=$updateState.job.EndInvoke($updateState.handle)
+        if($updateState.job.HadErrors -or !$response.Count){throw 'A consulta não retornou uma versão válida.'}
+        $result=$response[0]
+        if($updateState.install){
+            $installed=$true
+        }elseif($result.available){
+            $updateState.next=$result.version
+            $updateButton.Content="Atualizar · $($result.version)"
+            $updateButton.Background='#AD146C'
+            $updateButton.Foreground='White'
+            $updateButton.ToolTip='Baixar somente as alterações e reiniciar o painel'
+        }else{
+            $updateState.next=''
+            $updateButton.Content='✓ Atualizado'
+            $updateButton.ToolTip='Verificar novamente'
+        }
+    }catch{
+        $updateState.next=''
+        $updateButton.Content='Verificar de novo'
+        $updateButton.ToolTip='Não foi possível verificar a atualização. Clique para tentar de novo.'
+        if($updateState.install){
+            [void][Windows.MessageBox]::Show($win,"A atualização não foi concluída. $($_.Exception.GetBaseException().Message)",'Dimas Vodka')
+        }
+    }finally{
+        $updateState.job.Dispose()
+        $updateState.busy=$false
+        $updateButton.IsEnabled=$true
+        if($updateState.install){Set-UpdateLock $false}
+        $updateState.install=$false
+    }
+    if($installed){
+        try{
+            $psExe="$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe"
+            Start-Process -FilePath $psExe -WorkingDirectory $PSScriptRoot -WindowStyle Hidden -ArgumentList ('-NoProfile -STA -ExecutionPolicy RemoteSigned -File "'+$PSScriptRoot+'\Menu.ps1"')
+        }catch{[void][Windows.MessageBox]::Show('Atualização instalada. Abra o Dimas Vodka novamente pelo atalho.','Dimas Vodka')}
+        $win.Close()
+    }
+})
+$updateButton.Add_Click({Start-UpdateCheck ([bool]$updateState.next)})
+$win.Add_Closing({param($sender,$eventArgs) if($updateState.install){$eventArgs.Cancel=$true}})
+$win.Add_Closed({
+    $updateTimer.Stop()
+    if($updateState.busy){[void]$updateState.job.BeginStop($null,$null)}
+})
+if(!$Teste){$win.Add_Loaded({Start-UpdateCheck $false})}
