@@ -21,7 +21,7 @@ No teste com os arquivos públicos, a atualização direta da 0.5.5 baixou 3,88 
 
 Quem ainda não tem o painel e quer participar dos testes pode instalar [somente a 0.9.0 Beta](https://github.com/skrtt777/VODKA-Remaster/releases/tag/v0.9.0-beta). A beta ainda requer testes físicos na RX 7600. Escolha um instalador. Ambos servem para AMD e NVIDIA.
 
-Veja os [testes de FPS na RTX 4090](https://github.com/skrtt777/VODKA-Remaster/blob/beta/RESULTADOS.md) da beta. São ensaios em uma única placa.
+Veja os [testes de FPS na RTX 4090](https://github.com/skrtt777/VODKA-Remaster/blob/beta/RESULTADOS.md) da beta. Em 1080p sem geração ou ampliador externo, foram 49,32 FPS no Series S e 44,72 FPS no Series X na mesma cena. Os resultados da Radeon ainda estão em aberto. [Veja os mods ativos no F4](https://github.com/skrtt777/VODKA-Remaster/blob/beta/MODS.md#conferir-os-mods-na-partida).
 
 ### Primeira instalação do canal principal
 

@@ -100,6 +100,16 @@ Usar a mediana das três passagens por cena. P99 é o tempo abaixo do qual ficam
 - [ ] Pelo menos dois mods de exemplo validados juntos, com conflito simulado, atualização seletiva e desinstalação. Jogar sem mods funciona mesmo com um pacote defeituoso.
 - [ ] Publicar matriz de suporte, limitações, instruções para iniciantes e histórico. Separar o que foi medido do que continua em pesquisa.
 
+## Situação da validação da 0.9.0 Beta
+
+| Verificação | Evidência e pendências |
+|---|---|
+| Migração e catálogo | Passaram as [atualizações públicas desde 0.5.5 e 0.5.6](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md#verificação-da-publicação), a instalação opcional da beta e o download dos dois pacotes do catálogo. |
+| Motor na RTX 4090 | [Oito partidas](https://github.com/skrtt777/VODKA-Remaster/blob/beta/RESULTADOS.md) com três trechos válidos, incluindo S e X em 1080p, DLSS, FSR e a combinação DLSS com geração FSR. Repetir a medição em 1440p por causa da perda de foco. |
+| Durante a partida | [Mods de dados ativos e modo seguro](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md#conferência-dos-dois-mods-no-f4) com dez ciclos de leitura e desenho em cada modo. Ainda faltam testes físicos do atalho e de reconexão do controle. |
+| Progresso | Os arquivos conferidos na atualização foram preservados. O fechamento da janela atingiu o prazo de suspensão e a fila de gravações aceitas esvaziou. Validar também um save novo dentro da campanha e recarregá-lo. |
+| Estabilidade | Faltam as sessões contínuas de duas horas, as rotas variadas e a matriz física da RX 7600. Resultados na RTX 4090 não validam outra placa. |
+
 ## Próxima etapa • 0.9.1
 
 1. Repetir o protocolo físico na RX 7600 e na RTX 4090. Comparar a saída observada pelo motor com uma captura independente. Medir a latência separadamente.
