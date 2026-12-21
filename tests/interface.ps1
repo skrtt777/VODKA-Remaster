@@ -92,6 +92,24 @@ Capture 'partida'
 SimulateClick 'ShowSession'
 Check ($win.FindName('SessionReport').Visibility -eq 'Visible' -and $win.FindName('SessionReport').Text -match 'fila de gravações') 'Mais detalhes'
 Capture 'detalhes'
+Show-StabilityReview $null
+Check (!$win.FindName('ExportRuns').IsEnabled -and $win.FindName('StartsBar').Value -eq 0) 'Relatório sem sessão'
+$exampleRuns=[pscustomobject]@{
+    aberturasSeguidas=8;maiorSemModsSegundos=7320;maiorComModsSegundos=4680
+    sessoes=@(1..8|ForEach-Object {@{estado='confirmada'}});falhas=0;naoConfirmadas=0
+}
+Show-StabilityReview $exampleRuns
+Check ($win.FindName('ExportRuns').IsEnabled -and $win.FindName('StartsBar').Value -eq 8 -and $win.FindName('CleanBar').Value -eq 7200 -and $win.FindName('ModsValue').Text -eq '78 / 120 min') 'Progresso da estabilidade'
+$win.FindName('ExportRuns').BringIntoView()
+Capture 'estabilidade'
+SimulateClick 'CheckRuns'
+$timerWatch=[Diagnostics.Stopwatch]::StartNew()
+while($script:reviewJob -and $timerWatch.Elapsed.TotalSeconds -lt 12){
+    [void]$script:reviewJob.work.AsyncWaitHandle.WaitOne(100)
+    Complete-StabilityReview
+}
+Check (!$script:reviewJob -and $win.FindName('CheckRuns').IsEnabled -and !$win.FindName('ExportRuns').IsEnabled -and $win.FindName('RunNote').Text -match 'Ainda não há partidas') 'Análise local da instalação vazia'
+
 SimulateClick 'ShowSession'
 Check ($win.FindName('SessionReport').Visibility -eq 'Collapsed') 'Menos detalhes'
 $example.primeiroPlano=0;$example.segundoPlano=30;$example.medianaApresentados=$null;$example.janelasComGeracao=0
@@ -128,6 +146,13 @@ $beforeSave="$runner\data\7952987A\saves\jogador\jogo~01\v1\manifest"
 Write-LocalText $beforeSave 'progresso de teste'
 SimulateClick 'BackupSave'
 Check ($win.FindName('RestoreSave').IsEnabled -and $win.FindName('SaveCopies').SelectedItem -match '^\d{2}/\d{2}/\d{4}') 'Tela de progresso'
+Check $win.FindName('AutoBackup').IsChecked 'Cópia de progresso automática'
+$win.FindName('AutoBackup').IsChecked=$false
+SimulateClick 'AutoBackup'
+Check (!(Test-AutoProgress $PSScriptRoot)) 'Modo manual para a campanha'
+$win.FindName('AutoBackup').IsChecked=$true
+SimulateClick 'AutoBackup'
+Check (Test-AutoProgress $PSScriptRoot) 'Volta à proteção automática'
 $win.FindName('SaveCopyNote').BringIntoView()
 Capture 'progresso'
 Open-Page 'Mods'

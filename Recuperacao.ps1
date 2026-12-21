@@ -24,15 +24,23 @@ function Get-RecoveryState {
     if([IO.File]::Exists($log)){
         # Check the whole log before promoting the profile. A clean last line
         # does not cancel an earlier failed write or a lost device.
-        $exit='pendente'
-        foreach($entry in (Select-String -LiteralPath $log -Encoding UTF8 -Pattern 'title: ending|game save:|panicked|DXGI_ERROR_DEVICE|fatal error')){
-            $status=Get-SessionEnd $entry.Line
-            if($status -eq 'gravacao'){return 'Falha de gravação. Preserve uma cópia dos saves em Progresso da campanha e confira a última data antes de jogar.'}
-            if($exit -ne 'erro' -and $status -ne 'pendente'){$exit=$status}
+        $state=@{exit='pendente';drained=$false}
+        foreach($entry in (Select-String -LiteralPath $log -Encoding UTF8 -Pattern 'title: ending|game save:|DIMAS_SAVE_V1 |panicked|DXGI_ERROR_DEVICE|fatal error')){
+            Update-SessionEnd $state $entry.Line
+            if($state.exit -eq 'gravacao'){return 'Falha de gravação. Preserve uma cópia dos saves em Progresso da campanha e confira a última data antes de jogar.'}
         }
-        if($exit -in 'concluida','prazo'){
+        $meta=$null
+        $prefix=Get-LocalPath $PSScriptRoot "resultados/$id"
+        if([IO.File]::Exists("$prefix.json")){
+            try{
+                $meta=[IO.File]::ReadAllText("$prefix.json")|ConvertFrom-Json -ErrorAction Stop
+                Confirm-SessionExit $prefix $meta $state
+            }catch{return 'Os dados da última partida estão incompletos.'}
+        }
+        if($state.exit -in 'concluida','prazo'){
             $data=Get-LocalPath $PSScriptRoot "resultados/$id.ini"
-            if([IO.File]::Exists($data) -and [IO.File]::Exists("$PSScriptRoot\resultados\$id.prefs") -and (Select-String -LiteralPath $log -Quiet -Pattern 'DIMAS_GPU_V1 .* min_draws=(?:[3-9]\d{3}|\d{5,})(?:\.\d+)? dropped=0 making=0 ')){
+            $scene=if($meta.tracking -eq 2){'(?=.* focus=active\b)(?=.* gameplay=playing\b)'}else{''}
+            if([IO.File]::Exists($data) -and [IO.File]::Exists("$PSScriptRoot\resultados\$id.prefs") -and (Select-String -LiteralPath $log -Quiet -Pattern ('DIMAS_GPU_V1 '+$scene+'.* min_draws=(?:[3-9]\d{3}|\d{5,})(?:\.\d+)? dropped=0 making=0 '))){
                 Write-LocalText (Get-LocalPath $PSScriptRoot 'Backups/ultimo-perfil.txt') $id
             }
             [IO.File]::Delete($marker)

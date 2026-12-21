@@ -217,7 +217,17 @@ if(!$Teste -and !$inGame){
     }
 }
 
+$win.FindName('AutoBackup').Add_Click({
+    try{
+        Set-AutoProgress $PSScriptRoot ([bool]$this.IsChecked)
+        $win.FindName('SaveCopyNote').Text=if($this.IsChecked){'Cópias automáticas ativadas neste PC.'}else{'Modo manual. Lembre-se de criar cópias do seu progresso.'}
+    }catch{
+        $this.IsChecked=!$this.IsChecked
+        $win.FindName('SaveCopyNote').Text='Não foi possível salvar a preferência. Tente de novo.'
+    }
+})
 function Update-ProgressList([string]$selection) {
+    try{$win.FindName('AutoBackup').IsChecked=Test-AutoProgress $PSScriptRoot}catch{$win.FindName('AutoBackup').IsChecked=$true}
     $list=$win.FindName('SaveCopies')
     $rows=@()
     try{$rows=@(Get-ProgressList $PSScriptRoot)}catch{$win.FindName('SaveCopyNote').Text='Confira a pasta de cópias antes de restaurar.'}

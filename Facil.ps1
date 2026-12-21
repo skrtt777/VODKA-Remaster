@@ -78,7 +78,7 @@ try{
             }
             [IO.File]::Delete("$dest\versao.txt")
             & "$PSScriptRoot\Instalar.ps1" -Destino $dest -Teste
-            if([IO.File]::ReadAllText("$dest\versao.txt").Trim() -cne '0.9.0'){throw 'Reparo da versão'}
+            if([IO.File]::ReadAllText("$dest\versao.txt").Trim() -cne '0.9.1'){throw 'Reparo da versão'}
             foreach($sub in 'saves','storage'){
                 $rel="runtime\data\7952987A\$sub\origem\progresso"
                 if([IO.File]::ReadAllText("$dest\$rel") -ne 'novo' -or [IO.File]::ReadAllText("$prior\$rel") -ne 'anterior'){throw "Reinstalação alterou $sub"}

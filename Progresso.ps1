@@ -155,3 +155,101 @@ function Invoke-ProgressAction([string]$base,[ValidateSet('save','restore','reco
         if($up){$up.Dispose()}
     }
 }
+
+# O ajuste pertence a esta instalação. Importar um perfil de outra pessoa
+# nunca desliga a proteção dos saves.
+function Test-AutoProgress([string]$base) {
+    $path=Get-LocalPath $base 'Backups/Progresso/preferencia.txt'
+    return !([IO.File]::Exists($path) -and [IO.FileInfo]::new($path).Length -eq 6 -and [IO.File]::ReadAllText($path) -ceq 'manual')
+}
+function Set-AutoProgress([string]$base,[bool]$enabled) {
+    $up=$null;$lock=$null
+    try{
+        $up=Lock-Local $base 'update'
+        $lock=Lock-Local $base
+        $value=if($enabled){'auto'}else{'manual'}
+        Write-LocalText (Get-LocalPath $base 'Backups/Progresso/preferencia.txt') $value
+    }finally{
+        if($lock){$lock.Dispose()}
+        if($up){$up.Dispose()}
+    }
+}
+function Protect-Campaign([string]$base,[bool]$native) {
+    if(!$native -and !(Test-AutoProgress $base)){return}
+    try{return New-ProgressBackup $base -IfChanged}
+    catch{
+        if($native){throw 'Não foi possível proteger os saves antes de carregar DLL ou ASI. Confira o espaço e a pasta de progresso ou use Sem mods.'}
+        throw 'Não foi possível conferir a cópia da campanha. Confira o espaço livre e a pasta de progresso. Em Perfis você pode optar por fazer cópias manuais.'
+    }
+}
+# O motor grava em vN.new e só publica a pasta vN após concluir os arquivos.
+# Consulte os metadados de versões completas sem alterar ou limpar o disco.
+function Test-ArchiveRecord([string]$path,[string]$slot) {
+    try{
+        if($slot -cnotmatch '^(SARC[0-9]{1,96})~([0-9a-fA-F]{16})$'){return $false}
+        $name=$Matches[1]
+        $suffix=$Matches[2]
+        $file=Get-LocalPath $path 'manifest'
+        if(![IO.File]::Exists($file) -or [IO.FileInfo]::new($file).Length -gt 1MB){return $false}
+        $bytes=[IO.File]::ReadAllBytes($file)
+        $utf8=[Text.UTF8Encoding]::new($false,$true)
+        $pos=0;$fields=0
+        while($pos -lt $bytes.Length){
+            if($bytes.Length-$pos -lt 4){return $false}
+            $len=[BitConverter]::ToUInt32($bytes,$pos)
+            $pos+=4
+            if($len -gt ($bytes.Length-$pos)){return $false}
+            $field=$utf8.GetString($bytes,$pos,$len)
+            if($fields -eq 0 -and $field -cne $name){return $false}
+            $pos+=$len;$fields++
+        }
+        $count=$fields-2
+        if($count -lt 1){return $false}
+        $amount=Get-LocalPath $path 'blobs'
+        if([IO.Directory]::Exists($amount)){return $false}
+        if([IO.File]::Exists($amount) -and ([IO.FileInfo]::new($amount).Length -ne 4 -or [BitConverter]::ToUInt32([IO.File]::ReadAllBytes($amount),0) -ne $count)){return $false}
+        # Mesmo nome de pasta do XGameSave (FNV-1a, 64 bits).
+        $h=[bigint]::Parse('14695981039346656037')
+        foreach($c in [Text.Encoding]::ASCII.GetBytes($name)){
+            $h=(($h -bxor [bigint]$c)*[bigint]1099511628211) -band [bigint][uint64]::MaxValue
+        }
+        if(([uint64]$h).ToString('x16') -ine $suffix){return $false}
+        $payload=$false
+        for($i=0;$i -lt $count;$i++){
+            $blob=Get-LocalPath $path "$i"
+            if(![IO.File]::Exists($blob)){return $false}
+            if([IO.FileInfo]::new($blob).Length){$payload=$true}
+        }
+        return $payload
+    }catch{return $false}
+}
+function Get-LastCampaignWrite([string]$base) {
+    $last=$null
+    try{
+        $root=Get-LocalPath $base 'saves'
+        if(![IO.Directory]::Exists($root)){return}
+        $todo=[Collections.Generic.Queue[string]]::new()
+        $todo.Enqueue($root)
+        while($todo.Count){
+            foreach($dir in [IO.DirectoryInfo]::new($todo.Dequeue()).EnumerateDirectories()){
+                if($dir.Attributes -band [IO.FileAttributes]::ReparsePoint){continue}
+                if($dir.Name -cnotmatch '^SARC[0-9]+~[0-9a-fA-F]{16}$'){
+                    if(!$dir.Name.Contains('~') -and !$dir.Name.StartsWith('.')){$todo.Enqueue($dir.FullName)}
+                    continue
+                }
+                $best=[uint64]0;$stamp=$null
+                foreach($version in $dir.EnumerateDirectories()){
+                    if($version.Name -cnotmatch '^v([1-9][0-9]{0,19})$' -or ($version.Attributes -band [IO.FileAttributes]::ReparsePoint)){continue}
+                    $n=[uint64]0
+                    if(![uint64]::TryParse($Matches[1],[ref]$n) -or $n -le $best){continue}
+                    if(Test-ArchiveRecord $version.FullName $dir.Name){
+                        $best=$n
+                        $stamp=[IO.File]::GetLastWriteTime((Get-LocalPath $version.FullName 'manifest'))
+                    }
+                }
+                if($stamp -and (!$last -or $stamp -gt $last)){$last=$stamp}
+            }
+        }
+    }catch{return}
+    return $last
+}

@@ -2,6 +2,14 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 0.9.1 Beta
+
+- **Progresso** ganha cópia automática antes de jogar, com verificação de conteúdo e modo manual. O painel descarta versões temporárias e incompletas ao mostrar a data do último save.
+- **Última partida** separa leituras e gravações da campanha das demais mudanças de perfil. O motor registra o avanço da suspensão e sinaliza falhas de escrita, inclusive solicitações recusadas ao encerrar.
+- Menu, pausa e transições deixam de contar como partida mesmo com o cenário em 3D visível. A mesma regra vale para os testes do painel, o F4 e a análise local.
+- **Estabilidade** confere a saída observada pelo F4, o foco, os intervalos e as falhas de cada partida. O resumo pode ser exportado sem caminhos ou nomes de arquivos.
+- O teste de migração agora exercita o atualizador instalado pela beta anterior e confere também os favoritos e a preferência de proteção dos saves.
+
 ## 0.9.0 Beta
 
 Primeira distribuição integrada dos marcos abaixo. Nesta ramificação, os números entre 0.5.6 e 0.9.0 identificam etapas de desenvolvimento. Na ramificação principal, a versão pública 0.5.7 mantém o motor antigo e oferece a opção **Testar beta**. A beta fica separada do canal principal. Um único executável instala os componentes para AMD e NVIDIA.

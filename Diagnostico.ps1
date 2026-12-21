@@ -21,6 +21,7 @@ $script:gpuFields=@(
     '(?<key>scale|fg|reflex|scale_req|fg_req|reflex_req|antilag|antilag_req|fallback)=(?<v>dlss|off|fsr|xess|mixed|on|auto|boost|yes|no|unknown)'
     '(?<key>reason|reflex_reason|antilag_reason)=(?<v>none|scale_unavailable|native_limit|fg_unavailable|fg_stopped|driver_cap|fg_capped|pending|xell|reflex_unavailable|dlss_requires_reflex|unsupported|not_amd|conflict|driver_error|stopped)'
     '(?<key>focus)=(?<v>active|background|mixed|unknown)'
+    '(?<key>gameplay)=(?<v>playing|inactive|mixed|unknown)'
     '(?<key>render|output)=(?<v>[0-9]{2,5}x[0-9]{2,5})'
     '(?<key>scale_ver|fg_ver)=(?<v>[0-9]{1,4}(\.[0-9]{1,4}){1,3})'
     '(?<key>base_fps|present_fps|generated|vram_mib|budget_mib|nr_frames|frames|intervals|p50_ms|p95_ms|p99_ms|window_ms|batch|draws|min_draws|dropped|making|over50|over100|fg_extra_req)=(?<n>[0-9]{1,9}(\.[0-9]{1,6})?)'
@@ -114,6 +115,30 @@ function Read-TraceIndex([string]$path){
     }finally{$stream.Dispose()}
     if(!$first){return $counts}
 }
+# Com os contadores agregados do motor é possível separar gravações da
+# campanha de ajustes de perfil, sem copiar endereços, nomes ou identificadores.
+function Read-SaveActivity([string]$line) {
+    if($line -cnotmatch '(?:^|\s)DIMAS_SAVE_V1 commits=(\d{1,9}) archive_commits=(\d{1,9}) archive_reads=(\d{1,9}) failures=(\d{1,9})\s*$'){return}
+    if([int]$Matches[2] -gt [int]$Matches[1]){return}
+    return [pscustomobject][ordered]@{
+        gravacoes=[int]$Matches[1]
+        gravacoesDaCampanha=[int]$Matches[2]
+        leiturasDaCampanha=[int]$Matches[3]
+        falhas=[int]$Matches[4]
+    }
+}
+function Update-SessionEnd([hashtable]$state,[string]$line){
+    if($line.Contains('game save: accepted update queue drained')){$state.drained=$true}
+    if($line.Contains('DIMAS_SAVE_V1 ')){
+        $result=Read-SaveActivity $line
+        if($result){
+            $state.saves=$result
+            if($result.falhas -gt 0){$state.exit='gravacao'}
+        }
+    }
+    $result=Get-SessionEnd $line
+    if($result -eq 'gravacao' -or ($result -ne 'pendente' -and $state.exit -notin 'gravacao','erro')){$state.exit=$result}
+}
 function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$false,[hashtable]$state=@{}) {
     if(![IO.File]::Exists($path)){return}
     $counts=@{}
@@ -125,6 +150,7 @@ function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$fals
     $fast=(Get-Item -LiteralPath $path).Length -gt 32KB -and (Initialize-TraceReader)
     $state.exit='pendente'
     $state.drained=$false
+    $state.saves=$null
     $marker='DIMAS_GPU_V1 '
     $seen=@{}
     $stream=[IO.File]::Open($path,'Open','Read',([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
@@ -134,10 +160,8 @@ function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$fals
             while($null -ne ($line=$reader.ReadLine())){
                 $at=$line.IndexOf($marker,[StringComparison]::Ordinal)
                 if($at -lt 0){
-                    if($line -match 'title: ending|game save:|panicked|DXGI_ERROR_DEVICE|fatal error'){
-                        if($line.Contains('game save: accepted update queue drained')){$state.drained=$true}
-                        $result=Get-SessionEnd $line
-                        if($result -eq 'gravacao' -or ($result -ne 'pendente' -and $state.exit -notin 'gravacao','erro')){$state.exit=$result}
+                    if($line -match 'title: ending|game save:|DIMAS_SAVE_V1 |panicked|DXGI_ERROR_DEVICE|fatal error'){
+                        Update-SessionEnd $state $line
                     }
                     continue
                 }
@@ -146,7 +170,11 @@ function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$fals
                 else{$g=ConvertFrom-GpuLine $fields}
                 $batch=[int]$g.batch
                 $trace=(!$recorded -and !$hasTrace) -or (!$bad -and $hasTrace -and $counts[$batch] -eq $g.intervals)
-                $ok=$trace -and $batch -gt 1 -and !$seen[$batch] -and $g.min_draws -ge 3000 -and $g.dropped -eq 0 -and $g.making -eq 0 -and $g.window_ms -ge 4000 -and $g.window_ms -le 6500 -and $g.frames -ge 2 -and $g.intervals -eq $g.frames -and $g.base_fps -gt 0 -and $null -ne $g.p50_ms -and $g.p95_ms -ge $g.p50_ms -and $g.p99_ms -ge $g.p95_ms -and $null -ne $g.over100 -and $g.over50 -ge $g.over100 -and $g.over50 -le $g.intervals
+                # Algumas telas desenham o cenário 3D completo atrás do menu.
+                # O sinal da campanha vale para o lote inteiro. Versões antigas
+                # sem esse campo ainda podem ser lidas pelo critério anterior.
+                $playing=$g.gameplay -ceq 'playing' -or (!$state.requireScene -and !$fields.Contains('gameplay='))
+                $ok=$playing -and $trace -and $batch -gt 1 -and !$seen[$batch] -and $g.min_draws -ge 3000 -and $g.dropped -eq 0 -and $g.making -eq 0 -and $g.window_ms -ge 4000 -and $g.window_ms -le 6500 -and $g.frames -ge 2 -and $g.intervals -eq $g.frames -and $g.base_fps -gt 0 -and $null -ne $g.p50_ms -and $g.p95_ms -ge $g.p50_ms -and $g.p99_ms -ge $g.p95_ms -and $null -ne $g.over100 -and $g.over50 -ge $g.over100 -and $g.over50 -le $g.intervals
                 $seen[$batch]=$true
                 [pscustomobject]@{Valid=$ok;TraceOK=$trace;FPS=$g.base_fps;Presented=$g.present_fps;P50=$g.p50_ms;P95=$g.p95_ms;P99=$g.p99_ms;Draw=$g.draws;Seconds=($g.window_ms/1000);GPU=$g;Over50=$g.over50;Over100=$g.over100}
             }
@@ -174,6 +202,23 @@ function Get-SessionEnd([string]$tail) {
     if($tail -match 'title: ending \('){return 'concluida'}
     return 'pendente'
 }
+# Versões antigas não gravavam o código de saída. A partir do acompanhamento
+# v1, um pedido de saída sem confirmação final nunca comprova estabilidade.
+function Confirm-SessionExit([string]$file,$meta,[hashtable]$state){
+    if(!$meta -or $meta.tracking -notin 1,2){return}
+    $code=$null
+    try{
+        $end=[IO.FileInfo]::new("$file.exit")
+        if($end.Exists -and $end.Length -le 11 -and !($end.Attributes -band [IO.FileAttributes]::ReparsePoint)){
+            $text=[IO.File]::ReadAllText($end.FullName)
+            if($text -cmatch '\A(?:0|-?[1-9][0-9]{0,9})\z'){$code=[int]$text}
+        }
+    }catch{}
+    $state.code=$code
+    if($state.exit -in 'gravacao','erro'){return}
+    if($null -ne $code -and $code -ne 0){$state.exit='erro';return}
+    if($null -eq $code -or !$state.saves -or !$state.drained){$state.exit='pendente'}
+}
 function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashtable]$state=@{}) {
     if(!$id){$id=Get-SessionId $base}
     if(!$id -or $id -cnotmatch '^\d{8}-\d{6}-\d{3}-modo[0-3]$'){return}
@@ -195,6 +240,7 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
         if($line -match 'selected hardware adapter name=((?:NVIDIA|AMD|Intel)[a-zA-Z0-9 .()_-]{1,82}) luid='){$gpu=$Matches[1]}
         if($line -match 'driver_umd=(\d+(?:\.\d+){1,4})\s'){$driver=$Matches[1]}
     }
+    $state.requireScene=$meta.tracking -eq 2
     if(!$PSBoundParameters.ContainsKey("windows")){$windows=@(Read-SessionWindows $log "$file.csv" ([bool]$meta.record) $state)}
     $measured=@($windows | Where-Object Valid)
     $active=@($measured | Where-Object {$_.GPU.focus -eq 'active'})
@@ -210,12 +256,17 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
     $duration=($valid | Measure-Object Seconds -Sum).Sum
     $badTraces=@($windows|Where-Object {!$_.TraceOK}).Count
     $console=if([IO.File]::Exists("$file.console")){[IO.File]::ReadAllText("$file.console").Trim()}
+    if(!$state.exit){$state.exit=Get-SessionEnd ((Get-Content -LiteralPath $log -Encoding UTF8 -Tail 100) -join ' ')}
+    Confirm-SessionExit $file $meta $state
     $exit=$state.exit
-    if(!$exit){$exit=Get-SessionEnd ((Get-Content -LiteralPath $log -Encoding UTF8 -Tail 100) -join ' ')}
     $report=[ordered]@{
+        codigoDeSaida=$state.code
         encerramentoConfirmado=($exit -in 'concluida','prazo')
         encerramento=$exit
         filaDeSavesConcluida=if($state.drained){$true}elseif($exit -eq 'gravacao'){$false}else{$null}
+        atividadeDeSaves=$state.saves
+        foraDaCampanha=@($windows | Where-Object {$_.GPU.gameplay -in 'inactive','mixed'}).Count
+        cenaIndefinida=@($windows | Where-Object {$_.GPU.gameplay -eq 'unknown' -or ($state.requireScene -and !$_.GPU.gameplay)}).Count
         primeiroPlano=$active.Count
         segundoPlano=$background
         focoIndefinido=$transition
@@ -245,7 +296,7 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
         medianaP50ms=Get-Median $valid.P50
         medianaP95ms=Get-Median $valid.P95
         medianaP99ms=Get-Median $valid.P99
-        criterio='Sem o primeiro lote. Janelas de 4 a 6,5 s com pelo menos 3.000 desenhos por quadro e sem descartes ou compilação de pipelines. Se houver medições em primeiro plano, a mediana usa só essas janelas. A última janela pode incluir menus.'
+        criterio='Sem o primeiro lote. O motor atual exige campanha ativa durante todas as leituras da janela. Janelas de 4 a 6,5 s com pelo menos 3.000 desenhos por quadro e sem descartes ou compilação de pipelines. Se houver medições em primeiro plano, a mediana usa só essas janelas. A última janela pode incluir menus.'
     }
     return [pscustomobject]$report
 }
@@ -333,6 +384,8 @@ function Format-SessionSummary($summary) {
             elseif(!$summary.segundoPlano -or $summary.primeiroPlano){'Geração sem confirmação. Verifique se o jogo está em primeiro plano e se a placa e o driver são compatíveis.'}
             else{'A geração pode ser pausada quando o jogo fica em segundo plano.'}
         }
+        if($summary.foraDaCampanha){"Fora da campanha ou em transição   ·   $($summary.foraDaCampanha) amostras excluídas"}
+        if($summary.cenaIndefinida){"Estado da campanha indisponível   ·   $($summary.cenaIndefinida) amostras excluídas"}
         if($summary.carregamento -ne 'padrão'){"Carregamento experimental   ·   $($summary.carregamento)"}
         if($summary.limiteVramMiB -or $summary.metaCarregamentoMiB){
             $vram=if($summary.limiteVramMiB){"$($summary.limiteVramMiB) MiB"}else{'auto'}
@@ -345,6 +398,13 @@ function Format-SessionSummary($summary) {
             "Tempo aceito   $($summary.duracaoSegundos) s   ·   Amostras aceitas   $($summary.janelas)   ·   Excluídas   $($summary.excluidas)"
             "P50 $($summary.medianaP50ms) ms   ·   P95 $($summary.medianaP95ms) ms   ·   Pausas > 50 / 100 ms por min   $($summary.pausas50PorMinuto) / $($summary.pausas100PorMinuto)"
         }else{'Aguardando amostras válidas de jogo.'}
+        if($null -ne $summary.codigoDeSaida -and $summary.codigoDeSaida -ne 0){"O processo terminou com código $($summary.codigoDeSaida)."}
+        if($summary.atividadeDeSaves){
+            $save=$summary.atividadeDeSaves
+            "Campanha   ·   Leituras de dados $($save.leiturasDaCampanha)   ·   Gravações concluídas $($save.gravacoesDaCampanha)"
+            if($save.falhas){"O motor registrou $($save.falhas) falha(s) de escrita. Confira o último save antes de continuar."}
+            elseif(!$save.gravacoesDaCampanha){'Nenhuma gravação de campanha confirmada nesta partida. Confira a data do último save no início do painel.'}
+        }
         if($summary.encerramento -eq 'gravacao'){'O motor registrou um problema com os saves. Antes de jogar de novo, preserve uma cópia em Perfis e confira a data do progresso.'}
         elseif($summary.encerramento -eq 'prazo' -and $summary.filaDeSavesConcluida){'O jogo atingiu o limite de suspensão. A fila de gravações recebidas foi concluída.'}
         elseif($summary.encerramento -eq 'prazo'){'O jogo foi encerrado no limite de tempo de suspensão.'}
@@ -471,8 +531,9 @@ function Get-RecentSessions([string]$homeDir,$gpu){
         $cfg.pipelineMode=[int]$meta.pipelineMode
         $cfg.cardMiB=[int]$meta.cardMiB
         $cfg.streamMiB=[int]$meta.streamMiB
-        $state=@{}
+        $state=@{requireScene=$meta.tracking -eq 2}
         $rows=@(Read-SessionWindows $f.FullName "$folder\$id.csv" ([bool]$meta.record) $state)
+        Confirm-SessionExit "$folder\$id" $meta $state
         if($f.Name -eq 'jogo.log'){$summary=Get-SessionSummary $homeDir $id -windows $rows -state $state}
         $complete=$state.exit -in 'concluida','prazo'
         if(!$complete){continue}

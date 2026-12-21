@@ -1,4 +1,4 @@
-Dimas Vodka 0.9.0 Beta • Windows x64
+Dimas Vodka 0.9.1 Beta • Windows x64
 
 1. Feche o jogo. Abra Dimas-Vodka.exe e confirme a instalação.
 2. Se precisar localizar a campanha, selecione game_scarlett_master.exe na pasta Game\game da sua cópia compatível. Se mudar de pasta, use Meu PC → Localizar jogo.
@@ -7,6 +7,10 @@ Dimas Vodka 0.9.0 Beta • Windows x64
 5. Aguarde os shaders. Pode haver mais de uma etapa. Na tela do jogador, use Enter ou A no controle com os comandos padrão. Use F4 durante a partida. As opções com seta circular passam a valer na próxima abertura.
 
 Para testar a RX 7600 ou GeForce RTX, faça o mesmo trajeto nas três opções de teste em Perfis. Mantenha a janela em primeiro plano, feche o F4 e saia normalmente após cada teste. Em Meu PC, confira se os três testes aparecem e clique em Exportar resumo. Nenhum relatório é enviado automaticamente. Os FPS com geração são uma estimativa até existir histórico compatível.
+
+Para um teste mais longo, ative o registro de quadros. Em Meu PC, role até Estabilidade e clique em Conferir agora. O painel mostra quantas partidas abriram e fecharam normalmente e o tempo válido da maior sessão de cada tipo. Para compartilhar, clique em Exportar validação. Basta enviar o JSON. Saves e logs ficam no computador.
+
+Em Perfis, confira Guardar uma cópia antes de jogar. A cópia automática é local, só ocorre quando o progresso mudou e fica em Backups\Progresso. Para voltar a uma data anterior, selecione a cópia e escolha Restaurar. A troca preserva o estado atual para você poder desfazê-la.
 
 Para adicionar um mod de dados, abra Mods, marque a opção e salve. Também é possível criar um tema para o F4, ver novidades pelo GitHub ou instalar um ZIP compatível. DLL e ASI são código nativo. Nunca confirme arquivos se não conhecer a origem.
 

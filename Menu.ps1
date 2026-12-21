@@ -245,7 +245,8 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
       <Border Background="#201B32" CornerRadius="10" Padding="14,12" Margin="0,12,0,2">
        <StackPanel>
         <TextBlock Text="Progresso da campanha" FontWeight="SemiBold" FontSize="15" Foreground="#EAD1FF"/>
-        <TextBlock Text="Antes de usar DLL ou ASI, o painel guarda uma cópia local se o progresso mudou. Esta pasta fica fora das atualizações." TextWrapping="Wrap" FontSize="13" Foreground="#CBC4DE" Margin="0,4,0,10" LineHeight="18"/>
+        <CheckBox Name="AutoBackup" Content="Guardar uma cópia antes de jogar" FontSize="14" Margin="0,10,0,3" Foreground="#EFEAFF" IsChecked="True"/>
+        <TextBlock Text="Só criamos outra cópia quando o progresso muda. Com DLL ou ASI, a proteção fica sempre ativa. As cópias são locais e ficam fora das atualizações." TextWrapping="Wrap" FontSize="13" Foreground="#CBC4DE" Margin="0,4,0,10" LineHeight="18"/>
         <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="103"/><ColumnDefinition Width="100"/></Grid.ColumnDefinitions>
          <ComboBox Name="SaveCopies" FontSize="13" Height="36" ToolTip="Escolha a data do progresso que deseja restaurar."/>
          <Button Name="BackupSave" Grid.Column="1" Height="36" FontSize="13" Padding="5,0" Margin="7,0,0,0" Content="Criar cópia" Background="#173D46" Foreground="#63F1EF"/>
@@ -372,6 +373,25 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
     <StackPanel>
      <TextBlock Name="TestResults" Foreground="#6FF7F5" TextWrapping="Wrap" FontSize="14" LineHeight="23" Text="Lendo sessões recentes…"/>
      <TextBlock Foreground="#C8C1D8" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,7,0,0" Text="Use os três perfis sem alterar as opções. Jogue o mesmo trecho por 2 minutos com o jogo em primeiro plano. Saia entre os testes. O resumo usa resultados desta versão, placa e driver."/>
+    </StackPanel>
+   </Border>
+   <DockPanel Margin="0,0,0,9">
+    <Button Name="CheckRuns" DockPanel.Dock="Right" Content="Conferir agora" Height="34" FontSize="13" Padding="14,0" Background="#166170"/>
+    <TextBlock Text="Estabilidade" FontSize="19" FontWeight="Bold" VerticalAlignment="Center"/>
+   </DockPanel>
+   <Border Background="#14192E" CornerRadius="10" BorderBrush="#303552" BorderThickness="1" Padding="15,13" Margin="0,0,0,18">
+    <StackPanel>
+     <UniformGrid Columns="3" Rows="1">
+      <StackPanel Margin="0,0,9,0"><TextBlock Text="INÍCIOS SEGUIDOS" Foreground="#BCB7D6" FontSize="11"/><TextBlock Name="StartsValue" FontSize="22" FontWeight="SemiBold" Foreground="#F1EEFF" Margin="0,4,0,6" Text="—"/><ProgressBar Name="StartsBar" Height="4" Maximum="10" Background="#2B3050" Foreground="#BD89FF" BorderThickness="0"/></StackPanel>
+      <StackPanel Margin="9,0"><TextBlock Text="SEM MODS" Foreground="#BCB7D6" FontSize="11"/><TextBlock Name="CleanValue" FontSize="22" FontWeight="SemiBold" Foreground="#F1EEFF" Margin="0,4,0,6" Text="—"/><ProgressBar Name="CleanBar" Height="4" Maximum="7200" Background="#2B3050" Foreground="#55F2E8" BorderThickness="0"/></StackPanel>
+      <StackPanel Margin="9,0,0,0"><TextBlock Text="COM OS DOIS MODS" Foreground="#BCB7D6" FontSize="11"/><TextBlock Name="ModsValue" FontSize="22" FontWeight="SemiBold" Foreground="#F1EEFF" Margin="0,4,0,6" Text="—"/><ProgressBar Name="ModsBar" Height="4" Maximum="7200" Background="#2B3050" Foreground="#FF70C2" BorderThickness="0"/></StackPanel>
+     </UniformGrid>
+     <TextBlock Name="RunNote" TextWrapping="Wrap" LineHeight="19" Margin="0,13,0,0" FontSize="13" Foreground="#9AF3EF" Text="Confira até 30 partidas recentes desta versão, placa e driver. A leitura é feita neste PC."/>
+     <TextBlock Text="Para contar uma abertura, jogue 30 s em primeiro plano e saia normalmente. Para medir a sessão mais longa, ative o registro de quadros e jogue por 2 h com a janela ativa. Repita com Ciano noturno e Diagnóstico de quadros." TextWrapping="Wrap" Margin="0,7,0,11" LineHeight="18" FontSize="13" Foreground="#CEC9E0"/>
+     <DockPanel>
+      <Button Name="ExportRuns" Content="Exportar validação" DockPanel.Dock="Right" FontSize="13" Height="36" Padding="12,0" Background="#393051" IsEnabled="False" Margin="15,0,0,0"/>
+      <TextBlock TextWrapping="Wrap" Text="O arquivo inclui placa, driver e resultados. Saves, caminhos e logs ficam no PC." Foreground="#AEA7C6" FontSize="12" LineHeight="17" VerticalAlignment="Center"/>
+     </DockPanel>
     </StackPanel>
    </Border>
    <DockPanel Name="GraphicsTitle" Margin="0,0,0,10">

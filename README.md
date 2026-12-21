@@ -1,6 +1,8 @@
-# Dimas Vodka 0.9.0 Beta
+# Dimas Vodka 0.9.1 Beta
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v0.9.0-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v0.9.1-beta/Dimas-Vodka.exe)
+
+**Já usa a beta?** Feche o jogo e clique em **Verificar atualização** no painel. Salve as opções antes de confirmar. O programa busca apenas o que mudou.
 
 **AMD e NVIDIA usam o mesmo instalador.** Basta baixar o EXE. A beta tem pasta, atalho e atualizações próprios. Quem já usa a versão principal pode entrar na beta sem baixar outro instalador.
 
@@ -55,7 +57,7 @@ Para medir, mantenha o jogo em primeiro plano e feche o F4. Em **Meu PC**, consu
 - Em **Perfis**, mantenha o carregamento **Antecipado** para começar. Os modos **Sob demanda** podem causar pausas na primeira visita a uma área. A opção com histórico reaproveita o que já apareceu nas sessões anteriores.
 - Em **Perfis**, a leitura de controle em **Automático** usa SDL3 quando disponível. Se houver comandos duplicados, experimente **XInput**. Também dá para escolher o comportamento do touchpad e desativar gatilhos adaptáveis. Reinicie o jogo para testar.
 - Deixe os dois controles em **Memória** no modo automático. Os limites manuais são experimentais e podem reduzir detalhes ou causar pausas.
-- Em **Perfis → Progresso da campanha**, use **Criar cópia**. Para voltar a uma data, feche o jogo, selecione a cópia e clique em **Restaurar**. O painel também guarda o progresso substituído para permitir desfazer a troca. Antes de abrir uma DLL ou ASI selecionada, a beta faz uma cópia local quando encontra progresso diferente. Mantenha uma cópia independente para se proteger de perda do disco.
+- Em **Perfis → Progresso da campanha**, a cópia automática vem ligada. Antes de jogar, o painel confere se algo mudou e só então guarda outra cópia. Com DLL ou ASI, a proteção continua ativa mesmo em modo manual. Para guardar uma cópia agora, clique em **Criar cópia**. Para voltar a uma data, feche o jogo, selecione a cópia e clique em **Restaurar**. O painel também guarda o progresso substituído para permitir desfazer a troca. Antes de abrir uma DLL ou ASI selecionada, a beta faz uma cópia local quando encontra progresso diferente. Mantenha uma cópia independente para se proteger de perda do disco.
 - **Mods → Criar tema** gera um ZIP com uma cor para o F4. É possível fixar uma versão de mod, voltar à anterior e jogar uma vez sem mods. Veja o [guia de mods](MODS.md).
 - **Ctrl+1 a Ctrl+6** alternam as abas. **Ctrl+F** busca opções e **Ctrl+S** salva. Com controle XInput, use LB e RB para as abas, direcional para navegar, A para confirmar e B para voltar.
 - A abertura Night Drive pode ser pulada ou revista. A barra de 0 a 100 acompanha a abertura. Use **Pausar** para reduzir o movimento.
@@ -67,3 +69,7 @@ A beta recebe as suas próprias atualizações. O [canal principal](https://gith
 Os dois mods incluídos acompanham o painel. Para conferir novas versões do catálogo, abra **Mods → Ver novidades** e escolha quais instalar. Para jogar sem internet use os recursos já instalados.
 
 [Histórico](CHANGELOG.md) · [Roadmap até a 1.0](ROADMAP.md) · [122 opções](OPCOES.md) · [Testes e limitações](VALIDACAO.md) · [FPS medidos](RESULTADOS.md) · [Desenvolvimento e licenças](DESENVOLVIMENTO.md)
+
+## Conferir partidas longas
+
+Na aba **Meu PC**, role até **Estabilidade** e clique em **Conferir agora**. As barras mostram os inícios seguidos e o melhor tempo individual com e sem os dois mods de referência. Quando quiser enviar os dados de teste, use **Exportar validação** e compartilhe somente o JSON após revisá-lo. A [explicação dos contadores](VALIDACAO.md#estabilidade-no-painel) mostra o que fica fora do cálculo.

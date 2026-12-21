@@ -62,6 +62,38 @@ try{
     $ok=Get-RecentSessions $root $gpu
     Check ($ok.Summary.primeiroPlano -eq 6 -and $ok.Summary.filaDeSavesConcluida -and $ok.Summary.janelasComGeracao -eq 6 -and $ok.Summary.quadrosGeradosConfirmados -eq 1200) 'Contagem em foco e fila de gravações'
     Check ($ok.Tests.fg -and (Format-TestResults $ok.Tests) -match 'Qualidade FSR' -and (Format-SessionSummary $ok.Summary) -match '1200 quadros extras') 'Nome do provedor na comparação e contagem de geração'
+    Check ($null -eq $ok.Summary.atividadeDeSaves) 'Sessão antiga não tem contadores de save'
+    $event='INFO DIMAS_SAVE_V1 commits=3 archive_commits=1 archive_reads=2 failures=0'
+    Check (!(Read-SaveActivity ($event+' caminho=segredo'))) 'Linha de save com dados a mais'
+    Check (!(Read-SaveActivity ($event.Replace('commits=3','commits=0')))) 'Contagem de campanha acima do total'
+    Check (!(Read-SaveActivity ($event.Replace('reads=2','reads=-1')))) 'Leitura de campanha negativa'
+    [IO.File]::WriteAllText($path,$foreground.Replace('game save:',"$event`ngame save:"))
+    $saved=Get-RecentSessions $root $gpu
+    $counts=$saved.Summary.atividadeDeSaves
+    Check ($counts.gravacoes -eq 3 -and $counts.gravacoesDaCampanha -eq 1 -and $counts.leiturasDaCampanha -eq 2 -and $saved.Tests.fg) 'Contadores privados do motor'
+    Check ((Format-SessionSummary $saved.Summary) -match 'Gravações concluídas 1') 'Detalhes da gravação'
+    [IO.File]::WriteAllText($path,$foreground+"`n"+$event.Replace('archive_commits=1','archive_commits=0'))
+    $zero=Get-RecentSessions $root $gpu
+    Check ((Format-SessionSummary $zero.Summary) -match 'Nenhuma gravação de campanha confirmada') 'Perfil gravado sem save de campanha'
+    [IO.File]::WriteAllText($path,$event.Replace('failures=0','failures=1')+"`n"+$foreground)
+    $badSave=Get-RecentSessions $root $gpu
+    Check ($badSave.Summary.encerramento -eq 'gravacao' -and $badSave.Summary.atividadeDeSaves.falhas -eq 1 -and !$badSave.Tests.fg) 'Erro de gravação ignorado'
+    $metaFile=[IO.File]::ReadAllText("$prefix.json")
+    $tracked=$metaFile|ConvertFrom-Json
+    $tracked | Add-Member -NotePropertyName tracking -NotePropertyValue 1
+    [IO.File]::WriteAllText("$prefix.json",($tracked|ConvertTo-Json))
+    [IO.File]::WriteAllText($path,$foreground.Replace('game save:',"$event`ngame save:"))
+    foreach($code in @('','1','-1073741819','0abc','000','2447483648','0')){
+        [IO.File]::WriteAllText("$prefix.exit",$code)
+        $t=Get-RecentSessions $root $gpu
+        Check ($t.Summary.encerramentoConfirmado -eq ($code -ceq '0')) "Código de saída aceito incorretamente $code"
+        if($code -ceq '0'){Check ($t.Tests.fg -and $t.Summary.codigoDeSaida -eq 0) 'Saída confirmada ausente'}
+        else{Check (!$t.Tests.fg) "Código de saída incorreto na comparação $code"}
+    }
+    [IO.File]::WriteAllText($path,$foreground)
+    Check (!(Get-RecentSessions $root $gpu).Tests.fg) 'Saída sem confirmação do motor'
+    [IO.File]::Delete("$prefix.exit")
+    [IO.File]::WriteAllText("$prefix.json",$metaFile)
     foreach($status in 'background','unknown','mixed'){
         [IO.File]::WriteAllText($path,$foreground.Replace('focus=active',"focus=$status"))
         $bg=Get-RecentSessions $root $gpu

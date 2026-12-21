@@ -19,16 +19,19 @@ function Start-LocalTest($exe,$arguments,$dir){
     }
     [Diagnostics.Process]::Start($info)
 }
-function Check-Startup([bool]$wrong){
+function Check-Startup([bool]$wrong,[int]$code=0){
     $nonce='Local\DV-F4-'+[guid]::NewGuid().ToString('N')
     $exit=[Threading.EventWaitHandle]::new($false,'ManualReset',$nonce)
     $engine=$panel=$null
     try{
         $origin=if($wrong){"$work\outra"}else{$runtime}
-        $engine=Start-LocalTest "$origin\vodka.exe" $nonce $origin
-        $panel=Start-LocalTest "$work\Painel.exe" "$($engine.Id) 0" $work
+        $id=(Get-Date -Format 'yyyyMMdd-HHmmss-fff')+'-modo2'
+        $target="$work\resultados\$id"
+        [IO.File]::WriteAllText("$target.pending",'Aguardando')
+        $engine=Start-LocalTest "$origin\vodka.exe" "$nonce $code" $origin
+        $panel=Start-LocalTest "$work\Painel.exe" "$($engine.Id) 0 $id" $work
         if($wrong){
-            if(!$panel.WaitForExit(4000) -or $panel.ExitCode -ne 2){throw 'Outra instalação aceita.'}
+            if(!$panel.WaitForExit(4000) -or $panel.ExitCode -ne 2 -or [IO.File]::Exists("$target.exit")){throw 'Outra instalação aceita.'}
             return
         }
         $started=$false
@@ -50,10 +53,11 @@ function Check-Startup([bool]$wrong){
         if($engine -and !$engine.WaitForExit(5000)){throw 'O processo de teste não encerrou.'}
         if($panel -and !$panel.WaitForExit(5000)){throw 'O F4 permaneceu aberto após a saída.'}
     }
-    if($engine.ExitCode -ne 0 -or $panel.ExitCode -ne 0){throw 'Falha no encerramento do processo de teste.'}
+    if([IO.File]::ReadAllText("$target.exit") -cne [string]$code){throw 'Status de saída incorreto.'}
+    if($engine.ExitCode -ne $code -or $panel.ExitCode -ne 0){throw 'Falha no encerramento do processo de teste.'}
 }
 try{
-    foreach($path in $work,$cfg,"$work\outra","$work\Mods"){[void][IO.Directory]::CreateDirectory($path)}
+    foreach($path in $work,$cfg,"$work\outra","$work\Mods","$work\resultados"){[void][IO.Directory]::CreateDirectory($path)}
     Copy-Item "$project\Padrao\settings.ini" $cfg
     Copy-Item "$project\Padrao\bindings.ini" $runtime
     Copy-Item "$project\opcoes.json","$project\logo.png" $work
@@ -64,7 +68,7 @@ using System.Threading;
 class LocalFixture {
     static int Main(string[] args){
         using(var quit=EventWaitHandle.OpenExisting(args[0])){
-            return quit.WaitOne(9000) ? 0 : 1;
+            return quit.WaitOne(9000) ? int.Parse(args[1]) : 1;
         }
     }
 }
@@ -74,6 +78,7 @@ class LocalFixture {
     if($LASTEXITCODE){throw 'Compilação do processo de teste'}
     Copy-Item "$runtime\vodka.exe" "$work\outra"
     for($i=0;$i -lt $Repeticoes;$i++){Check-Startup $false}
+    Check-Startup $false -code 17
     Check-Startup $true
     "F4 • $Repeticoes inícios e encerramentos locais, instalação incorreta recusada"
 }finally{

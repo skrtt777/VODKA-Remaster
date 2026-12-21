@@ -43,14 +43,17 @@ sealed class Painel : Form {
     public DateTime stamp;
     public double baseRate,outRate;
     public string scale,scaleVersion,generator,fgVersion,reflex,vram,budget,fallback;
-    public string focus,antiLag;
+    public string focus,antiLag,gameplay;
     public bool preparing,lightScene,unavailablePipeline,hasCounts;
     public bool Away{get{return focus=="background"||focus=="mixed";}}
-    public bool Playable{get{return hasCounts&&focus=="active"&&!preparing&&!lightScene&&!unavailablePipeline;}}
+    public bool Playable{get{return hasCounts&&focus=="active"&&gameplay=="playing"&&!preparing&&!lightScene&&!unavailablePipeline;}}
     public string SceneLabel{
        get{
           if(Away)return "SEM FOCO";
           if(preparing)return "PREPARANDO";
+          if(gameplay=="inactive")return "MENU / PAUSA";
+          if(gameplay=="mixed")return "TRANSIÇÃO";
+          if(gameplay!="playing")return "CENA INCERTA";
           if(lightScene)return "CENA LEVE";
           if(unavailablePipeline)return "DESCARTES";
           return "";
@@ -85,6 +88,7 @@ sealed class Painel : Form {
        return new GpuWindow{
           stamp=time,baseRate=rendered,outRate=shown,
           focus=Token(fields,"focus","active|background|mixed"),
+          gameplay=Token(fields,"gameplay","playing|inactive|mixed"),
           antiLag=Token(fields,"antilag","on|off"),
           hasCounts=validDraws&&making!="unknown"&&drops!="unknown",
           preparing=making!="0"&&making!="unknown",lightScene=validDraws&&draws<3000,
@@ -1690,11 +1694,11 @@ sealed class Painel : Form {
     if(t.CurrentGpu()!=null)throw new Exception("Linha incompleta");
     File.AppendAllText(t.logPath,"\n");t.ReadGpuLog();
     var item=t.CurrentGpu();
-    string active=report+" focus=active min_draws=3870.00 making=0 dropped=0 antilag=on";
+    string active=report+" gameplay=playing focus=active min_draws=3870.00 making=0 dropped=0 antilag=on";
     var fresh=GpuWindow.Parse(active,DateTime.UtcNow);
     if(!fresh.Playable||fresh.SceneLabel!=""||fresh.antiLag!="on"||item==null||item.Playable||GpuWindow.Parse(report+" focus=active",DateTime.UtcNow).Playable)
        throw new Exception("Estado de jogo ativo");
-    foreach(string scene in new[]{"focus=background","focus=mixed","min_draws=240.80","making=1","dropped=2"}){
+    foreach(string scene in new[]{"gameplay=inactive","gameplay=mixed","gameplay=unknown","focus=background","focus=mixed","min_draws=240.80","making=1","dropped=2"}){
        string key=scene.Split('=')[0];
        var hidden=GpuWindow.Parse(Regex.Replace(active,@"\b"+key+@"=\S+",scene),DateTime.UtcNow);
        if(hidden.Playable||hidden.SceneLabel.Length==0)throw new Exception("Cena inválida "+scene);
@@ -1806,6 +1810,22 @@ sealed class Painel : Form {
     attempts=0;
     if(MatchRuntime(target,()=>{attempts++;return null;},ms=>false)||attempts!=60)
        throw new Exception("Prazo de inicialização");
+ }
+ // Retain only the process exit status for this exact launch. A teardown
+ // message precedes process exit and cannot establish a successful return.
+ static void SaveExitCode(string session,Process engine){
+    if(!Regex.IsMatch(session??"",@"\A[0-9]{8}-[0-9]{6}-[0-9]{3}-modo[0-3]\z"))return;
+    try{
+       var dir=Path.Combine(home,"resultados");
+       if(!engine.HasExited||(File.GetAttributes(dir)&FileAttributes.ReparsePoint)!=0)return;
+       string file=Path.Combine(dir,session);
+       if(!File.Exists(file+".pending"))return;
+       byte[] value=Encoding.ASCII.GetBytes(engine.ExitCode.ToString(CultureInfo.InvariantCulture));
+       using(var outFile=new FileStream(file+".exit",FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+          outFile.Write(value,0,value.Length);
+          outFile.Flush(true);
+       }
+    }catch(Exception){Log("Não foi possível confirmar a saída do motor.");}
  }
  [STAThread] static void Main(string[] args){
    string stage="preparar janela";
@@ -1982,7 +2002,10 @@ sealed class Painel : Form {
           using(var f=new Painel(p,Path.Combine(runner,"bindings.ini"),home,Path.Combine(profile,@"7952987A\settings.ini"))){
              stage="monitorar a partida";
              if(args.Length==2&&args[1]=="preview")f.CheckPanel();
+             // Keep the verified process handle until its exit code is read.
+             GC.KeepAlive(p.Handle);
              Application.Run();
+             if(args.Length==3)SaveExitCode(args[2],p);
           }
        }
      }

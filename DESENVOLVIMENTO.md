@@ -29,9 +29,11 @@ Em uma máquina sem partida em curso, rode as verificações na pasta do projeto
 python -I -B -X utf8 auditar_opcoes.py --upstream upstream --conferir-matriz
 python -B -X utf8 teste_metricas.py
 .\tests\progresso.ps1
+.\tests\recuperacao.ps1
 .\tests\inicio.ps1
 .\tests\graficos.ps1
 .\tests\desempenho.ps1
+.\tests\estabilidade.ps1
 .\tests\transacao.ps1
 .\tests\mods.ps1
 .\tests\temas.ps1
@@ -53,8 +55,8 @@ Use `Arquivos/runtime` do ZIP obtido com `--fontes` como origem de `runtime`. Co
 
 ~~~powershell
 python -X utf8 Empacotar.py
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.9.0.zip -Teste
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.9.0.zip
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.9.1.zip -Teste
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.9.1.zip
 ~~~
 
 O instalador de teste usa um arquivo de marcação local no lugar do jogo. A abertura do F4 tem um ensaio com processos descartáveis e sem janela. Para a partida, o F4 confirma que o processo corresponde ao motor da sua própria instalação com [QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew). Isso evita depender de [MainModule](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.mainmodule?view=netframework-4.8.1) durante o carregamento.
@@ -63,7 +65,7 @@ Se o motor, `runtime` e `motores` estiverem em outra raiz, defina `REMASTER_BUIL
 
 ## Atualização incremental
 
-A versão publicada é numérica dentro do aplicativo. A beta usa a tag `v0.9.0-beta`, com o arquivo `Dimas-Vodka.exe`. O índice da ramificação `beta` contém os intervalos comprimidos e hashes dos arquivos de programa e de `Instalar.ps1`. A 0.5.7 valida o índice, reaproveita arquivos idênticos e baixa as diferenças. O instalador verificado recebe `-SomenteNova` e não altera uma beta já instalada. O canal `main` continua separado. Os perfis, mods locais, controles, saves e caches não entram no índice.
+A versão publicada é numérica dentro do aplicativo. A beta usa a tag `v0.9.1-beta`, com o arquivo `Dimas-Vodka.exe`. O índice da ramificação `beta` contém os intervalos comprimidos e hashes dos arquivos de programa e de `Instalar.ps1`. A 0.5.7 valida o índice, reaproveita arquivos idênticos e baixa as diferenças. O instalador verificado recebe `-SomenteNova` e não altera uma beta já instalada. O canal `main` continua separado. Os perfis, mods locais, controles, saves e caches não entram no índice.
 
 O mantenedor gera o índice com `Assinar-Versao.ps1 -Pacote` usando a chave não exportável instalada. Confira a identidade pública e o arquivo da versão antes de publicar o índice. Para a simulação de atualização, mantenha o EXE, o índice e o código da mesma compilação no diretório de trabalho. Use `.\tests\atualizacao.ps1 -Anterior CAMINHO` com o pacote anterior extraído e `-Online` após publicar. O teste usa arquivos pessoais fictícios.
 

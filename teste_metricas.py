@@ -36,6 +36,9 @@ fn main(){
  assert not batches(log,trace,True)
  trace.write_text('batch,interval_us\n2,15200\n2,15655\n')
  assert len(batches(log,trace,True))==1
+ for state in ('inactive','mixed','unknown','invalid','playing'):
+    log.write_text(line.replace('min_draws=3000','min_draws=3659')+'2 gameplay='+state+'\n')
+    assert bool(batches(log,trace,True))==(state=='playing')
  for old,new in [('min_draws=3000','min_draws=2999'),('dropped=0','dropped=1'),('making=0','making=1'),('window_ms=5000','window_ms=6501'),('p99_ms=50','p99_ms=nan')]:
     log.write_text(line.replace(old,new)+'2\n')
     assert not batches(log,trace,True)

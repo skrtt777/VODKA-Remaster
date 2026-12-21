@@ -137,8 +137,8 @@ function Sync-Video($o){
 }
 function Get-LastSave([int]$id){
     $data=Get-ProfileDir $id
-    $save=Get-ChildItem -LiteralPath "$data\7952987A\saves" -Filter 'manifest' -Recurse -File -ErrorAction SilentlyContinue|Where-Object {$_.FullName -match '\\SARC\d+~'}|Sort-Object LastWriteTime -Descending|Select-Object -First 1
-    if($save){return $save.LastWriteTime.ToString('dd/MM/yyyy   HH:mm')}
+    $save=Get-LastCampaignWrite "$data\7952987A"
+    if($save){return $save.ToString('dd/MM/yyyy   HH:mm')}
     return 'Sem save identificado'
 }
 $script:edits=@{}
@@ -160,7 +160,15 @@ function Confirm-RequestedGraphics($o){
     if($ini.neural_rendering -eq 'on' -and $o.Scale -eq 4){throw 'A renderização neural exige um ampliador de imagem.'}
 }
 function Write-SessionMetadata($o){
+    $native=($env:LARP_NO_MODS -eq '0')
+    $references=$false
+    if(!$native -and $script:hasDataMods -and $script:modPlan.data.Count -eq 2 -and $env:REMASTER_HUD_THEME -eq 'cyan' -and $env:REMASTER_DIAGNOSTICS -eq '1'){
+        $ids=@($script:modPlan.data.Values|ForEach-Object {$_.Id+'@'+$_.Version})
+        $references=($ids -contains 'dimas-ciano@1.0.0' -and $ids -contains 'dimas-telemetria@1.0.0')
+    }
     $meta=[ordered]@{
+        tracking=2
+        referenceMods=$references
         version=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         gpu=$script:graphics.GPU.Name
         driver=$script:graphics.GPU.Driver
@@ -170,7 +178,7 @@ function Write-SessionMetadata($o){
         pipelineMode=[int]$o.PipelineMode
         cardMiB=$cardMiB[[int]$o.CardBudget]
         streamMiB=$streamMiB[[int]$o.StreamBudget]
-        mods=(!$script:skipNativeMods -and (([IO.File]::Exists("$PSScriptRoot\mods-ativos.txt") -and (Get-Item "$PSScriptRoot\mods-ativos.txt").Length -gt 0) -or $script:hasDataMods))
+        mods=($native -or [bool]$script:hasDataMods)
         resolution=$res[$o.Resolution]
     }
     [IO.File]::WriteAllText("$script:runFile.json",($meta|ConvertTo-Json -Compress))
@@ -293,10 +301,7 @@ function Start-Campaign($o){
     Save-LocalProfile $o $settings
     Select-Engine
     Set-NativeModSelection $settings $PSScriptRoot $runner $script:runFile $script:skipNativeMods
-    if($settings.LARP_NO_MODS -eq '0' -and $o.Campaign -eq 0){
-        try{[void](New-ProgressBackup $PSScriptRoot -IfChanged)}
-        catch{throw 'Não foi possível proteger os saves antes de carregar DLL ou ASI. Confira o espaço e a pasta de progresso ou use Sem mods.'}
-    }
+    if($o.Campaign -eq 0){[void](Protect-Campaign $PSScriptRoot ($settings.LARP_NO_MODS -eq '0'))}
     [IO.File]::Copy("$runner\data\7952987A\settings.ini","$script:runFile.ini")
     foreach($n in 'LARP_FRAME_GENERATION','LARP_FRAME_GENERATOR','LARP_DISPLAY_MODE','LARP_UPSCALER_SCALE','LARP_UPSCALER','LARP_FRAME_RATE'){
         if($n -eq 'LARP_FRAME_RATE' -and $settings[$n] -eq '1000'){continue}
@@ -323,7 +328,7 @@ function Start-Campaign($o){
         $p=Start-Process -FilePath $exe -WorkingDirectory $runner -ArgumentList $runArguments -RedirectStandardOutput "$PSScriptRoot\saida.log" -RedirectStandardError "$PSScriptRoot\jogo.log" -PassThru
     }finally{[Environment]::SetEnvironmentVariable("REMASTER_PLAY_TICK",$null,"Process")}
     if([IO.File]::Exists("$PSScriptRoot\Painel.exe")){
-        Start-Process -FilePath "$PSScriptRoot\Painel.exe" -WorkingDirectory $PSScriptRoot -ArgumentList "$($p.Id) $($o.Campaign)" -WindowStyle Hidden
+        Start-Process -FilePath "$PSScriptRoot\Painel.exe" -WorkingDirectory $PSScriptRoot -ArgumentList "$($p.Id) $($o.Campaign) $([IO.Path]::GetFileName($script:runFile))" -WindowStyle Hidden
     }
     return $p.Id
 }

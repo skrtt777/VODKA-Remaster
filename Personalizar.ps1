@@ -312,6 +312,87 @@ function Show-Hardware($hw){
 }
 Read-Advanced
 Read-Extras
+$script:runReview=$null
+$script:reviewJob=$null
+function Show-StabilityReview($report){
+    $script:runReview=$report
+    $win.FindName('ExportRuns').IsEnabled=[bool]($report -and $report.sessoes.Count)
+    foreach($entry in @(@('Starts',$report.aberturasSeguidas),@('Clean',$report.maiorSemModsSegundos),@('Mods',$report.maiorComModsSegundos))){
+        $v=[int]$entry[1]
+        $name=$entry[0]
+        $bar=$win.FindName($name+'Bar')
+        $bar.Value=[math]::Min([double]$v,$bar.Maximum)
+        $win.FindName($name+'Value').Text=if(!$report){'—'}
+        elseif($name -eq 'Starts'){if($v -ge 10){"$v  ✓"}else{"$v / 10"}}
+        elseif($v -ge 7200){"$([math]::Floor($v/60)) min  ✓"}
+        else{"$([math]::Floor($v/60)) / 120 min"}
+    }
+    $win.FindName('RunNote').Text=if(!$report){'Lendo os registros do jogo…'}
+    elseif(!$report.sessoes.Count){'Ainda não há partidas desta versão, placa e driver. Jogue uma partida e confira de novo.'}
+    else{
+        $last=switch($report.sessoes[0].estado){
+            'confirmada'{'Saída confirmada.'}
+            'falha'{'Falha ao executar o jogo. Confira os detalhes da partida.'}
+            'erro-save'{'Erro de gravação. Confira os saves em Perfis.'}
+            'adaptador'{'O driver ou a placa usada pelo jogo foi diferente.'}
+            'perfil'{'Confira a resolução e o perfil escolhidos.'}
+            'intervalos'{'Registro de quadros incompleto.'}
+            'sequencia'{'Houve uma lacuna no registro de quadros.'}
+            'curta'{'Jogue por mais tempo com a janela em primeiro plano.'}
+            default{'Saída sem confirmação. Feche o jogo e confira novamente.'}
+        }
+        "Sessões $($report.sessoes.Count)   ·   Falhas $($report.falhas)   ·   Sem validação $($report.naoConfirmadas)`nÚltima partida    $last"
+    }
+}
+function Complete-StabilityReview {
+    if(!$script:reviewJob -or !$script:reviewJob.work.IsCompleted){return}
+    $runTimer.Stop()
+    try{
+        $data=$script:reviewJob.job.EndInvoke($script:reviewJob.work)
+        if($data.Count -ne 1 -or $data[0].tipo -ne 'Dimas-Vodka-estabilidade-1'){throw 'Sem resultados'}
+        Show-StabilityReview $data[0]
+    }catch{$win.FindName('RunNote').Text='Confira se a placa e o driver aparecem em Meu PC. Feche o jogo antes de tentar novamente.'}
+    finally{
+        $script:reviewJob.job.Dispose()
+        $script:reviewJob=$null
+        $win.FindName('CheckRuns').IsEnabled=$true
+    }
+}
+$runTimer=[Windows.Threading.DispatcherTimer]::new()
+$runTimer.Interval=[TimeSpan]::FromMilliseconds(200)
+$runTimer.Add_Tick({Complete-StabilityReview})
+$win.FindName('CheckRuns').Add_Click({
+    if($script:reviewJob){return}
+    Show-StabilityReview $null
+    $this.IsEnabled=$false
+    $reader=[PowerShell]::Create()
+    try{
+        [void]$reader.AddCommand("$PSScriptRoot\Estabilidade.ps1").AddArgument($PSScriptRoot).AddArgument($script:graphics.GPU)
+        $script:reviewJob=@{job=$reader;work=$reader.BeginInvoke()}
+        $runTimer.Start()
+    }catch{
+        $reader.Dispose()
+        $script:reviewJob=$null
+        $this.IsEnabled=$true
+        $win.FindName('RunNote').Text='Não foi possível abrir o relatório. Reabra o Dimas Vodka.'
+    }
+})
+$win.Add_Closed({
+    $runTimer.Stop()
+    if($script:reviewJob){$script:reviewJob.job.Dispose();$script:reviewJob=$null}
+})
+$win.FindName('ExportRuns').Add_Click({
+    try{
+        if(!$script:runReview -or !$script:runReview.sessoes.Count){return}
+        $picker=[Microsoft.Win32.SaveFileDialog]::new()
+        $picker.Filter='Validação de estabilidade (*.json)|*.json'
+        $picker.FileName='Dimas-Vodka-estabilidade.json'
+        if($picker.ShowDialog($win)){
+            Write-LocalText $picker.FileName ($script:runReview|ConvertTo-Json -Depth 6)
+            $win.FindName('RunNote').Text='Resumo salvo. Você pode enviar apenas esse JSON a quem vai analisar os testes.'
+        }
+    }catch{[void][Windows.MessageBox]::Show($win,'Não foi possível salvar. Escolha uma pasta em que você possa gravar.','Dimas Vodka')}
+})
 $win.FindName('ExportReport').Add_Click({
     try{
         $picker=[Microsoft.Win32.SaveFileDialog]::new()

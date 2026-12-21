@@ -58,6 +58,7 @@ function Read-Index([string]$ref="beta") {
     foreach($required in 'versao.txt','Menu.ps1','Campanha.ps1','Progresso.ps1','Transacao.ps1','Diagnostico.ps1','Atualizar.ps1','assinatura.pub','motores/remaster.exe'){
         if(!$seen.ContainsKey($required)){throw "Pacote incompleto: $required"}
     }
+    if([version]$index.version -ge [version]'0.9.1' -and !$seen['Estabilidade.ps1']){throw 'O pacote não contém o verificador de partidas.'}
     return $index
 }
 function Get-CurrentVersion {return [version]([IO.File]::ReadAllText("$root\versao.txt").Trim())}

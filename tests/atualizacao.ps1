@@ -19,12 +19,15 @@ try{
         Write-LocalText "$base\versao.txt" '0.5.6'
         Copy-Item "$repo\assinatura.pub" $base
     }
-    $protected='runtime\data\7952987A\saves\teste','runtime\data\7952987A\settings.ini','runtime\bindings.ini','preferencias.json','Mods\meu.asi','Mods\selecionados.json','mods-ativos.txt','Perfis\teste.json','Backups\Progresso\20261221-100000-aa21234567\saves\reserva','runtime\data\7952987A\storage\local','jogo.txt'
+    $installedVersion=[IO.File]::ReadAllText("$base\versao.txt").Trim()
+    $fromBeta=$Anterior -and [version]$installedVersion -ge [version]'0.9.0'
+    $updater=if($fromBeta){"$base\Atualizar.ps1"}else{"$repo\Atualizar.ps1"}
+    $protected='Backups\Progresso\preferencia.txt','Perfis\pessoal.json','favoritos.json','resultados\20261221-100000-001-modo1.exit','runtime\data\7952987A\saves\teste','runtime\data\7952987A\settings.ini','runtime\bindings.ini','preferencias.json','Mods\meu.asi','Mods\selecionados.json','mods-ativos.txt','Perfis\teste.json','Backups\Progresso\20261221-100000-aa21234567\saves\reserva','runtime\data\7952987A\storage\local','jogo.txt'
     foreach($f in $protected){Write-LocalText "$base\$f" "preservar-$f"}
     $index=Join-Path $repo 'atualizacao.json'
     $installer=Join-Path $repo 'Dimas-Vodka.exe'
     $version=[IO.File]::ReadAllText("$repo\versao.txt").Trim()
-    $source=[IO.File]::ReadAllText("$repo\Atualizar.ps1")
+    $source=[IO.File]::ReadAllText($updater)
     $script:fixture=@{exe=$installer;index=$index;fail=''}
     $transport=@"
 function Read-Remote([string]`$url,[long]`$start=-1,[long]`$count=0,[long]`$total=0){
@@ -48,17 +51,17 @@ function Read-Remote([string]`$url,[long]`$start=-1,[long]`$count=0,[long]`$tota
 "@
     $scriptFile="$base\simular.ps1"
     $code=$source.Substring(0,$source.IndexOf('function Read-Remote'))+$transport+"`n"+$source.Substring($source.IndexOf('function Read-Index'))
-    Copy-Item "$repo\Transacao.ps1" $base
+    if(!$fromBeta){Copy-Item "$repo\Transacao.ps1" $base}
     [IO.File]::WriteAllText($scriptFile,$code,[Text.UTF8Encoding]::new($true))
     $result=& $scriptFile
     Check ($result.available -and $result.version -eq $version) 'A versão beta não foi identificada'
     foreach($kind in 'index','cancel','payload'){
         $fixture.fail=$kind
         Reject {& $scriptFile -Instalar $version} $kind
-        Check ([IO.File]::ReadAllText("$base\versao.txt").Trim() -eq '0.5.6') 'Alterou versão após falha'
+        Check ([IO.File]::ReadAllText("$base\versao.txt").Trim() -eq $installedVersion) 'Alterou versão após falha'
     }
     $fixture.fail=''
-    if($Online){Copy-Item "$repo\Atualizar.ps1" $scriptFile}
+    if($Online){Copy-Item -LiteralPath $updater -Destination $scriptFile}
     $progress=@{total=0;received=0;installing=$false}
     $installed=& $scriptFile -Instalar $version -Progresso $progress
     Check ($installed.version -eq $version -and $installed.bytes -eq $progress.total) 'Migração incompleta'

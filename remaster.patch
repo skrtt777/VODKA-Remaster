@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 0ad2988..df363e6 100644
+index 0ad2988..ba85717 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -241,7 +241,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
@@ -7,12 +7,12 @@ index 0ad2988..df363e6 100644
  [[package]]
  name = "larp"
 -version = "0.8.1"
-+version = "0.9.0"
++version = "0.9.1"
  dependencies = [
   "anyhow",
   "blake3",
 diff --git a/apps/larp/Cargo.toml b/apps/larp/Cargo.toml
-index 842a2e9..68c4c49 100644
+index 842a2e9..2fdb72c 100644
 --- a/apps/larp/Cargo.toml
 +++ b/apps/larp/Cargo.toml
 @@ -1,7 +1,7 @@
@@ -20,7 +20,7 @@ index 842a2e9..68c4c49 100644
  name = "larp"
  description = "Command-line front end: inspect, census, convert, run."
 -version = "0.8.1"
-+version = "0.9.0"
++version = "0.9.1"
  edition.workspace = true
  rust-version.workspace = true
  license.workspace = true
@@ -340,10 +340,27 @@ index c100b32..2cf9174 100644
              handle: std::ptr::null_mut(),
              gap: false,
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index 9b57c63..78f3e08 100644
+index 9b57c63..cf91f18 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
-@@ -2513,6 +2513,11 @@ pub(crate) fn offline_host() -> Result<&'static Host, &'static str> {
+@@ -2128,6 +2128,16 @@ pub fn on_report(report: fn()) {
+     ON_REPORT.lock().unwrap_or_else(|e| e.into_inner()).push(report);
+ }
+ 
++// A paused title can still render the full 3D scene behind its menus.
++// The HLE layer can distinguish that case for supported titles. Keep
++// knowledge of those titles out of the renderer and the performance log.
++static GAMEPLAY_CHECK: OnceLock<Box<dyn Fn() -> bool + Send + Sync>> = OnceLock::new();
++
++/// Set before the first frame. A missing probe is never a positive sample.
++pub fn on_gameplay_check(probe: impl Fn() -> bool + Send + Sync + 'static) {
++    let _ = GAMEPLAY_CHECK.set(Box::new(probe));
++}
++
+ /// What the runtime prints with each report in every build, release too
+ /// (`larp-hle` gameinput's line).
+ static ON_EVERY_REPORT: OnceLock<fn()> = OnceLock::new();
+@@ -2513,6 +2523,11 @@ pub(crate) fn offline_host() -> Result<&'static Host, &'static str> {
      host_for(HostUse::ShaderPreparation)
  }
  
@@ -355,7 +372,7 @@ index 9b57c63..78f3e08 100644
  /// The host GPU, created on first use. Optional hooks can probe this.
  pub(crate) fn host() -> Option<&'static Host> {
      host_for(HostUse::Gameplay).ok()
-@@ -18199,6 +18204,479 @@ fn hitch_copy_samples_straddle_the_second_counter_reset() {
+@@ -18199,6 +18214,517 @@ fn hitch_copy_samples_straddle_the_second_counter_reset() {
      assert_eq!(copies.sample([5, 6]), [5, 6]);
  }
  
@@ -415,6 +432,7 @@ index 9b57c63..78f3e08 100644
 +        dropped: u64,
 +        making: u64,
 +        focus: u8,
++        gameplay: u8,
 +    }
 +
 +    impl Totals {
@@ -426,6 +444,23 @@ index 9b57c63..78f3e08 100644
 +                Some(false) => 2,
 +                None => 4,
 +            };
++        }
++
++        pub(super) fn sample_gameplay(&mut self, playing: Option<bool>) {
++            self.gameplay |= match playing {
++                Some(true) => 1,
++                Some(false) => 2,
++                None => 4,
++            };
++        }
++
++        fn gameplay_name(&self) -> &'static str {
++            match self.gameplay {
++                1 => "playing",
++                2 => "inactive",
++                0 | 4 => UNKNOWN,
++                _ => "mixed",
++            }
 +        }
 +
 +        fn focus_name(&self) -> &'static str {
@@ -667,7 +702,7 @@ index 9b57c63..78f3e08 100644
 +             generated={generated} fallback={fallback} reason={} reflex_reason={} batch={batch} \
 +             window_ms={:.3} frames={} fg_extra_req={fg_extra_req} nr_frames={nr_frames} render={render} output={output} \
 +             draws={:.2} min_draws={:.2} dropped={} making={} intervals={} p50_ms={} p95_ms={} p99_ms={} \
-+             antilag_req={antilag_req} antilag={antilag} antilag_reason={antilag_reason} over50={} over100={} focus={}",
++             antilag_req={antilag_req} antilag={antilag} antilag_reason={antilag_reason} over50={} over100={} focus={} gameplay={}",
 +            f64::from(sample.frames) / seconds,
 +            reason.unwrap_or("none"),
 +            reflex_reason.unwrap_or("none"),
@@ -684,12 +719,32 @@ index 9b57c63..78f3e08 100644
 +            above(times, 50_000),
 +            above(times, 100_000),
 +            totals.focus_name(),
++            totals.gameplay_name(),
 +        );
 +    }
 +
 +    #[cfg(test)]
 +    mod tests {
 +        use super::*;
++
++        #[test]
++        fn dimas_menu_over_a_heavy_scene_invalidates_the_whole_window() {
++            let mut totals = Totals::default();
++            assert_eq!(totals.gameplay_name(), UNKNOWN);
++            totals.sample_focus(Some(true));
++            totals.sample_gameplay(Some(true));
++            assert_eq!(totals.gameplay_name(), "playing");
++            totals.sample_gameplay(Some(false));
++            totals.sample_gameplay(Some(true));
++            assert_eq!(totals.focus_name(), "active");
++            assert_eq!(std::mem::take(&mut totals).gameplay_name(), "mixed");
++            totals.sample_gameplay(Some(false));
++            assert_eq!(std::mem::take(&mut totals).gameplay_name(), "inactive");
++            totals.sample_gameplay(None);
++            assert_eq!(totals.gameplay_name(), UNKNOWN);
++            totals.sample_gameplay(Some(true));
++            assert_eq!(totals.gameplay_name(), "mixed");
++        }
 +
 +        #[test]
 +        fn dimas_focus_is_scoped_to_a_reporting_window() {
@@ -835,7 +890,7 @@ index 9b57c63..78f3e08 100644
  /// The frame rate, shown in the window's caption every second and logged
  /// every few seconds.
  struct Meter {
-@@ -18213,6 +18691,10 @@ struct Meter {
+@@ -18213,6 +18739,10 @@ struct Meter {
      /// ([`Meter::intervals_line`]).
      presented: Option<std::time::Instant>,
      intervals: Vec<u32>,
@@ -846,7 +901,7 @@ index 9b57c63..78f3e08 100644
      prep_copies: HitchCopies,
      back_copies: HitchCopies,
      /// The caption the window had, once read.
-@@ -18239,6 +18721,10 @@ impl Meter {
+@@ -18239,6 +18769,10 @@ impl Meter {
              logged: now,
              presented: None,
              intervals: Vec::new(),
@@ -857,7 +912,7 @@ index 9b57c63..78f3e08 100644
              prep_copies: HitchCopies::default(),
              back_copies: HitchCopies::default(),
              caption: None,
-@@ -18252,10 +18738,19 @@ impl Meter {
+@@ -18252,10 +18786,19 @@ impl Meter {
      /// not say. The title moves its world by the time its frame before took,
      /// so what shows as uneven motion is the change from
      /// one time to the next.
@@ -879,7 +934,7 @@ index 9b57c63..78f3e08 100644
              times.sort_unstable();
              steps.sort_unstable();
              let at = |sorted: &[u32], share: f64| {
-@@ -18264,19 +18759,22 @@ impl Meter {
+@@ -18264,19 +18807,22 @@ impl Meter {
              tracing::info!(
                  "times between presents over {} frames: shortest {:.1} ms, median {:.1}, 95th percentile {:.1}, 99th \
                   {:.1}, longest {:.1}; change from one to the next: median {:.1} ms, 95th percentile {:.1}, largest {:.1}; \
@@ -906,18 +961,19 @@ index 9b57c63..78f3e08 100644
          times.clear();
          self.intervals = times;
      }
-@@ -18383,6 +18881,10 @@ impl Meter {
+@@ -18383,6 +18929,11 @@ impl Meter {
          let [copy_ms, copy_mb] = [0, 1].map(|i| prep[i] as f64 / [1e3, 1e6][i] / frames);
          let [back_ms, back_mb] = [0, 1].map(|i| back[i] as f64 / [1e3, 1e6][i] / frames);
          let dropped_count = crate::draw::take_dropped();
 +        // SAFETY: read-only comparison with the title window on the present thread.
 +        let foreground = unsafe { GetForegroundWindow() };
 +        self.dimas.sample_focus((!hwnd.0.is_null() && !foreground.0.is_null()).then_some(foreground == hwnd));
++        self.dimas.sample_gameplay(GAMEPLAY_CHECK.get().map(|playing| playing()));
 +        self.dimas.sample(interval_frames, interval_draws, dropped_count, crate::pipeline::making());
          let dropped = dropped_count as f64 / frames;
          self.plots.taken(&TAKEN_EACH_SECOND);
          let indirect_count = crate::list::take_indirect();
-@@ -18562,9 +19064,10 @@ impl Meter {
+@@ -18562,9 +19113,10 @@ impl Meter {
          // Over the same frames as the counts above.
          #[cfg(feature = "diagnostics")]
          let drops = crate::pipeline::take_drops();
@@ -931,7 +987,7 @@ index 9b57c63..78f3e08 100644
              crate::submitahead::line(frames);
              crate::reflex::line();
              #[cfg(feature = "diagnostics")]
-@@ -18859,6 +19362,9 @@ impl Host {
+@@ -18859,6 +19411,9 @@ impl Host {
          // Select one scene for generation, both warp paths, readbacks and direct
          // presentation. The title keeps its unmodified image and temporal history.
          let enhanced = crate::dlss::nr::present(self, shown, size, format);
@@ -941,7 +997,7 @@ index 9b57c63..78f3e08 100644
          let shown = enhanced.as_deref().unwrap_or(shown);
          let texture = &shown.texture;
          // Frame generation shows the frame itself, behind the frames it
-@@ -18870,6 +19376,9 @@ impl Host {
+@@ -18870,6 +19425,9 @@ impl Host {
          let xefg = crate::xefg::presents();
          crate::sharpen::trim_disabled();
          crate::framewarp::trim_disabled();
@@ -951,7 +1007,7 @@ index 9b57c63..78f3e08 100644
          let dlssfg_t0 = std::time::Instant::now();
          let dlssfg_presented = !xefg && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, size, size, format, read_now);
          note_hitch_us(HITCH_DLSSFG, dlssfg_t0.elapsed().as_micros() as u64);
-@@ -19044,6 +19553,7 @@ impl Host {
+@@ -19044,6 +19602,7 @@ impl Host {
                  let reflex_frame = crate::reflex::presenting_frame();
                  let present_t0 = std::time::Instant::now();
                  crate::reflex::present_call_begin(reflex_frame);
@@ -959,7 +1015,7 @@ index 9b57c63..78f3e08 100644
                  let hr = p.swap_chain.Present(sync_interval, flags);
                  crate::reflex::present_call_end(reflex_frame);
                  presented(hr);
-@@ -19198,6 +19708,13 @@ impl Host {
+@@ -19198,6 +19757,13 @@ impl Host {
              } else {
                  tracing::info!("display mode: windowed");
              }
@@ -973,7 +1029,7 @@ index 9b57c63..78f3e08 100644
              let copy = self.new_list()?;
              copy.close();
              tracing::info!(
-@@ -19502,6 +20019,10 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
+@@ -19502,6 +20068,10 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
  /// said once for each result, since a swap chain that shows nothing says
  /// why only there.
  pub(crate) fn presented(result: windows::core::HRESULT) {
@@ -984,7 +1040,7 @@ index 9b57c63..78f3e08 100644
      crate::overlay::perf::presented();
      if result.0 == 0 {
          return;
-@@ -20757,6 +21278,12 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
+@@ -20757,6 +21327,12 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
          CHECK_FULLSCREEN.store(true, Ordering::Relaxed);
      }
      if message == WM_APP_BORDERLESS && hwnd as usize == shown {
@@ -997,7 +1053,7 @@ index 9b57c63..78f3e08 100644
          if wparam == REFIT {
              refit_borderless(HWND(hwnd));
              return true;
-@@ -20914,6 +21441,47 @@ static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize
+@@ -20914,6 +21490,47 @@ static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize
  /// `WM_APP_BORDERLESS` parameter: fit an already borderless window again
  /// ([`refit_borderless`]).
  const REFIT: usize = 3;
@@ -1046,7 +1102,7 @@ index 9b57c63..78f3e08 100644
  /// Fits `(sw, sh)` inside `(mw, mh)` preserving aspect ratio; returns `(ox, oy, w, h)`.
  /// Bars of at most 1% of the monitor's side are not kept: stretching that
 diff --git a/crates/larp-gpu/src/lib.rs b/crates/larp-gpu/src/lib.rs
-index 460a157..cb75275 100644
+index 460a157..e79b36d 100644
 --- a/crates/larp-gpu/src/lib.rs
 +++ b/crates/larp-gpu/src/lib.rs
 @@ -104,6 +104,7 @@ mod primitive;
@@ -1057,6 +1113,15 @@ index 460a157..cb75275 100644
  pub mod reflex;
  pub mod streamline;
  pub mod regions;
+@@ -151,7 +152,7 @@ mod writers;
+ pub use draw::world_drawn_for;
+ pub use host::{
+     alt_enter, ask_display_mode, closes_game_window, display_mode_status, mesh_shader_support, on_background_thread,
+-    on_every_report, on_failure, on_frame_thread, on_report, on_window_gone, on_window_input,
++    on_every_report, on_failure, on_frame_thread, on_gameplay_check, on_report, on_window_gone, on_window_input,
+     require_gameplay_device, set_frame_threads, window_input,
+ };
+ pub use hostmem::title_wc_heap;
 diff --git a/crates/larp-gpu/src/overlay.rs b/crates/larp-gpu/src/overlay.rs
 index 406490a..0e9b6a8 100644
 --- a/crates/larp-gpu/src/overlay.rs
@@ -1662,21 +1727,173 @@ index b7733eb..dc6e0ae 100644
      if status.frames_presented > 1 {
          if GENERATED.fetch_add(u64::from(status.frames_presented - 1), Relaxed) == 0 {
              tracing::info!(shown = status.frames_presented, "XeSS frame generation: generating");
+diff --git a/crates/larp-hle/src/modules/lifecycle.rs b/crates/larp-hle/src/modules/lifecycle.rs
+index b86ce04..e518e7b 100644
+--- a/crates/larp-hle/src/modules/lifecycle.rs
++++ b/crates/larp-hle/src/modules/lifecycle.rs
+@@ -260,8 +260,16 @@ pub(crate) fn end_title(why: &'static str, then: Box<dyn FnOnce() + Send>) {
+     std::thread::spawn(move || {
+         larp_tracy::thread_name("larp: title suspend routines");
+         super::placement::title_thread();
+-        for (_, routine, context) in suspend {
++        let start = std::time::Instant::now();
++        for (i, (_, routine, context)) in suspend.into_iter().enumerate() {
++            // Only report progress. Do not log callback addresses or alter
++            // the title's ordering, thread affinity or suspension deadline.
+             routine(1, context as *mut c_void);
++            tracing::info!(
++                completed = i + 1,
++                elapsed_ms = start.elapsed().as_millis() as u64,
++                "title: suspend routine returned"
++            );
+         }
+         finish("suspended");
+     });
 diff --git a/crates/larp-hle/src/modules/xgamesave.rs b/crates/larp-hle/src/modules/xgamesave.rs
-index 59ed39f..301e58a 100644
+index 59ed39f..e6af415 100644
 --- a/crates/larp-hle/src/modules/xgamesave.rs
 +++ b/crates/larp-hle/src/modules/xgamesave.rs
-@@ -93,6 +93,10 @@ pub(crate) fn shutdown() {
+@@ -72,6 +72,75 @@ pub const BLOB_NOT_FOUND: HRESULT = 0x8083_0008_u32 as i32;
+ const MAX_UPDATE: usize = 16 << 20;
+ static SAVES: LazyLock<Arc<order::Order>> = LazyLock::new(Arc::default);
+ 
++// One aggregate per process. A drained queue is not evidence of a save.
++// Distinguish archive payload I/O from unrelated settings and metadata.
++// No user, container, version, byte count or path goes to the log.
++mod activity {
++    use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
++
++    #[derive(Default)]
++    pub(super) struct Totals {
++        commits: AtomicU64,
++        archive_commits: AtomicU64,
++        archive_reads: AtomicU64,
++        failures: AtomicU64,
++    }
++
++    fn is_archive(name: &str) -> bool {
++        name.strip_prefix("SARC")
++            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
++    }
++
++    impl Totals {
++        pub(super) fn read(&self, name: &str, payload: bool) {
++            if payload && is_archive(name) {
++                self.archive_reads.fetch_add(1, Relaxed);
++            }
++        }
++
++        pub(super) fn update(&self, name: &str, payload: bool, ok: bool) {
++            if ok {
++                self.commits.fetch_add(1, Relaxed);
++                if payload && is_archive(name) {
++                    self.archive_commits.fetch_add(1, Relaxed);
++                }
++            } else {
++                self.failures.fetch_add(1, Relaxed);
++            }
++        }
++
++        pub(super) fn report(&self) -> String {
++            format!(
++                "DIMAS_SAVE_V1 commits={} archive_commits={} archive_reads={} failures={}",
++                self.commits.load(Relaxed),
++                self.archive_commits.load(Relaxed),
++                self.archive_reads.load(Relaxed),
++                self.failures.load(Relaxed),
++            )
++        }
++    }
++
++    #[test]
++    fn summary_only_counts_successful_archive_payloads_and_hides_names() {
++        let a = Totals::default();
++        for name in ["SARC", "SARC0x", "SARC2.other", "profile", "SARC４", "private/SARC3"] {
++            a.update(name, true, true);
++            a.read(name, true);
++        }
++        a.update("SARC2", false, true);
++        a.update("SARC2", true, false);
++        a.update("SARC002", true, true);
++        a.read("SARC02", true);
++        a.read("SARC1", false);
++        assert_eq!(
++            a.report(),
++            "DIMAS_SAVE_V1 commits=8 archive_commits=1 archive_reads=1 failures=1"
++        );
++    }
++}
++
++static ACTIVITY: LazyLock<activity::Totals> = LazyLock::new(activity::Totals::default);
++
+ fn saves_lock() -> order::Turn<'static> {
+     SAVES.enter()
+ }
+@@ -93,6 +162,11 @@ pub(crate) fn shutdown() {
              category = "commit_timeout",
              "game save: shutdown grace expired, pending updates may be lost"
          );
 +    } else {
 +        // The queue being empty says nothing about writes that were never
 +        // submitted or that failed earlier. The panel checks errors separately.
++        tracing::info!("{}", ACTIVITY.report());
 +        tracing::info!("game save: accepted update queue drained");
      }
  }
  
+@@ -491,6 +565,15 @@ impl Update {
+     /// Apply as one new version. Returning releases the turn before
+     /// publishing status, which can run title code immediately.
+     fn apply(&self, _turn: order::Turn<'_>) -> HRESULT {
++        // Publish the outcome before dropping the FIFO turn. shutdown()
++        // synchronizes with Turn::drop, not the completion callback.
++        let mut wrote_payload = false;
++        let hr = self.apply_locked(&mut wrote_payload);
++        ACTIVITY.update(&self.name, wrote_payload, hr == S_OK);
++        hr
++    }
++
++    fn apply_locked(&self, wrote_payload: &mut bool) -> HRESULT {
+         let mut current = match current(&self.dir) {
+             Ok(v) => v,
+             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+@@ -556,6 +639,7 @@ impl Update {
+         if let Err(e) = commit(&self.dir, number, &self.name, display.unwrap_or(""), &blobs) {
+             return io_error!("commit_update", e);
+         }
++        *wrote_payload = written > 0;
+         // The old version is garbage now; a crash here leaves it for later.
+         if let Some(old) = &current {
+             let _ = std::fs::remove_dir_all(&old.dir);
+@@ -1105,7 +1189,9 @@ fn read(c: &Container, names: Option<Vec<String>>) -> Result<Vec<(String, Vec<u8
+     let version = current_named(&c.dir, &c.name)
+         .map_err(|e| io_error!("load_read_base", e))?
+         .ok_or(BLOB_NOT_FOUND)?;
+-    read_version(&version, names)
++    let blobs = read_version(&version, names)?;
++    ACTIVITY.read(&c.name, blobs.iter().any(|(_, data)| !data.is_empty()));
++    Ok(blobs)
+ }
+ 
+ fn read_version(
+diff --git a/crates/larp-hle/src/modules/xgamesave/order.rs b/crates/larp-hle/src/modules/xgamesave/order.rs
+index cc6b164..846419e 100644
+--- a/crates/larp-hle/src/modules/xgamesave/order.rs
++++ b/crates/larp-hle/src/modules/xgamesave/order.rs
+@@ -96,7 +96,13 @@ impl Order {
+         if state.deadline.is_some() || (!state.draining && start_drainer().is_err()) {
+             // No ticket was issued. The block is registered, so report
+             // failure through the exact call, even if it was already canceled.
++            let closed = state.deadline.is_some();
+             drop(state);
++            tracing::warn!(
++                operation = "submit_update",
++                category = if closed { "admission_closed" } else { "worker_unavailable" },
++                "game save: operation failed"
++            );
+             if let Some(deliver) = publish(xasync::E_ABORT) {
+                 deliver();
+             }
 diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
 index c321e01..9cc8c3b 100644
 --- a/crates/larp-hle/src/settings.rs
@@ -1859,7 +2076,7 @@ index 6dccb34..e19d614 100644
 +    std::fs::remove_dir(root).unwrap();
 +}
 diff --git a/crates/larp-hle/src/vehicle.rs b/crates/larp-hle/src/vehicle.rs
-index c659e85..0207649 100644
+index c659e85..ed25e0e 100644
 --- a/crates/larp-hle/src/vehicle.rs
 +++ b/crates/larp-hle/src/vehicle.rs
 @@ -21,6 +21,9 @@ use std::time::Instant;
@@ -1872,7 +2089,25 @@ index c659e85..0207649 100644
  const BUILD_1_0_2_1: &str = "b99f876b74d4a77f";
  
  const UI_FRONTEND_ACTIVE: usize = 0x0984_8c01;
-@@ -398,6 +401,7 @@ pub fn seat() -> Seat {
+@@ -229,10 +232,16 @@ pub fn set_keyboard_driving(on: bool) {
+ /// Installs vehicle seat + auto-center support when MnK (`bindings.ini`) is on
+ /// and the image is build 1.0.2.1 (`blake3_hex`). Call before the title runs.
+ pub fn install_for(blake3_hex: &str, base: usize) {
++    let supported = base != 0 && blake3_hex.to_ascii_lowercase().starts_with(BUILD_1_0_2_1);
++    if supported {
++        // Reuse the existing play/pause classification for telemetry only,
++        // including a controller-only session. No changes to input settings.
++        larp_gpu::on_gameplay_check(move || in_play(base));
++    }
+     let Some(cfg) = crate::modules::gameinput::mnk::vehicle_settings() else {
+         return;
+     };
+-    if !blake3_hex.to_ascii_lowercase().starts_with(BUILD_1_0_2_1) {
++    if !supported {
+         tracing::warn!(
+             "vehicle controls: not for this build, keyboard driving and auto-center stay off"
+         );
+@@ -398,6 +407,7 @@ pub fn seat() -> Seat {
      static LAST: AtomicU8 = AtomicU8::new(0);
      static LAST_WHEELCHAIR: AtomicBool = AtomicBool::new(false);
      let base = BASE.load(Ordering::Acquire);
@@ -1880,7 +2115,7 @@ index c659e85..0207649 100644
      let (seat, veh_type, wheelchair) = if base == 0 || !in_play(base) {
          (Seat::None, None, false)
      } else {
-@@ -408,7 +412,9 @@ pub fn seat() -> Seat {
+@@ -408,7 +418,9 @@ pub fn seat() -> Seat {
                  (Seat::None, None, false)
              } else {
                  let handle = ((player + 0x9c) as *const u32).read_unaligned();
@@ -1891,7 +2126,7 @@ index c659e85..0207649 100644
                      None => (Seat::None, None, false),
                      Some(veh) if is_driver_of(base, veh, player) => {
                          let vt = vehicle_model_type(veh);
-@@ -426,6 +432,7 @@ pub fn seat() -> Seat {
+@@ -426,6 +438,7 @@ pub fn seat() -> Seat {
              }
          }
      };

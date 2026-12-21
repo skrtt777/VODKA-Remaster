@@ -36,7 +36,8 @@ def batches(file,trace=None,required=False,*,foreground=True):
             draws=float(d['min_draws']);ms=float(d['window_ms']);fps=float(d['base_fps'])
             p50,p95,p99=(float(d[k]) for k in ('p50_ms','p95_ms','p99_ms'))
             over50,over100=int(d['over50']),int(d['over100'])
-            ok=((not foreground or d.get('focus','active')=='active') and batch>1 and batch not in seen and frames==n and n>=2 and draws>=3000 and
+            ok=(d.get('gameplay','playing')=='playing' and (not foreground or d.get('focus','active')=='active') and
+                batch>1 and batch not in seen and frames==n and n>=2 and draws>=3000 and
                 int(d['making'])==int(d['dropped'])==0 and 4000<=ms<=6500 and fps>0 and
                 0<=over100<=over50<=n and 0<=p50<=p95<=p99 and all(map(math.isfinite,(draws,fps,p99))) and
                 (not validate or (not invalid and counts.get(batch)==n)))
@@ -173,7 +174,7 @@ def main():
     if (root/'ultima.txt').exists() and (root/'jogo.log').exists():files[(root/'ultima.txt').read_text().strip()]=root/'jogo.log'
     body=['''<!DOCTYPE html><meta charset="utf-8"><title>Remaster • Desempenho</title>
 <style>body{background:#10121c;color:#eef1fa;font:16px/1.55 Segoe UI,sans-serif;margin:5% auto;width:90%;max-width:960px}article{background:#1d2236;padding:18px 26px;margin:18px 0;border-radius:12px}b,h2{color:#82eddb}small,p{color:#bcc7df}strong{font-size:23px;margin-right:24px}</style>
-<b>DIMAS VODKA &nbsp; / &nbsp; 0.9.0 beta</b><h1>Comparação de sessões</h1>
+<b>DIMAS VODKA &nbsp; / &nbsp; 0.9.1 beta</b><h1>Comparação de sessões</h1>
 <p>0 Referência · 1 CPU local · 2 Automático · 3 Envio antecipado</p>
 <p>Medianas de janelas de 4 a 6,5 segundos com pelo menos 3 mil chamadas de desenho em cada amostra por quadro, sem pipelines em construção ou descartes por falta de pipeline. A seleção reduz a influência de menus, mas não identifica a cena. Compare o mesmo trajeto e as mesmas opções. FPS renderizados excluem quadros gerados. Quando o motor informa o foco, só usamos janelas inteiras em primeiro plano. Os registros antigos sem janelas sincronizadas ficam fora das medianas.</p>''']
     for tag,path in sorted(files.items(),reverse=True):

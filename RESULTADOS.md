@@ -8,7 +8,7 @@ Estes resultados vêm de um único PC com GeForce RTX 4090, driver 621.47, Core 
 
 Cada partida começa com a mesma cópia de progresso. A sequência de comandos dentro do motor entra na campanha, faz uma breve caminhada e movimenta a câmera periodicamente em uma rua à noite. Há trânsito, mudanças de iluminação e pequenas diferenças de enquadramento entre partidas. O PC também executou tarefas de desenvolvimento e testes do painel. A comparação serve para verificar a execução e a contagem de quadros. Não há base para classificar tecnologias por diferenças pequenas.
 
-Oito partidas atenderam ao critério dos três trechos. Cada configuração foi verificada com o registro do motor e as contagens do CSV. Os testes cobrem uma rua e um computador. Somar o tempo de várias sessões não comprova a estabilidade em uma partida de duas horas.
+Nove partidas atenderam ao critério dos três trechos. Cada configuração foi verificada com o registro do motor e as contagens do CSV. Os testes cobrem uma rua e um computador. Somar o tempo de várias sessões não comprova a estabilidade em uma partida de duas horas.
 
 ### Critério dos três trechos
 
@@ -57,6 +57,7 @@ Fora dos três trechos, a captura da janela pelo Windows com FFmpeg coletou uma 
 |---|---:|---:|
 | S sem ampliador externo e sem geração | 48,11 | 47,21 |
 | X sem ampliador externo e sem geração | 43,96 | 43,34 |
+| X em 1440p, DLSS Qualidade e Reflex, sem geração | 43,00 | 41,40 |
 | DLSS Qualidade sem geração | 48,16 | 44,50 |
 | DLSS Qualidade + DLSS 2× | 71,16 | 76,40 |
 | DLSS Qualidade + FSR 2× | 83,42 | 76,87 |
@@ -69,6 +70,18 @@ Fora dos três trechos, a captura da janela pelo Windows com FFmpeg coletou uma 
 Na primeira execução em Series X, 1440p, DLSS Qualidade e Reflex, a janela perdeu o foco no terceiro trecho. Os dois primeiros acumularam 293,43 e 293,30 segundos aceitos. O último reteve 192,05 segundos. Para aceitar a medição completa, exigimos ao menos 240 segundos em cada trecho de cinco minutos. A execução ficou fora da comparação.
 
 Na abertura seguinte, a janela permaneceu em segundo plano. O painel preservou a leitura mais recente para diagnóstico e mostrou um aviso. As oito janelas de jogo em segundo plano ficaram fora da calibração e dos testes comparáveis. Ambas as sessões responderam ao fechamento normal.
+
+### Repetição válida em 1440p
+
+O mesmo perfil **Series X, DLSS Qualidade e Reflex** permaneceu em primeiro plano. O motor confirmou renderização em 1712 × 960, apresentação em 2560 × 1440 e geração desligada. A campanha apareceu no registro aos 76,87 s com o cache aquecido. A saída do processo foi 0. A fila de gravações foi concluída depois do prazo de suspensão. O teste não verificou um novo save.
+
+| Trecho | Segundos aceitos | FPS base e de saída do motor | P99 (ms) |
+|---|---:|---:|---:|
+| 1 | 288,52 | 42,30 | 31,64 |
+| 2 | 293,06 | 43,33 | 28,73 |
+| 3 | 298,66 | 43,27 | 28,09 |
+
+Mediana de **43,27 FPS**, P99 de **28,73 ms** e 880,24 s de amostras válidas. O motor registrou 37.239 quadros de base. Três intervalos ultrapassaram 50 ms e nenhum passou de 100 ms. O pico de memória de vídeo do motor foi de 8.072 MiB. A configuração usa outra resolução e outro ampliador, o que impede atribuir uma diferença só ao modelo de console.
 
 ### Incidente de abertura do F4
 

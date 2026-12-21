@@ -38,6 +38,48 @@ try{
     Confirm-TestState ((Test-ProgressMatch $restoreDir $now.text)) 'Cópia da versão substituída'
     [void](Invoke-ProgressAction $root restore $restoreId)
     Confirm-TestState ((Get-ProgressTree $live).text -ceq $now.text) 'Volta ao estado atual'
+    Confirm-TestState (Test-AutoProgress $root) 'Proteção desativada por padrão'
+    Set-AutoProgress $root $false
+    Confirm-TestState (!(Test-AutoProgress $root)) 'Preferência manual não foi salva'
+    Write-LocalText "$live\$config" 'novo capítulo'
+    $beforeCount=@(Get-ProgressList $root).Count
+    Confirm-TestState (!(Protect-Campaign $root $false)) 'Preferência manual ignorada'
+    Confirm-TestState (@(Get-ProgressList $root).Count -eq $beforeCount) 'Cópia criada em modo manual'
+    $protected=Protect-Campaign $root $true
+    Confirm-TestState ($protected -and (Test-ProgressMatch (Get-ProgressFolder $root $protected) (Get-ProgressTree $live).text)) 'Mod nativo sem cópia'
+    Set-AutoProgress $root $true
+    Confirm-TestState ((Protect-Campaign $root $false) -eq $protected) 'Duplicou cópia sem mudança'
+    Write-LocalText "$live\$config" 'outro capítulo'
+    Confirm-TestState ((Protect-Campaign $root $false) -ne $protected) 'Faltou cópia sem mods'
+    Write-LocalText "$live\$config" 'dados 2'
+    # As datas precisam apontar para a última versão completa de cada slot.
+    $slot='SARC0~e3f11a6730fd3732'
+    $dir=Get-LocalPath $live "saves/jogador/$slot"
+    $valid=[byte[]]([BitConverter]::GetBytes([int]5)+[Text.Encoding]::UTF8.GetBytes('SARC0')+[BitConverter]::GetBytes([int]0)+[BitConverter]::GetBytes([int]4)+[Text.Encoding]::UTF8.GetBytes('save'))
+    function Write-FakeArchive([string]$version,[int]$minute){
+        $path=Get-LocalPath $dir $version
+        Write-LocalText "$path\0" 'capítulo'
+        [IO.File]::WriteAllBytes("$path\blobs",[BitConverter]::GetBytes([int]1))
+        [IO.File]::WriteAllBytes("$path\manifest",$valid)
+        [IO.File]::SetLastWriteTime("$path\manifest",([datetime]::Today.AddMinutes($minute)))
+    }
+    Write-FakeArchive 'v1.new' 46
+    Write-FakeArchive 'v04' 50
+    Confirm-TestState (!(Get-LastCampaignWrite $live)) 'Gravação ainda não publicada'
+    Write-FakeArchive 'v9' 30
+    Write-FakeArchive 'v10' 23
+    Confirm-TestState ((Get-LastCampaignWrite $live).Minute -eq 23) 'Versão mais recente no slot'
+    Write-FakeArchive 'v11' 40
+    [IO.File]::Delete("$dir\v11\0")
+    Confirm-TestState ((Get-LastCampaignWrite $live).Minute -eq 23) 'Arquivo ausente em versão nova'
+    [IO.File]::WriteAllBytes("$dir\v10\blobs",[BitConverter]::GetBytes([int]2))
+    Confirm-TestState ((Get-LastCampaignWrite $live).Minute -eq 30) 'Contagem de arquivos incorreta'
+    [IO.File]::Delete("$dir\v9\blobs")
+    Confirm-TestState ((Get-LastCampaignWrite $live).Minute -eq 30) 'Versão legada sem contagem'
+    Confirm-TestState (!(Test-ArchiveRecord "$dir\v9" 'SARC0~0000000000000000')) 'Pasta diferente do manifesto'
+    [IO.File]::WriteAllBytes("$dir\v9\manifest",[byte[]]$valid[0..($valid.Length-2)])
+    Confirm-TestState (!(Get-LastCampaignWrite $live)) 'Manifesto truncado'
+    $now=Get-ProgressTree $live
     $marker=Get-LocalPath $root 'Backups/Progresso/.troca'
     foreach($stop in 0..4){
         $uid=New-ProgressId
