@@ -80,8 +80,8 @@ try{
     }
 }
 if(!$Teste){
-    $link=(New-Object -ComObject WScript.Shell).CreateShortcut(([Environment]::GetFolderPath('Desktop')+'\VODKA Remaster.lnk'))
-    $link.TargetPath="$Destino\VODKA Remaster.cmd"
+    $link=(New-Object -ComObject WScript.Shell).CreateShortcut(([Environment]::GetFolderPath('Desktop')+'\Dimas Vodka.lnk'))
+    $link.TargetPath="$Destino\Dimas Vodka.cmd"
     $link.WorkingDirectory=$Destino
     $link.IconLocation="$Destino\logo.ico,0"
     $link.Save()
@@ -93,4 +93,4 @@ if(!$Teste){
         $link.Save()
     }
 }
-Write-Host "Remaster instalado em $Destino. Abra o atalho VODKA Remaster."
+Write-Host "Dimas Vodka instalado em $Destino. Abra o atalho Dimas Vodka."

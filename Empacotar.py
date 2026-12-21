@@ -4,7 +4,7 @@ os.chdir(Path(__file__).resolve().parent)
 srcroot=Path(os.environ.get("REMASTER_BUILD",".")).resolve()
 version=Path("versao.txt").read_text().strip()
 engine=Path(os.environ.get("REMASTER_ENGINE",srcroot/"motores/remaster.exe")).resolve()
-assert "VODKA Remaster 0.5.0" in subprocess.check_output([engine,"--version"],text=True)
+assert "Dimas Vodka 0.5.0" in subprocess.check_output([engine,"--version"],text=True)
 assert "f7ddeb45223fe888" in subprocess.check_output([engine,"shader-key"],text=True)
 def git(*args): return subprocess.check_output(["git",*args],cwd=srcroot/"upstream")
 git("diff","--check")
@@ -19,11 +19,11 @@ Path("remaster.patch").write_bytes(changes+extra)
 git("apply","--reverse","--check",str(Path("remaster.patch").resolve()))
 out=srcroot/"Enviar"
 out.mkdir(exist_ok=True)
-dest=out/("Remaster-"+version+".zip")
+dest=out/("Dimas-Vodka-"+version+".zip")
 temp=dest.with_suffix(".tmp")
 with zipfile.ZipFile(temp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5) as z:
     manifest={}
-    payload={name:Path(name) for name in ['logo.png','logo.ico','tema.png','Campanha.ps1','Menu.ps1','VODKA Remaster.cmd','versao.txt','RX 7600 - AMD FG 2x.cmd','RX 7600 - Sem FG.cmd','Resumo RX.cmd','Resumo.ps1','Padrao/settings.ini','Padrao/bindings.ini']}
+    payload={name:Path(name) for name in ['logo.png','logo.ico','tema.png','Campanha.ps1','Menu.ps1','Dimas Vodka.cmd','versao.txt','RX 7600 - AMD FG 2x.cmd','RX 7600 - Sem FG.cmd','Resumo RX.cmd','Resumo.ps1','Padrao/settings.ini','Padrao/bindings.ini']}
     payload['LICENSE']=srcroot/'upstream/LICENSE'
     payload['Painel.exe']=Path('Painel.exe')
     payload['motores/remaster.exe']=engine
@@ -61,7 +61,7 @@ with zipfile.ZipFile(temp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5) 
         z.write(name)
     for name in ["Recompilar.ps1","Painel.cs","remaster.patch","Empacotar.py","Facil.cs","Facil.ps1","Criar-Facil.ps1"]:
         z.write(name,"Fontes/"+name)
-    z.writestr("Fontes/ORIGEM.txt","VODKA 0.8.1 + Remaster "+version+" / "+datetime.date.today().isoformat()+"\n"+git("rev-parse","HEAD").decode()+"\nGPL-3.0-or-later. Alterações incluídas em remaster.patch e já aplicadas na pasta upstream.\nCrie motores e rode Recompilar.ps1 com Rust MSVC. Painel com csc /target:winexe Painel.cs.\n")
+    z.writestr("Fontes/ORIGEM.txt","VODKA 0.8.1 + Dimas Vodka "+version+" / "+datetime.date.today().isoformat()+"\n"+git("rev-parse","HEAD").decode()+"\nGPL-3.0-or-later. Alterações incluídas em remaster.patch e já aplicadas na pasta upstream.\nCrie motores e rode Recompilar.ps1 com Rust MSVC. Painel com csc /target:winexe Painel.cs.\n")
     names=git("ls-files","-z").decode().strip("\0").split("\0")+newpaths
     for name in names:
         src=srcroot/"upstream"/name

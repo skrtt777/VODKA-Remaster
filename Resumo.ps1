@@ -14,7 +14,11 @@ if($ordered.Count){
     $median=($ordered[$mid]+$ordered[$ordered.Count-1-$mid])/2
 }
 $summary=@(
-    "Remaster $((Get-Content "$PSScriptRoot\versao.txt" -Raw).Trim()) | $id"
+    "Dimas Vodka $((Get-Content "$PSScriptRoot\versao.txt" -Raw).Trim()) | $id"
+    if(Test-Path -LiteralPath "$file.console"){
+        $model=[IO.File]::ReadAllText("$file.console")
+        if($model -eq 'series-x'){'Xbox Series X'}elseif($model -eq 'series-s'){'Xbox Series S'}
+    }
     $ini -match '^(frame_generation|frame_generator|frame_rate|upscaler|upscaler_mode) = [a-zA-Z0-9 ]+$'
     "FSR FG | contextos criados: $ctx | falhas com retorno aos quadros originais: $fallback"
     'Contexto criado não confirma quantos quadros foram exibidos.'

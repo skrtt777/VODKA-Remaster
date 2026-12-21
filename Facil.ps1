@@ -2,7 +2,7 @@
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 [Windows.Forms.Application]::EnableVisualStyles()
-$title='VODKA Remaster | RX 7600'
+$title='Dimas Vodka | RX 7600'
 function Select-Program($name,$hint){
     if($Teste){throw "Não localizado automaticamente: $name"}
     [void][Windows.Forms.MessageBox]::Show($hint,$title)
@@ -45,7 +45,7 @@ try{
     }finally{$status.Close()}
     $ps="$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe"
     $shell=New-Object -ComObject WScript.Shell
-    $link=$shell.CreateShortcut("$desktop\Jogar RX 7600.lnk")
+    $link=$shell.CreateShortcut("$desktop\Dimas Vodka - RX 7600.lnk")
     $link.TargetPath=$ps
     $link.Arguments='-NoProfile -STA -ExecutionPolicy RemoteSigned -File "'+$dest+'\Menu.ps1" -RX7600'
     $link.WorkingDirectory=$dest
@@ -53,14 +53,14 @@ try{
     $link.IconLocation="$dest\logo.ico,0"
     $link.Save()
     if($Teste){
-        $check=$shell.CreateShortcut("$desktop\Jogar RX 7600.lnk")
+        $check=$shell.CreateShortcut("$desktop\Dimas Vodka - RX 7600.lnk")
         if($check.Arguments -ne $link.Arguments -or ![IO.File]::Exists("$dest\AMD\amd_fidelityfx_framegeneration_dx12.dll")){throw 'Atalho ou AMD ausente'}
         & $ps -NoProfile -STA -File "$dest\Menu.ps1" -RX7600 -Teste
         if($LASTEXITCODE){throw 'Erro no perfil'}
         exit 0
     }
-    if([Windows.Forms.MessageBox]::Show("Tudo pronto! Abrir o menu agora? Clique em Jogar campanha sem alterar as opções.$([Environment]::NewLine)$([Environment]::NewLine)Nas próximas vezes, use Jogar RX 7600 na Área de Trabalho.",$title,'YesNo') -eq 'Yes'){
-        Start-Process -FilePath "$desktop\Jogar RX 7600.lnk" -WorkingDirectory $dest
+    if([Windows.Forms.MessageBox]::Show("Tudo pronto! Abrir o menu agora? Clique em Jogar campanha sem alterar as opções.$([Environment]::NewLine)$([Environment]::NewLine)Nas próximas vezes, use Dimas Vodka - RX 7600 na Área de Trabalho.",$title,'YesNo') -eq 'Yes'){
+        Start-Process -FilePath "$desktop\Dimas Vodka - RX 7600.lnk" -WorkingDirectory $dest
     }
 }catch{
     if($Teste){throw}

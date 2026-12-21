@@ -496,7 +496,7 @@ sealed class Painel : Form {
        }
        cursor=-1;
        if(Changes().Count==0&&!needsRestart&&!unconfirmed)
-          Status("Controles recarregados","O VODKA confirmou a leitura dos controles.","56EAF6");
+          Status("Controles recarregados","O Dimas Vodka confirmou a leitura dos controles.","56EAF6");
     }catch(IOException){}
  }
  readonly string bridge=Environment.GetEnvironmentVariable("REMASTER_PANEL_DIR");
@@ -791,6 +791,7 @@ sealed class Painel : Form {
  static Color C(string hex){return ColorTranslator.FromHtml("#"+hex);}
  static void Log(string line){try{File.AppendAllText(Path.Combine(home,"painel.log"),DateTime.Now.ToString("s")+" "+line+Environment.NewLine);}catch{}}
  protected override bool ShowWithoutActivation{get{return true;}}
+ readonly string consoleLabel;
  readonly Bitmap logoRemaster;
  protected override void Dispose(bool disposing){
     if(disposing && logoRemaster!=null)logoRemaster.Dispose();
@@ -805,6 +806,7 @@ sealed class Painel : Form {
     Text="Campanha | Painel ao vivo";AutoScaleMode=AutoScaleMode.None;
     speedFile=Path.Combine(dir,"velocimetro.txt");modFolder=Path.Combine(dir,"Mods");modList=Path.Combine(dir,"mods-ativos.txt");
     prefs=Path.Combine(dir,"preferencias.json");monitor=Path.Combine(dir,"monitor.txt");video=settings;
+    consoleLabel=File.Exists(prefs)&&File.ReadAllText(prefs).Contains("\"series-x\"")?"Xbox Series X":"Xbox Series S";
     hud=File.Exists(Path.Combine(dir,"fps.ativo"))?1:0;
     if(File.Exists(monitor)){
        string value=File.ReadAllText(monitor);
@@ -813,7 +815,7 @@ sealed class Painel : Form {
     pinned=hud!=0;SetTab(0);ReadValues();
     var h=Handle;
     timer.Interval=220;timer.Tick+=delegate{Poll();};
-    if(game!=null){Log("Monitorando VODKA "+game.Id);timer.Start();}
+    if(game!=null){Log("Monitorando Dimas Vodka "+game.Id);timer.Start();}
  }
  void KeysOn(bool on){
     if(on==registered)return;
@@ -958,7 +960,7 @@ sealed class Painel : Form {
       if(hud==2){TextAt(g,"BASE",15,61,11,mint,true);Plot(g,284,89);}return;
     }
     using(var b=new LinearGradientBrush(new Rectangle(0,0,width,64),C("100C20"),C("9F115F"),8f))g.FillRectangle(b,0,0,width,64);
-    if(logoRemaster!=null)g.DrawImage(logoRemaster,10,7,50,50);TextAt(g,"VODKA",68,7,22,light,true);TextAt(g,"REMASTER",69,36,11,mint,true);
+    if(logoRemaster!=null)g.DrawImage(logoRemaster,10,7,50,50);TextAt(g,"DIMAS VODKA",68,10,17,light,true);TextAt(g,consoleLabel,69,35,12,mint,true);
     Box(g,tab==modsTab?mint:"302A49",221,12,89,40);
     TextAt(g,"Mods",244,21,15,tab==modsTab?"101B28":light,true);
     Box(g,tab==perfTab?mint:"302A49",317,12,115,40);

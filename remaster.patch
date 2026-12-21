@@ -25,7 +25,7 @@ index 842a2e9..21d691e 100644
  rust-version.workspace = true
  license.workspace = true
 diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
-index 4651ce1..00c07fa 100644
+index 4651ce1..59327bb 100644
 --- a/apps/larp/src/main.rs
 +++ b/apps/larp/src/main.rs
 @@ -81,9 +81,9 @@ static BUILD_ID: &str = concat!("VODKA-BUILD-ID:", env!("VODKA_BUILD_ID"), ";");
@@ -33,19 +33,28 @@ index 4651ce1..00c07fa 100644
  #[derive(Parser)]
  #[command(
 -    name = "vodka",
-+    name = "VODKA Remaster",
++    name = "Dimas Vodka",
      version,
 -    about = "VODKA - Run an Xbox Series title natively on Windows"
-+    about = "VODKA Remaster - Run an Xbox Series title natively on Windows"
++    about = "Dimas Vodka - Run an Xbox Series title natively on Windows"
  )]
  struct Cli {
      #[command(subcommand)]
+@@ -267,7 +267,7 @@ enum Command {
+     /// Show the paths the environment gives (`LARP_GAME_DIR`,
+     /// `LARP_CACHE_DIR`, `LARP_DATA_DIR`) and check them.
+     Config,
+-    /// Configure the NVIDIA shader heap for VODKA.
++    /// Configure the NVIDIA shader heap for Dimas Vodka.
+     /// Returns 0 on success, 1 on failure, 2 if administrator rights are
+     /// required, or 3 if no NVIDIA driver settings are available.
+     // VILauncher reports the hyphenated spelling (#668).
 @@ -319,7 +319,7 @@ fn main() -> Result<()> {
      tracing::info!(
          version = env!("CARGO_PKG_VERSION"),
          build = std::hint::black_box(BUILD_ID),
 -        "vodka build"
-+        "VODKA Remaster 0.5.0"
++        "Dimas Vodka 0.5.0"
      );
      larp_tracy::thread_name("larp-main");
      larp_tracy::wait_for_profiler();

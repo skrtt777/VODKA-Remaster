@@ -16,7 +16,7 @@ function Set-NativeModSelection($settings,[string]$base,[string]$runtimeDir,[str
     if(!$names.Count){return}
     $legacy=Join-Path $runtimeDir 'mods'
     if([IO.Directory]::Exists($legacy) -and @(Get-ChildItem -LiteralPath $legacy -File -Force | Where-Object {$_.Extension -in '.dll','.asi'}).Count){
-       throw 'Há arquivos em runtime\mods que seriam carregados fora da seleção. Mova-os para a pasta Mods do Remaster ou inicie sem mods.'
+       throw 'Há arquivos em runtime\mods que seriam carregados fora da seleção. Mova-os para a pasta Mods do Dimas Vodka ou inicie sem mods.'
     }
     $folder=Join-Path $base 'Mods'
     $stage=New-Item -ItemType Directory -Path "$session-mods"
@@ -34,7 +34,7 @@ function Set-NativeModSelection($settings,[string]$base,[string]$runtimeDir,[str
 $script:mode=1
 $script:record=$false
 function Select-Engine {
-    if($script:mode -notin 1,2,3){throw 'Selecione um perfil do Remaster.'}
+    if($script:mode -notin 1,2,3){throw 'Selecione um perfil do Dimas Vodka.'}
     $source=Join-Path $PSScriptRoot 'motores\remaster.exe'
     if(!(Test-Path $source)){throw "Motor ausente: $source"}
     if(!(Test-Path $exe) -or (Get-FileHash $exe).Hash -ne (Get-FileHash $source).Hash){Copy-Item $source $exe -Force}
@@ -66,11 +66,12 @@ $fps=@('1000','60','40','30','120','20')
 $dlss=@('quality','balanced','performance','native','off','keep','quality','balanced','performance','native')
 $fg=@('2x','off','keep','2x')
 $windowModes=@('default','borderless','windowed')
-$fields=[ordered]@{Campaign=1;Resolution=3;Frames=6;Scale=10;Generation=4;Display=3}
+$fields=[ordered]@{Resolution=3;Frames=6;Scale=10;Generation=4;Display=3}
 function Read-Options {
-    $result=[ordered]@{}
+    $result=[ordered]@{Campaign=0;ConsoleModel='series-s'}
     $saved=$null
     if([IO.File]::Exists($prefs)){try{$saved=Get-Content -LiteralPath $prefs -Raw|ConvertFrom-Json}catch{}}
+    if($saved -and $saved.ConsoleModel -ceq 'series-x'){$result.ConsoleModel='series-x'}
     foreach($k in $fields.Keys){
         $result[$k]=0
         if($saved -and "$($saved.$k)" -match '^\d$' -and [int]$saved.$k -lt $fields[$k]){$result[$k]=[int]$saved.$k}
@@ -172,8 +173,13 @@ function Set-VideoOptions($settings){
         [IO.File]::Replace("$file.menu.tmp",$file,"$file.anterior")
     }
 }
+function Get-RunArguments($o){
+    if($o.ConsoleModel -cnotin 'series-s','series-x'){throw 'Escolha Xbox Series S ou Xbox Series X.'}
+    return 'run "'+$titlePath+'" --execute --console '+$o.ConsoleModel
+}
 function Start-Campaign($o){
-    if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'O VODKA já está aberto. Feche o jogo antes de iniciar outra sessão.'}
+    $runArguments=Get-RunArguments $o
+    if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'O Dimas Vodka já está aberto. Feche o jogo antes de iniciar outra sessão.'}
     if($o.Scale -in 0,1,2,3 -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){throw 'DLSS não está instalado. Selecione AMD FSR em Tecnologia gráfica.'}
     if($o.Generation -eq 0 -and !(Test-Path "$runner\streamline\nvngx_dlssg.dll")){throw 'DLSS Frame Generation ausente. Desligue a geração ou escolha AMD FSR.'}
     Select-Engine
@@ -197,16 +203,11 @@ function Start-Campaign($o){
         [Environment]::SetEnvironmentVariable($name,$null,'Process')
     }
     foreach($k in $settings.Keys){[Environment]::SetEnvironmentVariable($k,[string]$settings[$k],'Process')}
+    [IO.File]::WriteAllText("$script:runFile.console",$o.ConsoleModel)
     $o|ConvertTo-Json|Set-Content -LiteralPath $prefs -Encoding UTF8
-    $p=Start-Process -FilePath $exe -WorkingDirectory $runner -ArgumentList ('run "'+$titlePath+'" --execute --console series-s') -RedirectStandardOutput "$PSScriptRoot\saida.log" -RedirectStandardError "$PSScriptRoot\jogo.log" -PassThru
+    $p=Start-Process -FilePath $exe -WorkingDirectory $runner -ArgumentList $runArguments -RedirectStandardOutput "$PSScriptRoot\saida.log" -RedirectStandardError "$PSScriptRoot\jogo.log" -PassThru
     if([IO.File]::Exists("$PSScriptRoot\Painel.exe")){
         Start-Process -FilePath "$PSScriptRoot\Painel.exe" -WorkingDirectory $PSScriptRoot -ArgumentList "$($p.Id) $($o.Campaign)" -WindowStyle Hidden
     }
     return $p.Id
 }
-
-
-
-
-
-

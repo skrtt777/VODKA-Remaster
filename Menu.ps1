@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework
 . "$PSScriptRoot\Campanha.ps1"
 [xml]$layout=@"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="VODKA Remaster 0.5.1" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.2" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
 <Window.Resources>
  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#F2F5FC"/></Style>
  <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#D4CFE6"/><Setter Property="Margin" Value="0,0,0,7"/></Style>
@@ -48,6 +48,26 @@ Add-Type -AssemblyName PresentationFramework
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
+ <Style TargetType="RadioButton">
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton">
+   <Border Name="Segment" Background="#1D172C" BorderBrush="#403550" BorderThickness="1" CornerRadius="7">
+    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Center">
+     <Ellipse Name="Dot" Width="7" Height="7" Fill="#675F78" Margin="0,1,8,0"/>
+     <TextBlock Name="Caption" FontSize="14" FontWeight="SemiBold" Foreground="#C3BFD0" Text="{Binding Content, RelativeSource={RelativeSource TemplatedParent}}"/>
+    </StackPanel>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Segment" Property="BorderBrush" Value="#CD78C7"/></Trigger>
+    <Trigger Property="IsChecked" Value="True">
+     <Setter TargetName="Segment" Property="BorderBrush" Value="#46E8EB"/>
+     <Setter TargetName="Segment" Property="Background" Value="#13303F"/>
+     <Setter TargetName="Caption" Property="Foreground" Value="#73F9FC"/>
+     <Setter TargetName="Dot" Property="Fill" Value="#46F8F6"/>
+    </Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Segment" Property="BorderBrush" Value="White"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
 </Window.Resources>
 <Viewbox Stretch="Uniform">
 <Grid Width="1160" Height="640" Background="#0D0A17">
@@ -85,8 +105,8 @@ Add-Type -AssemblyName PresentationFramework
     <Image.OpacityMask><RadialGradientBrush RadiusX=".5" RadiusY=".52"><GradientStop Color="#FF000000" Offset=".53"/><GradientStop Color="#00000000" Offset="1"/></RadialGradientBrush></Image.OpacityMask>
    </Image>
    <StackPanel VerticalAlignment="Center" Margin="159,0,0,0">
-    <TextBlock FontFamily="Segoe UI Black" FontSize="34" Text="VODKA REMASTER"/>
-    <TextBlock FontWeight="SemiBold" FontSize="13" Foreground="#F95BA9" Text="CAMPANHA SOLO    /    0.5.1" Margin="2,4,0,0"/>
+    <TextBlock FontFamily="Segoe UI Black" FontSize="34" Text="DIMAS VODKA"/>
+    <TextBlock FontWeight="SemiBold" FontSize="13" Foreground="#F95BA9" Text="CAMPANHA SOLO    /    0.5.2" Margin="2,4,0,0"/>
    </StackPanel>
   </Grid>
   <Border Height="1" Background="#2D243D" VerticalAlignment="Top" Margin="30,492,30,0"/>
@@ -105,7 +125,11 @@ Add-Type -AssemblyName PresentationFramework
  <Grid Grid.Row="1" Margin="30,4,30,0">
   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="22"/><ColumnDefinition/></Grid.ColumnDefinitions>
   <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition Height="26"/></Grid.RowDefinitions>
-  <StackPanel><TextBlock Style="{StaticResource Label}" Text="Campanha"/><ComboBox Name="Campaign"/></StackPanel>
+  <StackPanel><TextBlock Style="{StaticResource Label}" Text="Perfil de console"/>
+   <UniformGrid Rows="1" Columns="2" Height="43">
+    <RadioButton Name="SeriesS" GroupName="ConsoleModel" Content="Xbox Series S" Margin="0,0,4,0"/>
+    <RadioButton Name="SeriesX" GroupName="ConsoleModel" Content="Xbox Series X" Margin="4,0,0,0"/>
+   </UniformGrid></StackPanel>
   <StackPanel Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Resolução de saída"/><ComboBox Name="Resolution"/></StackPanel>
   <StackPanel Grid.Row="1"><TextBlock Style="{StaticResource Label}" Text="Modo de exibição"/><ComboBox Name="Display"/></StackPanel>
   <StackPanel Grid.Row="1" Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Limite de FPS"/><ComboBox Name="Frames"/></StackPanel>
@@ -148,7 +172,6 @@ if(!$Teste){
     $win.Height=679*$factor
 }
 $labels=@{
- Campaign=@('Campanha local')
  Resolution=@('3840 × 2160   ·   4K','2560 × 1440   ·   QHD','1920 × 1080   ·   Full HD')
  Display=@('Padrão do jogo','Sem bordas','Janela')
  Frames=@('Sem limite','60 FPS','40 FPS','30 FPS','120 FPS','20 FPS')
@@ -156,7 +179,7 @@ $labels=@{
  Generation=@('DLSS Frame Generation   ·   2×','Desligada','Manter ajustes do painel','AMD FSR · 2×')
 }
 $engine=$win.FindName("Engine")
-$engine.ItemsSource=@("1 · Remaster · CPU local","2 · Tarefas automáticas","3 · Envio antecipado")
+$engine.ItemsSource=@("1 · Dimas Vodka · CPU local","2 · Tarefas automáticas","3 · Envio antecipado")
 $engine.SelectedIndex=0
 $choice=Read-Options
 if(!(Test-Path $prefs) -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){
@@ -172,7 +195,7 @@ if($RX7600){
     $choice.Generation=if($SemFG){1}else{3}
     $win.FindName('Record').IsChecked=$true
     $win.FindName('SkipMods').IsChecked=$true
-    $win.Title='Remaster | RX 7600'
+    $win.Title='Dimas Vodka | RX 7600'
 }elseif($Estabilidade){
     $choice.Resolution=1
     $choice.Frames=2
@@ -180,7 +203,7 @@ if($RX7600){
     $choice.Generation=1
     $win.FindName('Record').IsChecked=$true
     $win.FindName('SkipMods').IsChecked=$true
-    $win.Title='Remaster | Teste de estabilidade'
+    $win.Title='Dimas Vodka | Teste de estabilidade'
 }
 foreach($k in $fields.Keys){
     $ctrl=$win.FindName($k)
@@ -222,23 +245,26 @@ $brand.Add_SelectionChanged({
 })
 
 function Refresh-Save {
-    $date=Get-LastSave $win.FindName('Campaign').SelectedIndex
+    $date=Get-LastSave 0
     $win.FindName('SaveDate').Text="Último save da campanha    $date"
 }
 Refresh-Save
-$win.FindName('Campaign').Add_SelectionChanged({
-    Refresh-Save
-    $choice.Campaign=$win.FindName('Campaign').SelectedIndex
-    Sync-Video $choice
-    Sync-Brand
-    foreach($key in 'Display','Frames'){$win.FindName($key).SelectedIndex=$choice[$key]}
-})
-$win.FindName('Reset').Add_Click({$savedOptions=Read-Options;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames'){$win.FindName($k).SelectedIndex=$choice[$k]}})
+$seriesS=$win.FindName('SeriesS')
+$seriesX=$win.FindName('SeriesX')
+function Set-ConsoleChoice($options){
+    if($options.ConsoleModel -eq 'series-x'){$seriesX.IsChecked=$true}else{$seriesS.IsChecked=$true}
+}
+function Get-ConsoleChoice {
+    if($seriesX.IsChecked){return 'series-x'}
+    return 'series-s'
+}
+Set-ConsoleChoice $choice
+$win.FindName('Reset').Add_Click({$savedOptions=Read-Options;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames'){$win.FindName($k).SelectedIndex=$choice[$k]}})
 function Update-OutputHint {
     $idx=$win.FindName('Scale').SelectedIndex
     $native4k=$win.FindName('Resolution').SelectedIndex -eq 0 -and $idx -ge 0 -and $mapping.Scale[$idx] -eq 3
     $info=$win.FindName('Info')
-    if($native4k){
+    if($native4k -and $seriesS.IsChecked){
        $info.Text='4K no Series S usa DLSS Qualidade em vez de DLAA.'
        $info.Foreground='#FFE09C'
     }else{
@@ -246,6 +272,8 @@ function Update-OutputHint {
        $info.Foreground='#F2F5FC'
     }
 }
+$seriesS.Add_Checked({Update-OutputHint})
+$seriesX.Add_Checked({Update-OutputHint})
 $win.FindName('Resolution').Add_SelectionChanged({Update-OutputHint})
 $win.FindName('Scale').Add_SelectionChanged({Update-OutputHint})
 Update-OutputHint
@@ -259,6 +287,7 @@ if($inGame){
 $win.FindName('Play').Add_Click({
     try{
         $script:skipNativeMods=[bool]$win.FindName("SkipMods").IsChecked
+        $choice.ConsoleModel=Get-ConsoleChoice
         $script:mode=1+$engine.SelectedIndex
         $script:record=[bool]$win.FindName("Record").IsChecked
         foreach($k in $fields.Keys){$choice[$k]=$win.FindName($k).SelectedIndex}
@@ -370,6 +399,13 @@ $win.Add_StateChanged({
 $win.FindName('Reset').Add_Click({Show-Intro $motionState.Active})
 
 if($Teste){
+    foreach($model in 'series-x','series-s'){
+        Set-ConsoleChoice @{ConsoleModel=$model}
+        $probe=@{ConsoleModel=(Get-ConsoleChoice)}
+        if((Get-RunArguments $probe) -cne ('run "'+$titlePath+'" --execute --console '+$model)){throw "Console: $model"}
+    }
+    Set-ConsoleChoice $choice
+    'Xbox Series S e X OK'
     if($RX7600){
         $expected=if($SemFG){1}else{3}
         if($brand.SelectedIndex -ne 1 -or $win.FindName('Resolution').SelectedIndex -ne 2 -or $win.FindName('Frames').SelectedIndex -ne 2 -or
