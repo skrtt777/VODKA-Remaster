@@ -1,1 +1,3 @@
 remaster.patch -text
+Pacotes/** -text
+Catalogo/** -text

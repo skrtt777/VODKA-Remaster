@@ -192,7 +192,34 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
       <TextBlock Text="Digite um nome para guardar o perfil. A exportação inclui apenas ajustes." TextWrapping="Wrap" Margin="0,6,0,4" Foreground="#ABA2BF" FontSize="12"/>
     </StackPanel>
   </ScrollViewer>
-  <Grid Name="Mods" Grid.Row="1" Visibility="Collapsed" Margin="30,0,28,12"></Grid>
+  <Grid Name="Mods" Grid.Row="1" Visibility="Collapsed" Margin="30,0,28,10">
+   <Grid.RowDefinitions><RowDefinition Height="43"/><RowDefinition Height="55"/><RowDefinition/><RowDefinition Height="44"/></Grid.RowDefinitions>
+   <DockPanel VerticalAlignment="Top">
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+     <Button Name="ImportMod" Content="Instalar ZIP" Height="32" Padding="12,0" FontSize="13" Background="#302541" Margin="0,0,8,0"/>
+     <Button Name="CheckMods" Content="Ver novidades" Height="32" Padding="12,0" FontSize="13" Background="#173D46" Foreground="#63F1EF"/>
+    </StackPanel>
+    <TextBlock Text="Meus mods" FontSize="21" FontWeight="SemiBold"/>
+   </DockPanel>
+   <TextBlock Grid.Row="1" Name="ModNotice" Foreground="#C9C3DD" TextWrapping="Wrap" FontSize="13" LineHeight="18"/>
+   <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Margin="0,0,8,0">
+     <StackPanel Name="ModRows"/>
+     <TextBlock Text="Módulos locais   ·   DLL e ASI" Margin="0,10,0,6" FontSize="15" FontWeight="SemiBold"/>
+     <TextBlock Text="Arquivos nativos executam código no jogo. Ative apenas arquivos de origem confiável. Mudanças exigem uma nova confirmação." TextWrapping="Wrap" Foreground="#CDBBD7" FontSize="13" LineHeight="18"/>
+     <StackPanel Name="NativeRows" Margin="0,8,0,0"/>
+     <StackPanel Name="NewMods"/>
+    </StackPanel>
+   </ScrollViewer>
+   <DockPanel Grid.Row="3" VerticalAlignment="Bottom">
+    <Button Name="OnceClean" DockPanel.Dock="Right" Content="Jogar uma vez sem mods" Height="33" Background="#3B203E" Foreground="#FFC1DF" Padding="12,0" FontSize="13"/>
+    <StackPanel Orientation="Horizontal">
+     <Button Name="BrowseMods" Content="Abrir pasta" Height="33" FontSize="13" Padding="10,0" Background="#302541" Margin="0,0,7,0"/>
+     <Button Name="VerifyMods" Content="Conferir" Height="33" FontSize="13" Padding="10,0" Background="#302541" Margin="0,0,7,0"/>
+     <Button Name="ClearMods" Content="Limpar seleção" Height="33" FontSize="13" Padding="10,0" Background="#302541"/>
+    </StackPanel>
+   </DockPanel>
+  </Grid>
  <Grid Grid.Row="1" Margin="30,4,30,10" Name="Advanced" Visibility="Collapsed">
   <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition Height="38"/><RowDefinition Height="*"/><RowDefinition Height="35"/></Grid.RowDefinitions>
   <Grid>
@@ -240,7 +267,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
   <DockPanel LastChildFill="False" VerticalAlignment="Center">
    <Button Name="Reset" Content="Recarregar" ToolTip="Descartar edições e reler as configurações salvas" Background="#322642" Foreground="#E6E9F2"/>
    <Button Name="Save" Margin="8,0,0,0" Content="Salvar" Foreground="#63F1EF" Background="#193744"/>
-   <CheckBox Name="SkipMods" Content="Sem mods externos" Foreground="#C9BEE0" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="13"/>
+   <CheckBox Name="SkipMods" Content="Sem mods" Foreground="#C9BEE0" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="13"/>
    <Button DockPanel.Dock="Right" Name="Play" Content="Jogar campanha   ›" MinWidth="166">
     <Button.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#DB0078"/><GradientStop Offset="1" Color="#A21597"/></LinearGradientBrush></Button.Background>
    </Button>
@@ -273,8 +300,8 @@ $labels=@{
  Resolution=@('3840 × 2160   ·   4K','2560 × 1440   ·   QHD','1920 × 1080   ·   Full HD','1280 × 720   ·   HD','1280 × 800','1664 × 936','1680 × 1050','1920 × 1200','2560 × 1600','3440 × 1440   ·   Ultrawide','3840 × 2400')
  Display=@('Padrão do jogo','Sem bordas','Janela')
  Frames=@('Sem limite','60 FPS','40 FPS','30 FPS','120 FPS','20 FPS')
- Scale=@('DLSS   ·   Qualidade','DLSS   ·   Equilibrado','DLSS   ·   Desempenho','DLAA   ·   Nativa','Padrão do jogo · TAAU','Manter ajustes do painel','AMD FSR · Qualidade','AMD FSR · Equilibrado','AMD FSR · Desempenho','AMD FSR · Nativo')
- Generation=@('DLSS Frame Generation   ·   2×','Desligada','Manter ajustes do painel','AMD FSR · 2×')
+ Scale=@('DLSS   ·   Qualidade','DLSS   ·   Equilibrado','DLSS   ·   Desempenho','DLAA   ·   Nativa','Padrão do jogo · TAAU','Manter ajustes do painel','AMD FSR · Qualidade','AMD FSR · Equilibrado','AMD FSR · Desempenho','AMD FSR · Nativo','DLSS · Ultra qualidade','DLSS · Ultra desempenho','FSR · Ultra qualidade','FSR · Ultra desempenho')
+ Generation=@('DLSS Frame Generation   ·   2×','Desligada','Manter ajustes do painel','AMD FSR · 2×','DLSS · 3× (RTX 50)','DLSS · 4× (RTX 50)')
 }
 $engine=$win.FindName("Engine")
 $engine.ItemsSource=@("1 · Dimas Vodka · CPU local","2 · Tarefas automáticas","3 · Envio antecipado")
@@ -317,9 +344,9 @@ $brand.ItemsSource=@('NVIDIA   ·   DLSS','AMD   ·   FSR','Personalizado   ·  
 $mapping=@{}
 function Show-GpuOptions([int]$index,[int]$scale,[int]$generation){
     switch($index){
-        0 {$mapping.Scale=@(0,1,2,3,4);$mapping.Generation=@(0,1)}
-        1 {$mapping.Scale=@(6,7,8,9,4);$mapping.Generation=@(3,1)}
-        2 {$mapping.Scale=@(0..9);$mapping.Generation=@(0..3)}
+        0 {$mapping.Scale=@(10,0,1,2,11,3,4);$mapping.Generation=@(0,1);if($script:graphics.GPU.Name -match 'RTX\s*50\d\d' -or $generation -in 4,5){$mapping.Generation=@(0,1,4,5)}}
+        1 {$mapping.Scale=@(12,6,7,8,13,9,4);$mapping.Generation=@(3,1)}
+        2 {$mapping.Scale=@(0..13);$mapping.Generation=@(0..5)}
     }
     foreach($k in 'Scale','Generation'){
         $ctrl=$win.FindName($k)
@@ -330,8 +357,8 @@ function Show-GpuOptions([int]$index,[int]$scale,[int]$generation){
 }
 function Sync-Brand {
     $b=2
-    if($choice.Scale -in 0,1,2,3 -and $choice.Generation -in 0,1){$b=0}
-    if($choice.Scale -in 6,7,8,9 -and $choice.Generation -in 1,3){$b=1}
+    if($choice.Scale -in 0,1,2,3,10,11 -and $choice.Generation -in 0,1,4,5){$b=0}
+    if($choice.Scale -in 6,7,8,9,12,13 -and $choice.Generation -in 1,3){$b=1}
     $brand.SelectedIndex=$b
     Show-GpuOptions $b $choice.Scale $choice.Generation
 }
@@ -393,7 +420,7 @@ function Invoke-Options([bool]$saveOnly){
         $updateLock=Lock-Local $PSScriptRoot 'update'
         $saveLock=Lock-Local $PSScriptRoot
         if($script:settingsStamp -ne (Get-SettingsStamp)){throw 'Outra janela alterou as configurações. Clique em Recarregar antes de salvar.'}
-        $script:skipNativeMods=[bool]$win.FindName("SkipMods").IsChecked
+        $script:skipNativeMods=$script:onceClean -or [bool]$win.FindName("SkipMods").IsChecked
         $choice.ConsoleModel=Get-ConsoleChoice
         $choice.AntiLag=[bool]$win.FindName('AntiLag').IsChecked
         if($choice.AntiLag){$script:edits['reflex']='off'}
@@ -402,15 +429,18 @@ function Invoke-Options([bool]$saveOnly){
         foreach($k in $fields.Keys){$choice[$k]=$win.FindName($k).SelectedIndex}
         $choice.Scale=$mapping.Scale[$choice.Scale]
         $choice.Generation=$mapping.Generation[$choice.Generation]
-        if($choice.Scale -eq 4 -and $choice.Generation -in 0,3){throw "Escolha uma qualidade de imagem para usar geração de quadros."}
+        if($choice.Scale -eq 4 -and $choice.Generation -in 0,3,4,5){throw "Escolha uma qualidade de imagem para usar geração de quadros."}
         if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'Feche o jogo antes de aplicar os ajustes de abertura.'}
         if($choice.Scale -in 0,1,2,3 -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){throw 'DLSS indisponível neste PC. Escolha AMD FSR.'}
         if($choice.Generation -eq 0 -and !(Test-Path "$runner\streamline\nvngx_dlssg.dll")){throw 'Geração de quadros DLSS indisponível. Escolha FSR ou desligue a geração.'}
         Confirm-RequestedGraphics $choice
         if($saveOnly){
+            if($script:modPlan.dirty){Test-ModPlan}
             $settings=Get-LaunchSettings $choice -BeforeInstall
             Save-LocalProfile $choice $settings
             $script:restoreDefaults=$false
+            $script:modPlan.dirty=$false
+            Update-ModNotice
             $script:edits.Clear()
             Read-Advanced
             if($ui.stage -eq 'Advanced'){Show-Options}
@@ -538,6 +568,7 @@ $win.Add_StateChanged({
 $win.FindName('Reset').Add_Click({Show-Intro $motionState.Active})
 
 . "$PSScriptRoot\Personalizar.ps1"
+. "$PSScriptRoot\ModsUI.ps1"
 . "$PSScriptRoot\Perfis.ps1"
 . "$PSScriptRoot\AtualizacaoUI.ps1"
 . "$PSScriptRoot\Controles.ps1"
@@ -566,9 +597,9 @@ if($Teste){
         'Perfil OK'
     }
     $brand.SelectedIndex=1
-    if($win.FindName("Scale").Items.Count -ne 5 -or $win.FindName("Generation").Items[0] -notlike "AMD*"){throw "AMD"}
+    if($win.FindName("Scale").Items.Count -ne 7 -or $win.FindName("Generation").Items[0] -notlike "AMD*"){throw "AMD"}
     $brand.SelectedIndex=0
-    if($win.FindName("Scale").Items.Count -ne 5 -or $win.FindName("Generation").Items[0] -notlike "DLSS*"){throw "NVIDIA"}
+    if($win.FindName("Scale").Items.Count -ne 7 -or $win.FindName("Generation").Items[0] -notlike "DLSS*"){throw "NVIDIA"}
     $brand.SelectedIndex=2
     $win.ShowInTaskbar=$false
     $win.ShowActivated=$false

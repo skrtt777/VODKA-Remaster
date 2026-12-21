@@ -67,10 +67,10 @@ $titlePath=[IO.File]::ReadAllText((Join-Path $PSScriptRoot "jogo.txt")).Trim()
 $prefs=Join-Path $PSScriptRoot 'preferencias.json'
 $res=@('3840x2160','2560x1440','1920x1080','1280x720','1280x800','1664x936','1680x1050','1920x1200','2560x1600','3440x1440','3840x2400')
 $fps=@('1000','60','40','30','120','20')
-$dlss=@('quality','balanced','performance','native','off','keep','quality','balanced','performance','native')
-$fg=@('2x','off','keep','2x')
+$dlss=@('quality','balanced','performance','native','off','keep','quality','balanced','performance','native','ultra quality','ultra performance','ultra quality','ultra performance')
+$fg=@('2x','off','keep','2x','3x','4x')
 $windowModes=@('default','borderless','windowed')
-$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=10;Generation=4;Display=3}
+$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=$dlss.Count;Generation=$fg.Count;Display=3}
 function Read-Options {
     $result=[ordered]@{Campaign=0;ConsoleModel='series-s'}
     $script:profileInvalid=$false
@@ -101,14 +101,15 @@ function Sync-Video($o){
     if($map.upscaler -eq 'off'){$o.Scale=4}
     elseif($map.upscaler -eq 'dlss'){
         $idx=[array]::IndexOf($dlss,$map.upscaler_mode)
-        if($idx -ge 0 -and $idx -lt 4){$o.Scale=$idx}
+        if($idx -in 0,1,2,3,10,11){$o.Scale=$idx}
     }
     elseif($map.upscaler -eq 'fsr'){
         $idx=[array]::IndexOf($dlss,$map.upscaler_mode)
-        if($idx -ge 0 -and $idx -lt 4){$o.Scale=6+$idx}
+        if($idx -in 0,1,2,3){$o.Scale=6+$idx}elseif($idx -in 10,11){$o.Scale=2+$idx}
     }
     $o.Generation=2
     if($map.frame_generator -eq 'dlss' -and $map.frame_generation -eq '2x'){$o.Generation=0}
+    elseif($map.frame_generator -eq 'dlss' -and $map.frame_generation -in '3x','4x'){$o.Generation=[array]::IndexOf($fg,$map.frame_generation)}
     elseif($map.frame_generator -eq 'fsr' -and $map.frame_generation -eq '2x'){$o.Generation=3}
     elseif($map.frame_generation -eq 'off'){$o.Generation=1}
 }
@@ -165,7 +166,7 @@ function Get-LaunchSettings($o,[switch]$BeforeInstall){
         LARP_RESOLUTION=$res[$o.Resolution]
         LARP_FRAME_RATE=$fps[$o.Frames]
         LARP_DISPLAY_MODE=$windowModes[$o.Display]
-        LARP_UPSCALER=$(if($o.Scale -ge 6){'fsr'}elseif($enable){'dlss'}else{'off'})
+        LARP_UPSCALER=$(if($o.Scale -in 6,7,8,9,12,13){'fsr'}elseif($enable){'dlss'}else{'off'})
         LARP_UPSCALER_SCALE=$(if($enable){$dlss[$o.Scale]}else{'default'})
         LARP_FRAME_GENERATION=$fg[$o.Generation]
         LARP_FRAME_GENERATOR=$(if($o.Generation -eq 3){'fsr'}else{'dlss'})
@@ -223,8 +224,8 @@ function Start-Campaign($o){
     Confirm-RequestedGraphics $o
     $runArguments=Get-RunArguments $o
     if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'O Dimas Vodka já está aberto. Feche o jogo antes de iniciar outra sessão.'}
-    if($o.Scale -in 0,1,2,3 -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){throw 'DLSS não está instalado. Selecione AMD FSR em Tecnologia gráfica.'}
-    if($o.Generation -eq 0 -and !(Test-Path "$runner\streamline\nvngx_dlssg.dll")){throw 'DLSS Frame Generation ausente. Desligue a geração ou escolha AMD FSR.'}
+    if($o.Scale -in 0,1,2,3,10,11 -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){throw 'DLSS não está instalado. Selecione AMD FSR em Tecnologia gráfica.'}
+    if($o.Generation -in 0,4,5 -and !(Test-Path "$runner\streamline\nvngx_dlssg.dll")){throw 'DLSS Frame Generation ausente. Desligue a geração ou escolha AMD FSR.'}
     $settings=Get-LaunchSettings $o -BeforeInstall
     if($settings.LARP_IN_WORLD_PIPELINE_WORKERS -eq 'auto'){$settings.Remove('LARP_IN_WORLD_PIPELINE_WORKERS')}
 
@@ -234,7 +235,8 @@ function Start-Campaign($o){
             if(!(Test-Path -LiteralPath "$($settings.LARP_FSR_PATH)\amd_fidelityfx_$($lib)_dx12.dll")){throw "Falta AMD FidelityFX ($lib). Reinstale o pacote completo."}
         }
     }
-    if($script:modPlan){Test-ModPlan}
+    if(!$script:skipNativeMods){Test-ModPlan}
+    Set-SessionDataMods $script:skipNativeMods
     Save-LocalProfile $o $settings
     Select-Engine
     Set-NativeModSelection $settings $PSScriptRoot $runner $script:runFile $script:skipNativeMods
@@ -253,6 +255,7 @@ function Start-Campaign($o){
     $env:REMASTER_RR_READY=if($script:optionalGraphics.ray_reconstruction){'1'}else{'0'}
     $env:REMASTER_WARP_READY=if($script:optionalGraphics.frame_warp){'1'}else{'0'}
     $env:REMASTER_ANTILAG2=if($o.AntiLag -and $script:graphics.GPU.Name -match 'Radeon.*RX\s*[5679]\d{3}'){'1'}else{'0'}
+    if($env:REMASTER_ANTILAG2 -eq '1'){$env:LARP_REFLEX='off'}
     $env:REMASTER_NR_READY=if($script:optionalGraphics.neural_rendering){'1'}else{'0'}
     [IO.File]::Copy($prefs,"$script:runFile.prefs")
     [IO.File]::WriteAllText("$script:runFile.pending",'Aguardando encerramento da partida')

@@ -50,13 +50,13 @@ function Save-LocalProfile($o,$settings){
     try{
         $o.Engine=$script:mode
         $o.Record=$script:record
-        $o.SkipMods=$script:skipNativeMods
+        $o.SkipMods=if($script:onceClean){[bool]$win.FindName('SkipMods').IsChecked}else{$script:skipNativeMods}
         $o.Adapter=$script:graphics.GPU.Name
         $new=Set-VideoOptions $settings
         Write-LocalText "$stage\runtime\data\7952987A\settings.ini" $new
         Write-LocalText "$stage\preferencias.json" ($o | ConvertTo-Json -Compress)
         $files=@('runtime/data/7952987A/settings.ini','preferencias.json')
-        if($script:modPlan){
+        if($script:modPlan -and !$script:onceClean){
             $files+=@(Stage-ModSelection $stage)
         }
         if($script:settingsStamp -and $script:settingsStamp -ne (Get-SettingsStamp)){

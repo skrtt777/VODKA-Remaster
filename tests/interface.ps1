@@ -64,6 +64,32 @@ Open-Page 'Pc'
 Capture 'pc'
 Open-Page 'Mods'
 Capture 'mods'
+Check ($script:modPlan.index.Count -eq 2) 'Dois pacotes'
+foreach($row in $win.FindName('ModRows').Children){
+    $box=$row.Child.Children[0].Children[3]
+    $box.IsChecked=$true
+    Change-ModRow $box
+}
+Check ($script:modPlan.data.Count -eq 2 -and !$win.FindName('SkipMods').IsChecked) 'Ativação de pacotes'
+Invoke-Options $true
+Reset-ModRows
+Check ($script:modPlan.data.Count -eq 2 -and !$script:modPlan.invalid) 'Persistência de pacotes'
+$win.FindName('ProfileName').Text='Meu HUD'
+SimulateClick 'StoreProfile'
+SimulateClick 'ClearMods'
+SimulateClick 'LoadProfile'
+Check ($script:modPlan.data.Count -eq 2 -and !$win.FindName('SkipMods').IsChecked) 'Pacotes por perfil'
+Invoke-Options $true
+Set-SessionDataMods $false
+Check ($env:REMASTER_HUD_THEME -eq 'cyan' -and $env:REMASTER_DIAGNOSTICS -eq '1') 'Carregamento de pacotes'
+Set-SessionDataMods $true
+Check (!$env:REMASTER_HUD_THEME -and !$env:REMASTER_DIAGNOSTICS -and $script:modPlan.data.Count -eq 2) 'Ignorar uma vez'
+SimulateClick 'ClearMods'
+Invoke-Options $true
+Reset-ModRows
+Check (!$script:modPlan.data.Count -and !$script:modPlan.invalid) 'Desativar pacotes'
+Remove-ModVersion 'dimas-ciano' '1.0.0'
+Check ($script:modPlan.index.Count -eq 1) 'Remoção de mod'
 Open-Page 'General'
 Capture 'inicio'
 'Perfis, persistência, resolução, conflito de escrita e abas OK'

@@ -39,7 +39,7 @@ function Read-PortableProfile([string]$path){
         if(!$catalog.Contains($entry.Name) -or $entry.Value -isnot [string] -or $entry.Value -cnotin $catalog[$entry.Name].items){throw "Opção desconhecida ou incompatível: $($entry.Name)"}
         $adv[$entry.Name]=$entry.Value
     }
-    return @{profile=$o;ini=$adv}
+    return @{profile=$o;ini=$adv;dataMods=$p.dataMods}
 }
 function Set-FormProfile($o,$advanced,[string]$kind='custom'){
     $ui.settingProfile=$true
@@ -149,6 +149,7 @@ function Invoke-ProfileAction([string]$action){
                 $path=$ui.profilePaths[$win.FindName('SavedProfiles').SelectedIndex]
                 $p=Read-PortableProfile $path
                 Set-FormProfile $p.profile $p.ini
+                Restore-ProfileData $p.dataMods
             }
             'RemoveProfile' {
                 $path=$ui.profilePaths[$win.FindName('SavedProfiles').SelectedIndex]
@@ -163,7 +164,9 @@ function Invoke-ProfileAction([string]$action){
                 if($name -notmatch '^[\p{L}0-9][\p{L}0-9 _.-]{0,39}$' -or $name.EndsWith('.')){throw 'Digite um nome de até 40 caracteres, sem barras.'}
                 $file=Get-LocalPath $PSScriptRoot "Perfis/$name.json"
                 if([IO.File]::Exists($file) -and [Windows.MessageBox]::Show($win,"Substituir o perfil $name?",'Dimas Vodka','YesNo','Question') -ne 'Yes'){return}
-                Write-LocalText $file ((Get-ExportProfile)|ConvertTo-Json -Depth 5)
+                $saved=Get-ExportProfile
+                $saved.dataMods=@(Get-LocalDataSelection)
+                Write-LocalText $file ($saved|ConvertTo-Json -Depth 5)
                 Update-ProfileList
                 $win.FindName('ProfileNote').Text="Perfil $name guardado. Use Salvar para aplicar à próxima partida."
             }

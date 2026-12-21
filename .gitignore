@@ -24,3 +24,7 @@ __pycache__/
 
 !opcoes.json
 !atualizacao.json
+!Pacotes/**/mod.json
+!Pacotes/**/dados.json
+!Catalogo/indice.json
+!Catalogo/*.zip

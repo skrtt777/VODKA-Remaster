@@ -202,12 +202,12 @@ function Update-Forecast {
     $cfg.frame_rate=$fps[$win.FindName('Frames').SelectedIndex]
     if($cfg.frame_rate -eq '1000'){$cfg.frame_rate='default'}
     if($sc -ne 5){
-        $cfg.upscaler=if($sc -eq 4){'off'}elseif($sc -ge 6){'fsr'}else{'dlss'}
+        $cfg.upscaler=if($sc -eq 4){'off'}elseif($sc -in 6,7,8,9,12,13){'fsr'}else{'dlss'}
         if($sc -ne 4){$cfg.upscaler_mode=$dlss[$sc]}
     }
     if($gen -ne 2){$cfg.frame_generation=$fg[$gen]}
     if($gen -eq 3){$cfg.frame_generator='fsr';$cfg.frame_warp='off'}
-    if($gen -eq 0){$cfg.frame_generator='dlss'}
+    if($gen -in 0,4,5){$cfg.frame_generator='dlss'}
     $prediction=Get-Forecast $ui.pc $cfg
     if(($cfg.upscaler -eq 'dlss' -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")) -or ($gen -eq 0 -and !(Test-Path "$runner\streamline\nvngx_dlssg.dll"))){
         $prediction.real='—';$prediction.generated='—'
