@@ -1,4 +1,7 @@
-﻿$script:skipNativeMods=$false
+﻿. "$PSScriptRoot\Graficos.ps1"
+. "$PSScriptRoot\Diagnostico.ps1"
+$script:scenario='custom'
+$script:skipNativeMods=$false
 function Set-NativeModSelection($settings,[string]$base,[string]$runtimeDir,[string]$session,[bool]$skip){
     $settings.LARP_NO_MODS='1'
     $settings.Remove('LARP_MODS_DIR')
@@ -61,12 +64,12 @@ $runner=Join-Path $PSScriptRoot 'runtime'
 $exe=Join-Path $runner 'vodka.exe'
 $titlePath=[IO.File]::ReadAllText((Join-Path $PSScriptRoot "jogo.txt")).Trim()
 $prefs=Join-Path $PSScriptRoot 'preferencias.json'
-$res=@('3840x2160','2560x1440','1920x1080')
+$res=@('3840x2160','2560x1440','1920x1080','1280x720','1280x800','1664x936','1680x1050','1920x1200','2560x1600','3440x1440','3840x2400')
 $fps=@('1000','60','40','30','120','20')
 $dlss=@('quality','balanced','performance','native','off','keep','quality','balanced','performance','native')
 $fg=@('2x','off','keep','2x')
 $windowModes=@('default','borderless','windowed')
-$fields=[ordered]@{Resolution=3;Frames=6;Scale=10;Generation=4;Display=3}
+$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=10;Generation=4;Display=3}
 function Read-Options {
     $result=[ordered]@{Campaign=0;ConsoleModel='series-s'}
     $saved=$null
@@ -74,7 +77,7 @@ function Read-Options {
     if($saved -and $saved.ConsoleModel -ceq 'series-x'){$result.ConsoleModel='series-x'}
     foreach($k in $fields.Keys){
         $result[$k]=0
-        if($saved -and "$($saved.$k)" -match '^\d$' -and [int]$saved.$k -lt $fields[$k]){$result[$k]=[int]$saved.$k}
+        if($saved -and "$($saved.$k)" -match '^\d{1,2}$' -and [int]$saved.$k -lt $fields[$k]){$result[$k]=[int]$saved.$k}
     }
     Sync-Video $result
     return $result
@@ -115,6 +118,33 @@ function Get-LastSave([int]$id){
     return 'Sem save identificado'
 }
 $script:edits=@{}
+function Get-RequestedConfig($o){
+    $ini=Read-IniMap "$runner\data\7952987A\settings.ini"
+    foreach($k in $script:edits.Keys){$ini[$k]=$script:edits[$k]}
+    return $ini
+}
+function Confirm-RequestedGraphics($o){
+    $ini=Get-RequestedConfig $o
+    $issue=Get-GraphicsIssue $o $script:graphics.GPU.Name $ini
+    if($issue){throw $issue}
+    foreach($k in 'neural_rendering','frame_warp','ray_reconstruction'){
+        if($ini[$k] -eq 'on' -and !$script:optionalGraphics[$k]){
+            throw "Desative $k em Avançado. A GPU ou biblioteca opcional verificada não está disponível."
+        }
+    }
+    if($ini.neural_rendering -eq 'on' -and $o.Scale -eq 4){throw 'A renderização neural exige um ampliador de imagem.'}
+}
+function Write-SessionMetadata($o){
+    $meta=[ordered]@{
+        version=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
+        gpu=$script:graphics.GPU.Name
+        driver=$script:graphics.GPU.Driver
+        scenario=$script:scenario
+        mods=(!$script:skipNativeMods -and (([IO.File]::Exists("$PSScriptRoot\mods-ativos.txt") -and (Get-Item "$PSScriptRoot\mods-ativos.txt").Length -gt 0) -or $script:hasDataMods))
+        resolution=$res[$o.Resolution]
+    }
+    [IO.File]::WriteAllText("$script:runFile.json",($meta|ConvertTo-Json -Compress))
+}
 function Get-LaunchSettings($o,[switch]$BeforeInstall){
     $data=Get-ProfileDir $o.Campaign
     foreach($item in $exe,$titlePath,"$data\7952987A\settings.ini","$data\7952987A\saves"){
@@ -174,7 +204,7 @@ function Set-VideoOptions($settings){
         if($settings.LARP_UPSCALER -eq 'off'){throw 'Selecione FSR, DLSS ou XeSS antes da geração de quadros.'}
         $values.frame_warp='off'
     }
-    if($settings.LARP_UPSCALER -eq 'fsr' -and $new -match '(?m)^upscaler_sharpener = cas\s*$'){$values.upscaler_sharpener='rcas'}
+    if($settings.LARP_UPSCALER -eq 'fsr' -and ($values.upscaler_sharpener -eq 'cas' -or (!$values.Contains('upscaler_sharpener') -and $new -match '(?m)^upscaler_sharpener = cas\s*$'))){$values.upscaler_sharpener='rcas'}
     foreach($k in $values.Keys){
         $rule="(?m)^$k[ \t]*=[ \t]*[^\r\n]*"
         if([regex]::Matches($new,$rule).Count -ne 1){throw "Confira $k em settings.ini"}
@@ -199,6 +229,7 @@ function Save-Preferences($o){
     if([IO.File]::Exists($prefs)){[IO.File]::Replace($tmp,$prefs,$prefs+'.anterior')}else{[IO.File]::Move($tmp,$prefs)}
 }
 function Start-Campaign($o){
+    Confirm-RequestedGraphics $o
     $runArguments=Get-RunArguments $o
     if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'O Dimas Vodka já está aberto. Feche o jogo antes de iniciar outra sessão.'}
     if($o.Scale -in 0,1,2,3 -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){throw 'DLSS não está instalado. Selecione AMD FSR em Tecnologia gráfica.'}
@@ -225,6 +256,8 @@ function Start-Campaign($o){
     }
     foreach($k in $settings.Keys){[Environment]::SetEnvironmentVariable($k,[string]$settings[$k],'Process')}
     [IO.File]::WriteAllText("$script:runFile.console",$o.ConsoleModel)
+    Write-SessionMetadata $o
+    $env:REMASTER_NR_READY=if($script:optionalGraphics.neural_rendering){'1'}else{'0'}
     Save-Preferences $o
     $p=Start-Process -FilePath $exe -WorkingDirectory $runner -ArgumentList $runArguments -RedirectStandardOutput "$PSScriptRoot\saida.log" -RedirectStandardError "$PSScriptRoot\jogo.log" -PassThru
     if([IO.File]::Exists("$PSScriptRoot\Painel.exe")){

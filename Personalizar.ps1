@@ -20,6 +20,7 @@ function Read-Advanced {
     $script:edits.Clear()
 }
 function Read-Extras {
+    if($Estabilidade){return}
     if(!(Test-Path $prefs)){return}
     try{$old=Get-Content $prefs -Raw|ConvertFrom-Json}catch{return}
     if($old.Engine -in 1,2,3){$engine.SelectedIndex=[int]$old.Engine-1}
@@ -142,6 +143,8 @@ function Request-Forecast {
 }
 function Show-Hardware($hw){
     $ui.pc=$hw
+    $win.FindName('SessionReport').Text=Format-SessionSummary $hw.Summary
+    $win.FindName('ExportReport').IsEnabled=[bool]$hw.Summary
     $panel=$win.FindName('Specs')
     if($hw.GPU){$win.FindName('Real').ToolTip=$hw.GPU;$win.FindName('WithFG').ToolTip='Total teórico com quadros gerados, se o recurso estiver ativo.'}
     $panel.Children.Clear()
@@ -159,6 +162,14 @@ function Show-Hardware($hw){
 }
 Read-Advanced
 Read-Extras
+$win.FindName('ExportReport').Add_Click({
+    try{
+        $picker=[Microsoft.Win32.SaveFileDialog]::new()
+        $picker.Filter='Resumo de desempenho (*.json)|*.json'
+        $picker.FileName='Dimas-Vodka-desempenho.json'
+        if($picker.ShowDialog($win)){Export-SessionSummary $ui.pc.Summary $picker.FileName}
+    }catch{[void][Windows.MessageBox]::Show($win,$_.Exception.Message,'Dimas Vodka')}
+})
 Open-Page 'General'
 $win.FindName('GeneralTab').Add_Click({Open-Page 'General'})
 $win.FindName('AdvancedTab').Add_Click({Open-Page 'Advanced'})

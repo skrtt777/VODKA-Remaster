@@ -6,7 +6,7 @@ function Measure-Load($cfg){
     if($cfg.upscaler -eq 'off'){$ratio=1}
     if($cfg.upscaler -eq 'dlss' -and $cfg.console -eq 'series-s' -and $pixels -ge 1 -and $ratio -eq 1){$ratio=.667}
     $quality=1.0
-    foreach($key in 'texture_quality','volumetrics_quality','local_shadow_quality','global_illumination_quality','directional_shadow_quality','reflection_quality','water_quality','mirror_quality','lighting_quality','rt_local_shadows','rt_directional_shadows','particle_quality'){
+    foreach($key in 'volumetrics_quality','local_shadow_quality','global_illumination_quality','directional_shadow_quality','reflection_quality','water_quality','mirror_quality','lighting_quality','rt_local_shadows','rt_directional_shadows','particle_quality'){
         $quality+=switch($cfg[$key]){'low'{-.024}'medium'{-.01}'high'{.023}'ultra'{.055}default{0}}
     }
     if($cfg.ray_reconstruction -eq 'on'){$quality+=.1}

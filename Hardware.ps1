@@ -8,27 +8,16 @@ $bios=Get-CimInstance Win32_BIOS
 $mem=@(Get-CimInstance Win32_PhysicalMemory)
 $ram=[math]::Round(($mem|Measure-Object Capacity -Sum).Sum/1GB,1)
 if(!$ram){$ram=[math]::Round($os.TotalVisibleMemorySize/1MB,1)}
-$adapters=@(Get-CimInstance Win32_VideoController)
-$registry=@(Get-ChildItem 'HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}'|Get-ItemProperty)
-$cards=@(foreach($a in $adapters){
-    if($a.Name -match 'Virtual|Remote Display|Basic Render|Mirror Driver'){continue}
-    $key=$registry | Where-Object DriverDesc -eq $a.Name | Select-Object -First 1
-    $bytes=$key.'HardwareInformation.qwMemorySize'
-    $vram=if($bytes){[math]::Round($bytes/1GB,1)}else{0}
-    [pscustomobject]@{Name=$a.Name;VRAM=$vram;Driver=$a.DriverVersion;Screen=if($a.CurrentHorizontalResolution){"$($a.CurrentHorizontalResolution) × $($a.CurrentVerticalResolution) · $($a.CurrentRefreshRate) Hz"}else{''}}
-})
-$gpu=$cards|Sort-Object VRAM -Descending|Select-Object -First 1
+. "$PSScriptRoot\Graficos.ps1"
+. "$PSScriptRoot\Diagnostico.ps1"
+$graphics=Get-GraphicsInfo $homeDir
+$gpu=$graphics.GPU
+$cards=$graphics.Cards
 $lastLog=Join-Path $homeDir 'jogo.log'
-if(Test-Path $lastLog){
-    $last=Get-Content $lastLog -TotalCount 600 | Select-String 'selected hardware adapter name=(.+?) luid='| Select-Object -First 1
-    if($last){
-        $used=$cards|Where-Object Name -eq $last.Matches[0].Groups[1].Value|Select-Object -First 1
-        if($used){$gpu=$used}
-    }
-}
 $ramtype=switch($mem[0].SMBIOSMemoryType){26{'DDR4'}34{'DDR5'}24{'DDR3'}default{''}}
 $details=[ordered]@{
  'Placa gráfica'=$gpu.Name
+ 'Seleção'=if($graphics.Confirmed){'Usada na última partida'}else{'Estimativa local. Confira após jogar.'}
  'Memória de vídeo'=if($gpu.VRAM){"$($gpu.VRAM) GiB disponíveis para o adaptador"}else{'Não informada ou compartilhada'}
  'Driver de vídeo'=$gpu.Driver
  'Monitor ativo'=$gpu.Screen
@@ -57,9 +46,11 @@ foreach($f in $logs){
     if(!$lines.Contains("adapter name=$($gpu.Name) luid=")){continue}
     $id=if($f.Name -eq 'jogo.log'){(Get-Content "$homeDir\ultima.txt" -First 1)}else{$f.BaseName}
     if($id -notmatch '^\d{8}-\d{6}-\d{3}-modo[0-3]$'){continue}
-    $fps=@(foreach($match in [regex]::Matches($lines,'host: ([0-9.]+) fps, [^\n]*? (\d+) draws/frame; dropped per frame: 0 without a host pipeline \(0 being made\)')){
-        if([int]$match.Groups[2].Value -ge 3000){[double]$match.Groups[1].Value}
-    })
+    if(![IO.File]::Exists("$folder\$id.ini") -or ![IO.File]::Exists("$folder\$id.json")){continue}
+    try{$meta=[IO.File]::ReadAllText("$folder\$id.json")|ConvertFrom-Json -ErrorAction Stop}catch{continue}
+    if($meta.version -ne [IO.File]::ReadAllText("$homeDir\versao.txt").Trim() -or $meta.driver -ne $gpu.Driver -or $meta.mods -or $meta.gpu -ne $gpu.Name){continue}
+    if($lines -match 'DIMAS_GPU_V1 [^\r\n]*fallback=yes'){continue}
+    $fps=@(Read-SessionWindows $f.FullName | Where-Object Valid | ForEach-Object FPS)
     if($fps.Count -lt 6){continue}
     $cfg=@{}
     foreach($line in Get-Content "$folder\$id.ini"){if($line -match '^(\w+) = (.+)$'){$cfg[$Matches[1]]=$Matches[2].Trim()}}
@@ -67,6 +58,7 @@ foreach($f in $logs){
     $cfg.resolution="$($Matches[1])x$($Matches[2])"
     $cfg.console=if(Test-Path "$folder\$id.console"){[IO.File]::ReadAllText("$folder\$id.console")}else{'series-s'}
     $cfg.engine=$id.Substring($id.Length-1)
-    $history+=@{config=$cfg;fps=$fps}
+    $history+=@{config=$cfg;fps=$fps;scenario=$meta.scenario}
 }
-[pscustomobject]@{GPU=$gpu.Name;VRAM=$gpu.VRAM;Cores=$cpu.NumberOfCores;RAM=$ram;Details=$details;History=$history}
+$summary=Get-SessionSummary $homeDir
+[pscustomobject]@{GPU=$gpu.Name;Driver=$gpu.Driver;Summary=$summary;VRAM=$gpu.VRAM;Cores=$cpu.NumberOfCores;RAM=$ram;Details=$details;History=$history}

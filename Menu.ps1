@@ -122,8 +122,8 @@ Add-Type -AssemblyName PresentationFramework
   <StackPanel VerticalAlignment="Top" Margin="31,470,26,0">
    <TextBlock FontWeight="SemiBold" Foreground="#AAA3C0" FontSize="12" Text="ESTIMATIVA DE DESEMPENHO"/>
    <UniformGrid Columns="2" Rows="1" Height="56">
-    <StackPanel Orientation="Horizontal"><TextBlock Name="Real" Text="…" FontSize="30" FontWeight="Bold" Foreground="#5DF1F1" VerticalAlignment="Center"/><TextBlock Text="FPS reais" VerticalAlignment="Center" Margin="9,6,0,0" FontSize="14"/></StackPanel>
-    <StackPanel Orientation="Horizontal"><TextBlock Name="WithFG" Text="…" FontSize="28" FontWeight="Bold" Foreground="#FF69B2" VerticalAlignment="Center"/><TextBlock Text="FPS com FG" VerticalAlignment="Center" Margin="9,6,0,0" FontSize="14"/></StackPanel>
+    <StackPanel Orientation="Horizontal"><TextBlock Name="Real" Text="…" FontSize="30" FontWeight="Bold" Foreground="#5DF1F1" VerticalAlignment="Center"/><TextBlock Text="FPS base" VerticalAlignment="Center" Margin="9,6,0,0" FontSize="14"/></StackPanel>
+    <StackPanel Orientation="Horizontal"><TextBlock Name="WithFG" Text="…" FontSize="28" FontWeight="Bold" Foreground="#FF69B2" VerticalAlignment="Center"/><TextBlock Text="FG teórico" VerticalAlignment="Center" Margin="9,6,0,0" FontSize="14"/></StackPanel>
    </UniformGrid>
    <TextBlock Name="Confidence" Text="Consultando hardware e sessões locais…" Foreground="#C8C3D7" FontSize="14"/>
    <TextBlock Name="Info" FontWeight="SemiBold" FontSize="14" Margin="0,19,0,0"/>
@@ -156,6 +156,8 @@ Add-Type -AssemblyName PresentationFramework
  </Grid>
  <ScrollViewer Grid.Row="1" Name="Pc" Visibility="Collapsed" Margin="30,0,28,18" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="0,0,14,0">
+   <DockPanel Margin="0,0,0,8"><Button Name="ExportReport" DockPanel.Dock="Right" Content="Exportar resumo" FontSize="13" Height="34" Padding="14,0" IsEnabled="False"/><TextBlock FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Text="Última partida"/></DockPanel>
+   <Border Background="#201A30" CornerRadius="9" Padding="15,12" Margin="0,0,0,16"><TextBlock Name="SessionReport" Foreground="#BFF4F2" TextWrapping="Wrap" FontSize="13" LineHeight="21" Text="Procurando registros locais…"/></Border>
    <TextBlock FontSize="20" FontWeight="Bold" Text="Hardware detectado"/>
    <TextBlock FontSize="13" Text="Consulta local, sem enviar dados do seu PC." Foreground="#BBB4CD" Margin="0,4,0,15"/>
    <StackPanel Name="Specs"/>
@@ -214,29 +216,18 @@ if(!$Teste){
     $win.Height=679*$factor
 }
 $labels=@{
- Resolution=@('3840 × 2160   ·   4K','2560 × 1440   ·   QHD','1920 × 1080   ·   Full HD')
+ Resolution=@('3840 × 2160   ·   4K','2560 × 1440   ·   QHD','1920 × 1080   ·   Full HD','1280 × 720   ·   HD','1280 × 800','1664 × 936','1680 × 1050','1920 × 1200','2560 × 1600','3440 × 1440   ·   Ultrawide','3840 × 2400')
  Display=@('Padrão do jogo','Sem bordas','Janela')
  Frames=@('Sem limite','60 FPS','40 FPS','30 FPS','120 FPS','20 FPS')
- Scale=@('DLSS   ·   Qualidade','DLSS   ·   Equilibrado','DLSS   ·   Desempenho','DLAA   ·   Nativa','Desligado','Manter ajustes do painel','AMD FSR · Qualidade','AMD FSR · Equilibrado','AMD FSR · Desempenho','AMD FSR · Nativo')
+ Scale=@('DLSS   ·   Qualidade','DLSS   ·   Equilibrado','DLSS   ·   Desempenho','DLAA   ·   Nativa','Padrão do jogo · TAAU','Manter ajustes do painel','AMD FSR · Qualidade','AMD FSR · Equilibrado','AMD FSR · Desempenho','AMD FSR · Nativo')
  Generation=@('DLSS Frame Generation   ·   2×','Desligada','Manter ajustes do painel','AMD FSR · 2×')
 }
 $engine=$win.FindName("Engine")
 $engine.ItemsSource=@("1 · Dimas Vodka · CPU local","2 · Tarefas automáticas","3 · Envio antecipado")
 $engine.SelectedIndex=0
-# Old shortcuts may still pass -RX7600. It no longer selects a separate menu.
-function Get-InitialGraphics([string[]]$names){
-    if($names -match 'NVIDIA.*RTX'){
-        $gen=if($names -match 'RTX\s*(40|50)\d{2}'){0}else{1}
-        return @{Scale=0;Generation=$gen}
-    }
-    $gen=if($names -match 'Radeon.*RX\s*[679]\d{3}'){3}else{1}
-    return @{Scale=6;Generation=$gen}
-}
-$initialGraphics=$null
-if(!(Test-Path $prefs)){
-    $gpuNames=@(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
-    $initialGraphics=Get-InitialGraphics $gpuNames
-}
+$script:graphics=Get-GraphicsInfo $PSScriptRoot
+$script:optionalGraphics=Get-OptionalGraphics $script:graphics.GPU.Name
+$initialGraphics=Get-InitialGraphics $script:graphics.GPU.Name
 function Read-MenuOptions {
     $o=Read-Options
     if(!(Test-Path $prefs) -and $initialGraphics){
@@ -254,10 +245,8 @@ if(!(Test-Path $prefs)){
     $win.FindName('SkipMods').IsChecked=$true
 }
 if($Estabilidade){
-    $choice.Resolution=1
-    $choice.Frames=2
-    $choice.Scale=0
-    $choice.Generation=1
+    $choice=Get-SessionPlan 'base' $script:graphics.GPU.Name
+    $script:scenario='base'
     $win.FindName('Record').IsChecked=$true
     $win.FindName('SkipMods').IsChecked=$true
     $win.Title='Dimas Vodka | Teste de estabilidade'
@@ -285,7 +274,7 @@ function Show-GpuOptions([int]$index,[int]$scale,[int]$generation){
 }
 function Sync-Brand {
     $b=2
-    if($choice.Scale -in 0,1,2,3,4 -and $choice.Generation -in 0,1){$b=0}
+    if($choice.Scale -in 0,1,2,3 -and $choice.Generation -in 0,1){$b=0}
     if($choice.Scale -in 6,7,8,9 -and $choice.Generation -in 1,3){$b=1}
     $brand.SelectedIndex=$b
     Show-GpuOptions $b $choice.Scale $choice.Generation
@@ -319,10 +308,10 @@ Set-ConsoleChoice $choice
 $win.FindName('Reset').Add_Click({$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames'){$win.FindName($k).SelectedIndex=$choice[$k]}})
 function Update-OutputHint {
     $idx=$win.FindName('Scale').SelectedIndex
-    $native4k=$win.FindName('Resolution').SelectedIndex -eq 0 -and $idx -ge 0 -and $mapping.Scale[$idx] -eq 3
+    $native4k=$idx -ge 0 -and ($mapping.Scale[$idx] -eq 9 -or ($mapping.Scale[$idx] -eq 3 -and $win.FindName('Resolution').SelectedIndex -notin 1,2,3,4,5,6,7))
     $info=$win.FindName('Info')
     if($native4k -and $seriesS.IsChecked){
-       $info.Text='4K no Series S usa DLSS Qualidade em vez de DLAA.'
+       $info.Text='Series S usará Qualidade nesta combinação nativa.'
        $info.Foreground='#FFE09C'
     }else{
        $info.Text='Pressione F4 para abrir o painel em jogo'
@@ -354,6 +343,7 @@ function Invoke-Options([bool]$saveOnly){
         if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'Feche o jogo antes de aplicar os ajustes de abertura.'}
         if($choice.Scale -in 0,1,2,3 -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){throw 'DLSS indisponível neste PC. Escolha AMD FSR.'}
         if($choice.Generation -eq 0 -and !(Test-Path "$runner\streamline\nvngx_dlssg.dll")){throw 'Geração de quadros DLSS indisponível. Escolha FSR ou desligue a geração.'}
+        Confirm-RequestedGraphics $choice
         if($saveOnly){
             $settings=Get-LaunchSettings $choice -BeforeInstall
             Set-VideoOptions $settings
@@ -483,19 +473,19 @@ if($Teste){
     Set-ConsoleChoice $choice
     'Xbox Series S e X OK'
     foreach($case in @(
-        @('AMD Radeon RX 7600',6,3),
-        @('NVIDIA GeForce RTX 4090',0,0),
+        @('AMD Radeon RX 7600',6,1),
+        @('NVIDIA GeForce RTX 4090',0,1),
         @('NVIDIA GeForce RTX 3060',0,1),
         @('Intel UHD',6,1)
     )){
-        $preset=Get-InitialGraphics @($case[0])
+        $preset=Get-InitialGraphics $case[0]
         if($preset.Scale -ne $case[1] -or $preset.Generation -ne $case[2]){throw "Perfil inicial incorreto para $($case[0])"}
     }
     'Perfis AMD, NVIDIA e fallback OK'
     if($Estabilidade){
         if($engine.SelectedIndex -ne 0 -or !$win.FindName('Record').IsChecked -or !$win.FindName('SkipMods').IsChecked -or
-           $win.FindName('Resolution').SelectedIndex -ne 1 -or $win.FindName('Frames').SelectedIndex -ne 2 -or
-           $mapping.Generation[$win.FindName('Generation').SelectedIndex] -ne 1 -or $mapping.Scale[$win.FindName('Scale').SelectedIndex] -ne 0){throw 'Perfil divergente'}
+           $win.FindName('Resolution').SelectedIndex -ne 2 -or $win.FindName('Frames').SelectedIndex -ne 0 -or
+           $mapping.Generation[$win.FindName('Generation').SelectedIndex] -ne 1 -or $mapping.Scale[$win.FindName('Scale').SelectedIndex] -ne 4 -or (Get-ConsoleChoice) -ne 'series-s'){throw 'Perfil divergente'}
         'Perfil OK'
     }
     $brand.SelectedIndex=1
