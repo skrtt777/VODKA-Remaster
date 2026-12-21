@@ -1,0 +1,210 @@
+﻿$script:skipNativeMods=$false
+function Set-NativeModSelection($settings,[string]$base,[string]$runtimeDir,[string]$session,[bool]$skip){
+    $settings.LARP_NO_MODS='1'
+    $settings.Remove('LARP_MODS_DIR')
+    $list=Join-Path $base 'mods-ativos.txt'
+    if($skip -or ![IO.File]::Exists($list)){return}
+    $names=@{}
+    foreach($line in [IO.File]::ReadAllLines($list)){
+        if(!$line){continue}
+        $parts=$line.Split([char]9)
+        if($parts.Length -ne 2 -or $parts[0] -notmatch '^[0-9A-F]{64}$'){throw 'Lista de mods inválida. Inicie sem mods e confira a seleção.'}
+        $name=$parts[1]
+        if($name -notmatch '^.+\.(asi|dll)$' -or $name.IndexOfAny([IO.Path]::GetInvalidFileNameChars()) -ge 0 -or $name -ne [IO.Path]::GetFileName($name) -or $names.ContainsKey($name)){throw 'Nome de mod inválido ou repetido.'}
+        $names[$name]=$parts[0]
+    }
+    if(!$names.Count){return}
+    $legacy=Join-Path $runtimeDir 'mods'
+    if([IO.Directory]::Exists($legacy) -and @(Get-ChildItem -LiteralPath $legacy -File -Force | Where-Object {$_.Extension -in '.dll','.asi'}).Count){
+       throw 'Há arquivos em runtime\mods que seriam carregados fora da seleção. Mova-os para a pasta Mods do Remaster ou inicie sem mods.'
+    }
+    $folder=Join-Path $base 'Mods'
+    $stage=New-Item -ItemType Directory -Path "$session-mods"
+    foreach($name in $names.Keys){
+        $source=Join-Path $folder $name
+        if(![IO.File]::Exists($source) -or ([IO.File]::GetAttributes($source) -band [IO.FileAttributes]::ReparsePoint)){throw "Mod ausente ou inválido: $name. Inicie sem mods e reveja a seleção."}
+        $target=Join-Path $stage.FullName $name
+        [IO.File]::Copy($source,$target)
+        if((Get-FileHash -LiteralPath $target -Algorithm SHA256).Hash -ne $names[$name]){throw "O arquivo $name foi alterado. Inicie sem mods, desative e reative apenas se confiar na nova versão."}
+    }
+    $settings.LARP_MODS_DIR=$stage.FullName
+    $settings.LARP_NO_MODS='0'
+}
+
+$script:mode=1
+$script:record=$false
+function Select-Engine {
+    $model=if($script:mode -eq 0){'referencia'}else{'remaster'}
+    $source=Join-Path $PSScriptRoot "motores\$model.exe"
+    if(!(Test-Path $source)){throw "Motor ausente: $source"}
+    if(!(Test-Path $exe) -or (Get-FileHash $exe).Hash -ne (Get-FileHash $source).Hash){Copy-Item $source $exe -Force}
+    $stamp=Get-Date -Format yyyyMMdd-HHmmss-fff
+    $script:runFile="$PSScriptRoot\resultados\$stamp-modo$script:mode"
+    foreach($n in 'LARP_IN_WORLD_PIPELINE_WORKERS','LARP_SUBMIT_AHEAD','REMASTER_FRAME_CSV'){
+        [Environment]::SetEnvironmentVariable($n,$null,'Process')
+    }
+    [Environment]::SetEnvironmentVariable("REMASTER_PANEL_DIR",$null,"Process")
+    [Environment]::SetEnvironmentVariable("REMASTER_SPEED_FILE",$null,"Process")
+    if($script:mode -ne 0){
+       $env:REMASTER_SPEED_FILE=Join-Path $PSScriptRoot 'velocimetro.txt'
+       $env:REMASTER_PANEL_DIR=(New-Item -Type Directory -Path "$script:runFile-panel").FullName
+    }
+    if($script:record -and $script:mode -ne 0){$env:REMASTER_FRAME_CSV="$script:runFile.csv"}
+    if(Test-Path "$PSScriptRoot\jogo.log"){
+        $prev=if(Test-Path "$PSScriptRoot\ultima.txt"){[IO.File]::ReadAllText("$PSScriptRoot\ultima.txt").Trim()}else{'anterior'}
+        if($prev -match '^\d{8}-\d{6}-\d{3}-modo[0-3]$|^anterior$'){Copy-Item "$PSScriptRoot\jogo.log" "$PSScriptRoot\resultados\$prev.log"}
+    }
+    [IO.File]::WriteAllText("$PSScriptRoot\ultima.txt",[IO.Path]::GetFileName($script:runFile))
+}
+$ErrorActionPreference='Stop'
+$runner=Join-Path $PSScriptRoot 'runtime'
+$exe=Join-Path $runner 'vodka.exe'
+$titlePath=[IO.File]::ReadAllText((Join-Path $PSScriptRoot "jogo.txt")).Trim()
+$prefs=Join-Path $PSScriptRoot 'preferencias.json'
+$res=@('3840x2160','2560x1440','1920x1080')
+$fps=@('1000','60','40','30','120','20')
+$dlss=@('quality','balanced','performance','native','off','keep','quality','balanced','performance','native')
+$fg=@('2x','off','keep','2x')
+$windowModes=@('default','borderless','windowed')
+$fields=[ordered]@{Campaign=1;Resolution=3;Frames=6;Scale=10;Generation=4;Display=3}
+function Read-Options {
+    $result=[ordered]@{}
+    $saved=$null
+    if([IO.File]::Exists($prefs)){try{$saved=Get-Content -LiteralPath $prefs -Raw|ConvertFrom-Json}catch{}}
+    foreach($k in $fields.Keys){
+        $result[$k]=0
+        if($saved -and "$($saved.$k)" -match '^\d$' -and [int]$saved.$k -lt $fields[$k]){$result[$k]=[int]$saved.$k}
+    }
+    Sync-Video $result
+    return $result
+}
+function Get-ProfileDir([int]$id){
+    if($id -eq 1){return "$PSScriptRoot\Campanha-alternativa"}
+    return "$runner\data"
+}
+function Sync-Video($o){
+    $folder=Get-ProfileDir $o.Campaign
+    $file=Join-Path $folder '7952987A\settings.ini'
+    if(![IO.File]::Exists($file)){return}
+    $map=@{}
+    foreach($line in [IO.File]::ReadLines($file)){
+        if($line -match '^([a-z_]+) = ([^;]+)'){$map[$Matches[1]]=$Matches[2].Trim()}
+    }
+    $o.Frames=[Math]::Max(0,[array]::IndexOf($fps,$map.frame_rate))
+    $o.Display=[Math]::Max(0,[array]::IndexOf($windowModes,$map.display_mode))
+    $o.Scale=5
+    if($map.upscaler -eq 'off'){$o.Scale=4}
+    elseif($map.upscaler -eq 'dlss'){
+        $idx=[array]::IndexOf($dlss,$map.upscaler_mode)
+        if($idx -ge 0 -and $idx -lt 4){$o.Scale=$idx}
+    }
+    elseif($map.upscaler -eq 'fsr'){
+        $idx=[array]::IndexOf($dlss,$map.upscaler_mode)
+        if($idx -ge 0 -and $idx -lt 4){$o.Scale=6+$idx}
+    }
+    $o.Generation=2
+    if($map.frame_generator -eq 'dlss' -and $map.frame_generation -eq '2x'){$o.Generation=0}
+    elseif($map.frame_generator -eq 'fsr' -and $map.frame_generation -eq '2x'){$o.Generation=3}
+    elseif($map.frame_generation -eq 'off'){$o.Generation=1}
+}
+function Get-LastSave([int]$id){
+    $data=Get-ProfileDir $id
+    $save=Get-ChildItem -LiteralPath "$data\7952987A\saves" -Filter 'manifest' -Recurse -File -ErrorAction SilentlyContinue|Where-Object {$_.FullName -match '\\SARC\d+~'}|Sort-Object LastWriteTime -Descending|Select-Object -First 1
+    if($save){return $save.LastWriteTime.ToString('dd/MM/yyyy   HH:mm')}
+    return 'Sem save identificado'
+}
+function Get-LaunchSettings($o){
+    $data=Get-ProfileDir $o.Campaign
+    foreach($item in $exe,$titlePath,"$data\7952987A\settings.ini","$data\7952987A\saves"){
+        if(!(Test-Path -LiteralPath $item)){throw "Não encontrei $item"}
+    }
+    foreach($name in 'vise_core.dll','xinput1_4.dll','sixm.dll','sixm_host.dll'){
+        if([IO.File]::Exists("$runner\$name")){throw "Verifique o arquivo extra $name na pasta do VODKA."}
+    }
+    $enable=$o.Scale -ne 4
+    return [ordered]@{
+        LARP_NO_MODS='1'
+        LARP_DATA_DIR=$data
+        LARP_CACHE_DIR="$runner\cache"
+        LARP_RESOLUTION=$res[$o.Resolution]
+        LARP_FRAME_RATE=$fps[$o.Frames]
+        LARP_DISPLAY_MODE=$windowModes[$o.Display]
+        LARP_UPSCALER=$(if($o.Scale -ge 6){'fsr'}elseif($enable){'dlss'}else{'off'})
+        LARP_UPSCALER_SCALE=$(if($enable){$dlss[$o.Scale]}else{'default'})
+        LARP_FRAME_GENERATION=$fg[$o.Generation]
+        LARP_FRAME_GENERATOR=$(if($o.Generation -eq 3){'fsr'}else{'dlss'})
+        LARP_FSR_PATH=$(if(Test-Path "$PSScriptRoot\AMD\amd_fidelityfx_loader_dx12.dll"){"$PSScriptRoot\AMD"}else{"$runner\fsr"})
+        LARP_DLSS_PATH="$runner\dlss"
+        LARP_STREAMLINE_DIR="$runner\streamline"
+        LARP_IN_WORLD_PIPELINE_WORKERS=$(if($script:mode -lt 2){'2'}else{'auto'})
+        LARP_SUBMIT_AHEAD=$(if($script:mode -eq 3){'1'}else{'0'})
+    }
+}
+function Set-VideoOptions($settings){
+    $file=Join-Path $settings.LARP_DATA_DIR '7952987A\settings.ini'
+    $content=[IO.File]::ReadAllText($file)
+    $new=$content
+    $values=[ordered]@{
+        display_mode=$settings.LARP_DISPLAY_MODE
+        upscaler=$settings.LARP_UPSCALER
+        upscaler_mode=$settings.LARP_UPSCALER_SCALE
+        frame_generation=$settings.LARP_FRAME_GENERATION
+        frame_generator=$settings.LARP_FRAME_GENERATOR
+        frame_rate=$(if($settings.LARP_FRAME_RATE -eq '1000'){'default'}else{$settings.LARP_FRAME_RATE})
+    }
+    if($settings.LARP_UPSCALER_SCALE -eq 'keep'){$values.Remove('upscaler');$values.Remove('upscaler_mode')}
+    if($settings.LARP_FRAME_GENERATION -eq 'keep'){$values.Remove('frame_generation');$values.Remove('frame_generator')}
+    elseif($settings.LARP_FRAME_GENERATION -eq 'off'){$values.Remove('frame_generator')}
+    if($settings.LARP_UPSCALER -eq 'off'){$values.Remove('upscaler_mode')}
+    if($settings.LARP_FRAME_GENERATOR -eq 'fsr' -and $settings.LARP_FRAME_GENERATION -eq '2x'){
+        if($settings.LARP_UPSCALER -eq 'off'){throw 'Selecione FSR, DLSS ou XeSS antes da geração de quadros.'}
+        $values.frame_warp='off'
+    }
+    if($settings.LARP_UPSCALER -eq 'fsr' -and $new -match '(?m)^upscaler_sharpener = cas\s*$'){$values.upscaler_sharpener='rcas'}
+    foreach($k in $values.Keys){
+        $rule="(?m)^$k[ \t]*=[ \t]*[^\r\n]*"
+        if([regex]::Matches($new,$rule).Count -ne 1){throw "Confira $k em settings.ini"}
+        $new=[regex]::Replace($new,$rule,"$k = $($values[$k])")
+    }
+    if($content -cne $new){
+        if(![IO.File]::Exists("$file.antes-menu")){[IO.File]::Copy($file,"$file.antes-menu")}
+        [IO.File]::WriteAllText("$file.menu.tmp",$new)
+        [IO.File]::Replace("$file.menu.tmp",$file,"$file.anterior")
+    }
+}
+function Start-Campaign($o){
+    if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'O VODKA já está aberto. Feche o jogo antes de iniciar outra sessão.'}
+    Select-Engine
+    $settings=Get-LaunchSettings $o
+    if($settings.LARP_IN_WORLD_PIPELINE_WORKERS -eq 'auto'){$settings.Remove('LARP_IN_WORLD_PIPELINE_WORKERS')}
+    Set-NativeModSelection $settings $PSScriptRoot $runner $script:runFile $script:skipNativeMods
+    if($settings.LARP_UPSCALER -eq 'fsr' -or $settings.LARP_FRAME_GENERATOR -eq 'fsr'){
+        foreach($lib in 'loader','upscaler','framegeneration'){
+            if($lib -eq 'framegeneration' -and $settings.LARP_FRAME_GENERATION -eq 'off'){continue}
+            if(!(Test-Path -LiteralPath "$($settings.LARP_FSR_PATH)\amd_fidelityfx_$($lib)_dx12.dll")){throw "Falta AMD FidelityFX ($lib). Reinstale o pacote completo."}
+        }
+    }
+    Set-VideoOptions $settings
+    [IO.File]::Copy("$runner\data\7952987A\settings.ini","$script:runFile.ini")
+    foreach($n in 'LARP_FRAME_GENERATION','LARP_FRAME_GENERATOR','LARP_DISPLAY_MODE','LARP_UPSCALER_SCALE','LARP_UPSCALER','LARP_FRAME_RATE'){
+        if($n -eq 'LARP_FRAME_RATE' -and $settings[$n] -eq '1000'){continue}
+        $settings.Remove($n)
+        [Environment]::SetEnvironmentVariable($n,$null,'Process')
+    }
+    foreach($name in 'LARP_REFLEX','LARP_MODS_DIR','LARP_MODS','VISE_MENU_OVERLAY','VISE_COMPACT_MENU','SIXM_LAUNCH_JOIN'){
+        [Environment]::SetEnvironmentVariable($name,$null,'Process')
+    }
+    foreach($k in $settings.Keys){[Environment]::SetEnvironmentVariable($k,[string]$settings[$k],'Process')}
+    $o|ConvertTo-Json|Set-Content -LiteralPath $prefs -Encoding UTF8
+    $p=Start-Process -FilePath $exe -WorkingDirectory $runner -ArgumentList ('run "'+$titlePath+'" --execute --console series-s') -RedirectStandardOutput "$PSScriptRoot\saida.log" -RedirectStandardError "$PSScriptRoot\jogo.log" -PassThru
+    if([IO.File]::Exists("$PSScriptRoot\Painel.exe")){
+        Start-Process -FilePath "$PSScriptRoot\Painel.exe" -WorkingDirectory $PSScriptRoot -ArgumentList "$($p.Id) $($o.Campaign)" -WindowStyle Hidden
+    }
+    return $p.Id
+}
+
+
+
+
+
+

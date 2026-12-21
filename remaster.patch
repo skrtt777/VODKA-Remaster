@@ -1,0 +1,1214 @@
+diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
+index 4651ce1..da19995 100644
+--- a/apps/larp/src/main.rs
++++ b/apps/larp/src/main.rs
+@@ -319,7 +319,7 @@ fn main() -> Result<()> {
+     tracing::info!(
+         version = env!("CARGO_PKG_VERSION"),
+         build = std::hint::black_box(BUILD_ID),
+-        "vodka build"
++        "vodka build - Remaster 0.4.0"
+     );
+     larp_tracy::thread_name("larp-main");
+     larp_tracy::wait_for_profiler();
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index 9b57c63..a1a06f7 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -18199,6 +18199,32 @@ fn hitch_copy_samples_straddle_the_second_counter_reset() {
+     assert_eq!(copies.sample([5, 6]), [5, 6]);
+ }
+ 
++// Remaster: transfer chronological intervals in batches, never wait for disk on Present.
++fn remaster_capture() -> Option<std::sync::mpsc::SyncSender<(u64, Vec<u32>)>> {
++    use std::io::Write;
++    let path = std::env::var_os("REMASTER_FRAME_CSV")?;
++    let mut out = std::io::BufWriter::new(std::fs::File::create_new(path).ok()?);
++    writeln!(out, "batch,interval_us").ok()?;
++    out.flush().ok()?;
++    let (tx, rx) = std::sync::mpsc::sync_channel::<(u64, Vec<u32>)>(2);
++    std::thread::Builder::new()
++        .name("remaster-metrics".into())
++        .spawn(move || {
++            for (batch, times) in rx {
++                for us in times {
++                    if writeln!(out, "{batch},{us}").is_err() {
++                        return;
++                    }
++                }
++                if out.flush().is_err() {
++                    return;
++                }
++            }
++        })
++        .ok()?;
++    Some(tx)
++}
++
+ /// The frame rate, shown in the window's caption every second and logged
+ /// every few seconds.
+ struct Meter {
+@@ -18213,6 +18239,9 @@ struct Meter {
+     /// ([`Meter::intervals_line`]).
+     presented: Option<std::time::Instant>,
+     intervals: Vec<u32>,
++    capture: Option<std::sync::mpsc::SyncSender<(u64, Vec<u32>)>>,
++    capture_batch: u64,
++    interval_steps: Vec<u32>,
+     prep_copies: HitchCopies,
+     back_copies: HitchCopies,
+     /// The caption the window had, once read.
+@@ -18239,6 +18268,9 @@ impl Meter {
+             logged: now,
+             presented: None,
+             intervals: Vec::new(),
++            capture: remaster_capture(),
++            capture_batch: 0,
++            interval_steps: Vec::new(),
+             prep_copies: HitchCopies::default(),
+             back_copies: HitchCopies::default(),
+             caption: None,
+@@ -18254,8 +18286,17 @@ impl Meter {
+     /// one time to the next.
+     fn intervals_line(&mut self) {
+         let mut times = std::mem::take(&mut self.intervals);
++        if let Some(tx) = &self.capture {
++            self.capture_batch += 1;
++            if tx.try_send((self.capture_batch, times.clone())).is_err() {
++                tracing::warn!("remaster: dropped a metrics batch");
++            }
++        }
+         if times.len() >= 2 {
+-            let mut steps: Vec<u32> = times.windows(2).map(|w| w[0].abs_diff(w[1])).collect();
++            // Remaster: reuse the scratch buffer across reporting windows.
++            let steps = &mut self.interval_steps;
++            steps.clear();
++            steps.extend(times.windows(2).map(|w| w[0].abs_diff(w[1])));
+             times.sort_unstable();
+             steps.sort_unstable();
+             let at = |sorted: &[u32], share: f64| {
+@@ -18264,17 +18305,19 @@ impl Meter {
+             tracing::info!(
+                 "times between presents over {} frames: shortest {:.1} ms, median {:.1}, 95th percentile {:.1}, 99th \
+                  {:.1}, longest {:.1}; change from one to the next: median {:.1} ms, 95th percentile {:.1}, largest {:.1}; \
+-                 total interval {} us",
++                 total interval {} us; remaster over33ms={} over50ms={}",
+                 times.len(),
+                 at(&times, 0.0),
+                 at(&times, 0.5),
+                 at(&times, 0.95),
+                 at(&times, 0.99),
+                 at(&times, 1.0),
+-                at(&steps, 0.5),
+-                at(&steps, 0.95),
+-                at(&steps, 1.0),
++                at(steps, 0.5),
++                at(steps, 0.95),
++                at(steps, 1.0),
+                 times.iter().map(|&us| u64::from(us)).sum::<u64>(),
++                times.len() - times.partition_point(|&us| us <= 33_333),
++                times.len() - times.partition_point(|&us| us <= 50_000),
+             );
+         }
+         times.clear();
+diff --git a/crates/larp-gpu/src/overlay.rs b/crates/larp-gpu/src/overlay.rs
+index 406490a..0e9b6a8 100644
+--- a/crates/larp-gpu/src/overlay.rs
++++ b/crates/larp-gpu/src/overlay.rs
+@@ -11,6 +11,7 @@ pub mod perf;
+ mod places;
+ 
+ pub use perf::settings_stats;
++pub use places::vehicle_speed;
+ pub use places::{SettingsTransform, hide, settings_point, settings_point_is_current, settings_transform, show_settings};
+ pub(crate) use copy::record;
+ pub(crate) use places::{hide_alert, hide_corner, hide_top, menu_shown, show_notice, show_perf, show_progress, shown, top_shown};
+diff --git a/crates/larp-gpu/src/overlay/copy.rs b/crates/larp-gpu/src/overlay/copy.rs
+index a6c35df..53584f9 100644
+--- a/crates/larp-gpu/src/overlay/copy.rs
++++ b/crates/larp-gpu/src/overlay/copy.rs
+@@ -23,6 +23,11 @@ pub(super) struct Output {
+ impl Output {
+     fn new(place: Place, size: (u32, u32)) -> Self {
+         let (percent, position) = match place {
++            Place::Dial => (100, if super::panel_position() == PanelPosition::BottomRight {
++                PanelPosition::BottomLeft
++            } else {
++                PanelPosition::BottomRight
++            }),
+             Place::Corner => (super::panel_scale(), super::panel_position()),
+             Place::Middle => (super::menu_scale(), PanelPosition::TopLeft),
+             _ => (100, PanelPosition::TopLeft),
+@@ -194,6 +199,7 @@ impl Prepared {
+ pub(crate) struct Batch {
+     panels: Vec<(Arc<Prepared>, bool)>,
+     menu: Option<Arc<Job>>,
++    dial: bool,
+ }
+ 
+ impl Batch {
+@@ -203,6 +209,10 @@ impl Batch {
+                 panel.upload.finish(true);
+             }
+         }
++        if self.dial {
++            static FIRST: std::sync::Once = std::sync::Once::new();
++            FIRST.call_once(|| tracing::info!("Remaster: vehicle dial submitted to D3D12"));
++        }
+         if let Some(menu) = self.menu.take() {
+             menu.presented();
+         }
+@@ -247,7 +257,7 @@ pub(crate) fn record(
+         None
+     };
+     for place in PLACES {
+-        if menu && matches!(place, Place::Top | Place::Alert) {
++        if menu && matches!(place, Place::Top | Place::Alert | Place::Dial) {
+             continue;
+         }
+         let output = Output::new(place, (width, height));
+@@ -272,6 +282,7 @@ pub(crate) fn record(
+             Place::Corner => room.reserve(output.position, panel.fit, f.Width, f.Height),
+             Place::Top => room.top_bottom = panel.fit.y + f.Height,
+             Place::Middle => batch.menu = Some(job),
++            Place::Dial => batch.dial = true,
+             Place::Alert => {}
+         }
+         batch.panels.push((panel, first));
+@@ -334,6 +345,7 @@ mod tests {
+         let record = || Batch {
+             panels: vec![(panel.clone(), panel.upload.begin().unwrap())],
+             menu: None,
++            dial: false,
+         };
+         let discarded = record();
+         assert!(discarded.panels[0].1);
+@@ -369,7 +381,7 @@ mod tests {
+         let snapshot = || PLACES.map(|p| Output::new(p, (1920, 1080)));
+         let initial = snapshot();
+         assert_eq!(initial[0].position, PanelPosition::TopLeft);
+-        assert_eq!(initial[3].percent, 100);
++        assert_eq!(initial[4].percent, 100);
+         assert_eq!(initial[0].opacity, 80);
+         ask_panel_scale(500);
+         assert_eq!(snapshot()[0].percent, 200);
+@@ -377,12 +389,14 @@ mod tests {
+         ask_panel_scale(100);
+         ask_panel_position(PanelPosition::BottomRight);
+         assert_ne!(snapshot()[0], initial[0]);
+-        assert_eq!(&snapshot()[1..], &initial[1..]);
++        assert_eq!(snapshot()[3].position, PanelPosition::BottomLeft);
++        assert_eq!(&snapshot()[1..3], &initial[1..3]);
++        assert_eq!(snapshot()[4], initial[4]);
+         ask_panel_position(PanelPosition::TopLeft);
+         for percent in [0, 75, 115, 500, 100] {
+             ask_menu_scale(percent);
+-            assert_eq!(snapshot()[3].percent, percent.clamp(75, 115));
+-            assert_eq!(&snapshot()[..3], &initial[..3]);
++            assert_eq!(snapshot()[4].percent, percent.clamp(75, 115));
++            assert_eq!(&snapshot()[..4], &initial[..4]);
+         }
+         for percent in [0, 40, 100, 500, 80] {
+             ask_overlay_opacity(percent);
+diff --git a/crates/larp-gpu/src/overlay/places.rs b/crates/larp-gpu/src/overlay/places.rs
+index 857bf7b..0e45abf 100644
+--- a/crates/larp-gpu/src/overlay/places.rs
++++ b/crates/larp-gpu/src/overlay/places.rs
+@@ -18,16 +18,18 @@ pub(super) enum Place {
+     Corner,
+     Top,
+     Alert,
++    Dial,
+ }
+ 
+ // Notices avoid the panels recorded before them. F10 has the advisor's
+ // information already and must stay above the non-interactive F9 panel.
+-pub(super) const PLACES: [Place; 4] = [Place::Corner, Place::Top, Place::Alert, Place::Middle];
++pub(super) const PLACES: [Place; 5] = [Place::Corner, Place::Top, Place::Alert, Place::Dial, Place::Middle];
+ 
+ enum Scene {
+     Settings(SettingsView),
+     Perf(PerfView),
+     Notice(Notice),
++    Speed(larp_overlay::dial::Reading),
+ }
+ 
+ struct Slot {
+@@ -50,7 +52,7 @@ struct Drawn {
+     panel: Option<Arc<Prepared>>,
+ }
+ 
+-static SLOTS: [Mutex<Option<Slot>>; 4] = [const { Mutex::new(None) }; 4];
++static SLOTS: [Mutex<Option<Slot>>; 5] = [const { Mutex::new(None) }; 5];
+ static SHOWN: AtomicU32 = AtomicU32::new(0);
+ 
+ impl Place {
+@@ -68,7 +70,7 @@ impl Place {
+             // notice was replaced.
+             let follows = match (&*slot.scene, &*scene) {
+                 (Scene::Settings(a), Scene::Settings(b)) => a.tab == b.tab,
+-                (Scene::Perf(_), Scene::Perf(_)) => true,
++                (Scene::Perf(_), Scene::Perf(_)) | (Scene::Speed(_), Scene::Speed(_)) => true,
+                 _ => false,
+             };
+             if !follows {
+@@ -97,8 +99,8 @@ impl Place {
+         let slot = guard.as_mut()?;
+         let room = if matches!(self, Self::Top | Self::Alert) { room } else { Room::default() };
+         if let Some(job) = slot.request(output, room) {
+-            if matches!(self, Self::Middle | Self::Corner) && let Some(worker) = worker() {
+-                // A full channel already guarantees a scan of both slots.
++            if matches!(self, Self::Middle | Self::Corner | Self::Dial) && let Some(worker) = worker() {
++                // A full channel already guarantees a scan of all worker slots.
+                 let _ = worker.try_send(());
+             } else {
+                 // Small notices, or a machine where thread creation failed.
+@@ -175,6 +177,7 @@ impl Job {
+     fn draw(&self, host: &Host) -> Result<Option<Arc<Prepared>>, ()> {
+         let size = self.output.size;
+         let fit = match &*self.scene {
++            Scene::Speed(_) => fit::corner(size, larp_overlay::dial::SIZE, 100, self.output.position),
+             Scene::Settings(_) => fit::settings(size, self.output.percent),
+             Scene::Perf(view) => fit::corner(size, view.size(), self.output.percent, self.output.position),
+             Scene::Notice(view) => fit::notice(size, self.room, view),
+@@ -184,6 +187,7 @@ impl Job {
+         let theme = THEME.get_or_init(|| Theme::parse(&std::env::var("LARP_OVERLAY_THEME").unwrap_or_default()));
+         let theme = &theme.for_opacity(self.output.opacity);
+         let picture = match &*self.scene {
++            Scene::Speed(kmh) => larp_overlay::dial::draw(*kmh, fit.scale, self.output.opacity),
+             Scene::Settings(view) => view.draw_with_opacity(theme, fit.scale, self.output.opacity),
+             Scene::Perf(view) => view.draw_with_opacity(theme, fit.scale, self.output.opacity),
+             Scene::Notice(view) => view.draw_with_opacity(theme, fit.scale, fit.most, self.output.opacity),
+@@ -208,7 +212,7 @@ fn worker() -> Option<&'static SyncSender<()>> {
+ 
+ fn draw_panels(requests: Receiver<()>) {
+     while requests.recv().is_ok() {
+-        for place in [Place::Middle, Place::Corner] {
++        for place in [Place::Middle, Place::Corner, Place::Dial] {
+             let job = place.slot().as_ref().and_then(|s| s.pending.clone());
+             let Some(job) = job else { continue };
+             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+@@ -291,6 +295,14 @@ pub fn hide() {
+     Place::Middle.hide();
+ }
+ 
++/// Called on the settings worker only when the displayed reading changes.
++pub fn vehicle_speed(reading: Option<larp_overlay::dial::Reading>) {
++    match reading {
++        Some(kmh) => Place::Dial.show(Scene::Speed(kmh)),
++        None => Place::Dial.hide(),
++    }
++}
++
+ pub(crate) fn show_perf(view: PerfView) {
+     Place::Corner.show(Scene::Perf(view));
+ }
+diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
+index c321e01..9cc8c3b 100644
+--- a/crates/larp-hle/src/settings.rs
++++ b/crates/larp-hle/src/settings.rs
+@@ -92,6 +92,11 @@ impl Opt {
+     /// When a change takes effect in this run. One of the layer's own
+     /// options does not go through the title's settings manager.
+     fn when(&self, live: bool) -> When {
++        // Remaster: a live title reset can stall D3D12 allocations until the
++        // title watchdog fires. Save these choices, keeping running intact.
++        if matches!(self.def.when, When::Reset) || self.def.key == "texture_detail" {
++            return When::Start("Remaster: rebuild graphics resources at startup");
++        }
+         match self.def.when {
+             When::Now | When::Reset if !live && self.def.target.in_block() => {
+                 When::Start("no hook of the condition of the settings manager's update")
+@@ -578,6 +583,7 @@ pub fn load(path: PathBuf) {
+         }
+     }
+     larp_gpu::cardmem::observe_settings(&path, vram_choices);
++    menu::remaster::start(path.clone());
+     install(path, file, opts);
+ }
+ 
+diff --git a/crates/larp-hle/src/settings/menu.rs b/crates/larp-hle/src/settings/menu.rs
+index 17abe62..6392524 100644
+--- a/crates/larp-hle/src/settings/menu.rs
++++ b/crates/larp-hle/src/settings/menu.rs
+@@ -3,6 +3,7 @@
+ 
+ mod catalog;
+ mod change;
++pub(super) mod remaster;
+ mod controls;
+ mod framegen;
+ mod input;
+diff --git a/crates/larp-hle/src/settings/menu/change.rs b/crates/larp-hle/src/settings/menu/change.rs
+index b5ffebd..523b90c 100644
+--- a/crates/larp-hle/src/settings/menu/change.rs
++++ b/crates/larp-hle/src/settings/menu/change.rs
+@@ -199,7 +199,20 @@ pub(super) fn change(s: &mut State, o: usize, to: Pick) {
+     };
+     s.menu.report(Ok(()), &format!("{label}: {value}{suffix}"));
+     let saved = format!("written to {}", s.path.display());
+-    let when = match opt.when(s.live) {
++    let when = dispatch(s, o, to);
++    let opt = &s.opts[o];
++    println!(
++        "settings       menu: {} {} -> {}, {when}; {saved}",
++        def.key,
++        was,
++        opt.text(to)
++    );
++}
++
++pub(super) fn dispatch(s: &mut State, o: usize, to: Pick) -> String {
++    let opt = &mut s.opts[o];
++    let def = opt.def;
++    match opt.when(s.live) {
+         w @ (When::Now | When::Reset) if !def.target.in_block() => {
+             opt.running = to;
+             ours(def, to.map(|i| def.choices[i].value));
+@@ -215,11 +228,5 @@ pub(super) fn change(s: &mut State, o: usize, to: Pick) {
+             if w == When::Now { "at once" } else { "at once, by the title's frame reset" }.to_owned()
+         }
+         When::Start(why) => format!("at the next start ({why})"),
+-    };
+-    println!(
+-        "settings       menu: {} {} -> {}, {when}; {saved}",
+-        def.key,
+-        was,
+-        opt.text(to)
+-    );
++    }
+ }
+diff --git a/crates/larp-hle/src/settings/menu/input.rs b/crates/larp-hle/src/settings/menu/input.rs
+index 71289a6..d1143cf 100644
+--- a/crates/larp-hle/src/settings/menu/input.rs
++++ b/crates/larp-hle/src/settings/menu/input.rs
+@@ -45,6 +45,7 @@ pub(crate) fn input_with_pad_ids(held: u32, anything: bool, raw_vks: &[u8], ids:
+     let Some(s) = guard.as_mut() else {
+         return (false, 0);
+     };
++    remaster::poll(s);
+     let taken = poll_with_pad_ids(s, held, anything, raw_vks, ids);
+     (taken, s.menu.swallow.as_ref().map_or(0, |hold| hold.sources))
+ }
+@@ -53,6 +54,7 @@ pub(crate) fn input_with_pad_ids(held: u32, anything: bool, raw_vks: &[u8], ids:
+ /// takes no input. False if it is closed.
+ pub(crate) fn suspend() -> bool {
+     let mut guard = state();
++    if let Some(s) = guard.as_mut() { remaster::poll(s); }
+     let Some(s) = guard.as_mut().filter(|s| s.menu.open) else { return false };
+     suspend_at(s, Instant::now());
+     true
+diff --git a/crates/larp-hle/src/settings/menu/tests.rs b/crates/larp-hle/src/settings/menu/tests.rs
+index 6dccb34..e19d614 100644
+--- a/crates/larp-hle/src/settings/menu/tests.rs
++++ b/crates/larp-hle/src/settings/menu/tests.rs
+@@ -384,13 +384,21 @@ fn reflection_quality_waits_for_restart_in_both_directions() {
+     let mut guard = state();
+     let s = guard.as_mut().unwrap();
+     s.live = true;
+-    for (key, when) in [("mirror_quality", When::Reset), ("particle_quality", When::Now)] {
++    for key in ["mirror_quality", "taa", "texture_detail", "upscaler_mode"] {
+         let i = s.opts.iter().position(|o| o.def.key == key).unwrap();
+-        assert_eq!(s.opts[i].when(s.live), when);
++        assert!(matches!(s.opts[i].when(s.live), When::Start(_)));
++        let before = s.opts[i].running;
+         change(s, i, Some(1));
+-        assert_eq!(s.opts[i].queued, Some(Some(1)));
+-        assert!(QUEUED.swap(false, Ordering::AcqRel));
++        assert_eq!(s.opts[i].wanted, Some(1));
++        assert_eq!(s.opts[i].running, before);
++        assert_eq!(s.opts[i].queued, None);
++        assert!(!QUEUED.load(Ordering::Acquire));
+     }
++    let i = s.opts.iter().position(|o| o.def.key == "particle_quality").unwrap();
++    assert_eq!(s.opts[i].when(s.live), When::Now);
++    change(s, i, Some(1));
++    assert_eq!(s.opts[i].queued, Some(Some(1)));
++    assert!(QUEUED.swap(false, Ordering::AcqRel));
+     std::fs::remove_file(path).unwrap();
+     std::fs::remove_dir(root).unwrap();
+ }
+@@ -431,10 +439,11 @@ fn upscaler_mode_default_resets_without_baking_in_the_profile() {
+     let mut request = 0_u8;
+     larp_gpu::dlss::reset_hooked(&raw mut request as usize);
+     larp_gpu::dlss::render_thread_hooked();
+-    assert_eq!(s.opts[i].when(s.live), When::Reset);
++    assert!(matches!(s.opts[i].when(s.live), When::Start(_)));
+     for choice in [None, performance, None] {
+         change(&mut s, i, choice);
+-        assert_eq!(s.opts[i].running, choice);
++        assert_eq!(s.opts[i].running, performance);
++        assert_eq!(s.opts[i].wanted, choice);
+         assert_eq!(s.opts[i].text(choice), if choice.is_some() { "performance" } else { "default (quality)" });
+         let saved = std::fs::read_to_string(&s.path).unwrap();
+         assert!(saved.contains("upscaler = off"));
+@@ -1038,3 +1047,41 @@ fn a_pinned_generator_still_warns_when_it_is_not_loaded() {
+         assert!(v.info.notice.as_ref().unwrap().contains("not installed"));
+     }
+ }
++
++#[test]
++fn remaster_mixed_panel_batch_defers_only_render_reset_and_textures() {
++    use std::sync::atomic::Ordering;
++    let dir = std::env::temp_dir().join(format!("remaster-regression-{}", std::process::id()));
++    if !isolated(&[("REMASTER_PANEL_DIR", dir.to_str().unwrap())]) { return }
++    let root = std::path::PathBuf::from(std::env::var_os("REMASTER_PANEL_DIR").unwrap());
++    std::fs::create_dir(&root).unwrap();
++    let path = root.join("settings.ini");
++    let before = "[picture]\ntexture_detail = 2 levels down\nfirst_person = default\ntaa = 0\n";
++    let after = "[picture]\ntexture_detail = full\nfirst_person = off\ntaa = default\n";
++    std::fs::write(&path, before).unwrap();
++    crate::settings::load(path.clone());
++    state().as_mut().unwrap().live = true;
++    std::fs::write(&path, after).unwrap();
++    let token = "0123456789abcdef0123456789abcdef";
++    std::fs::write(root.join("apply.txt"), format!("{token}\ntexture_detail=full\nfirst_person=off\ntaa=default\n")).unwrap();
++    let mut reply = String::new();
++    for _ in 0..100 {
++        remaster::poll(state().as_mut().unwrap());
++        reply = std::fs::read_to_string(root.join("status.txt")).unwrap_or_default();
++        if reply.starts_with(token) { break; }
++        std::thread::sleep(Duration::from_millis(30));
++    }
++    assert!(reply.contains("taa\tdefault\t0\trestart\t"), "{reply}");
++    assert!(reply.contains("texture_detail\tfull\t2 levels down\trestart\t"), "{reply}");
++    assert!(reply.contains("first_person\toff\toff\trunning\t"), "{reply}");
++    assert!(!QUEUED.load(Ordering::Acquire));
++    let saved = crate::settings::options(&path, &file::File::parse(after));
++    for (key, value) in [("texture_detail","full"), ("taa","default"), ("first_person","off")] {
++        let opt = saved.iter().find(|o| o.def.key == key).unwrap();
++        assert_eq!(opt.running, crate::settings::parse(opt.def, value).unwrap());
++    }
++    for name in ["settings.ini","apply.txt","status.txt"] {
++        std::fs::remove_file(root.join(name)).unwrap();
++    }
++    std::fs::remove_dir(root).unwrap();
++}
+diff --git a/crates/larp-hle/src/vehicle.rs b/crates/larp-hle/src/vehicle.rs
+index c659e85..0207649 100644
+--- a/crates/larp-hle/src/vehicle.rs
++++ b/crates/larp-hle/src/vehicle.rs
+@@ -21,6 +21,9 @@ use std::time::Instant;
+ 
+ use larp_loader::callhook::{self, Regs};
+ 
++#[path = "vehicle_meter.rs"]
++pub(crate) mod meter;
++
+ const BUILD_1_0_2_1: &str = "b99f876b74d4a77f";
+ 
+ const UI_FRONTEND_ACTIVE: usize = 0x0984_8c01;
+@@ -398,6 +401,7 @@ pub fn seat() -> Seat {
+     static LAST: AtomicU8 = AtomicU8::new(0);
+     static LAST_WHEELCHAIR: AtomicBool = AtomicBool::new(false);
+     let base = BASE.load(Ordering::Acquire);
++    let mut occupied = 0;
+     let (seat, veh_type, wheelchair) = if base == 0 || !in_play(base) {
+         (Seat::None, None, false)
+     } else {
+@@ -408,7 +412,9 @@ pub fn seat() -> Seat {
+                 (Seat::None, None, false)
+             } else {
+                 let handle = ((player + 0x9c) as *const u32).read_unaligned();
+-                match vehicle_ped_is_in(base, player, handle) {
++                let vehicle = vehicle_ped_is_in(base, player, handle);
++                occupied = vehicle.unwrap_or(0);
++                match vehicle {
+                     None => (Seat::None, None, false),
+                     Some(veh) if is_driver_of(base, veh, player) => {
+                         let vt = vehicle_model_type(veh);
+@@ -426,6 +432,7 @@ pub fn seat() -> Seat {
+             }
+         }
+     };
++    meter::publish(if wheelchair { 0 } else { occupied });
+     let code = seat as u8;
+     if LAST.swap(code, Ordering::Relaxed) != code {
+         tracing::debug!(?seat, ?veh_type, wheelchair, "vehicle controls: seat changed");
+diff --git a/crates/larp-overlay/src/lib.rs b/crates/larp-overlay/src/lib.rs
+index f0f9bd6..5754267 100644
+--- a/crates/larp-overlay/src/lib.rs
++++ b/crates/larp-overlay/src/lib.rs
+@@ -11,6 +11,7 @@
+ //! Lengths are in design units: pixels of a 1280 x 720 picture.
+ 
+ pub mod canvas;
++pub mod dial;
+ pub mod geometry;
+ pub mod notice;
+ pub mod perf;
+diff --git a/crates/larp-hle/src/settings/menu/remaster.rs b/crates/larp-hle/src/settings/menu/remaster.rs
+new file mode 100644
+index 0000000..c22f4dd
+--- /dev/null
++++ b/crates/larp-hle/src/settings/menu/remaster.rs
+@@ -0,0 +1,157 @@
++//! Remaster local panel. Only catalog values already saved in this profile
++//! can enter the native change path. File I/O stays off the game thread.
++use super::*;
++use crate::settings::{file, ours_status, parse, read_settings, state};
++use larp_game::settings::When;
++use std::path::PathBuf;
++use std::sync::atomic::{AtomicBool, Ordering};
++use std::sync::{Mutex, Once};
++
++struct Request {
++    file: file::File,
++    changes: Vec<(String, String)>,
++}
++static PENDING: Mutex<Option<Request>> = Mutex::new(None);
++static READY: AtomicBool = AtomicBool::new(false);
++
++pub(super) fn poll(s: &mut State) {
++    if !READY.load(Ordering::Acquire) || s.menu.open || s.menu.pending.is_some() {
++        return;
++    }
++    let Ok(mut guard) = PENDING.try_lock() else {
++        return;
++    };
++    if let Some(request) = guard.take() {
++        s.file = request.file;
++        for (key, text) in request.changes {
++            let Some(i) = s.opts.iter().position(|o| o.def.key == key) else {
++                continue;
++            };
++            let opt = &s.opts[i];
++            let Some(to) = parse(opt.def, &text) else {
++                continue;
++            };
++            if opt.env.is_some() || opt.def.at_launch() || opt.wanted == to {
++                continue;
++            }
++            if key == "upscaler_mode" && text == "native" && !larp_gpu::dlss::native_available() {
++                continue;
++            }
++            s.opts[i].wanted = to;
++            let result = change::dispatch(s, i, to);
++            tracing::info!("remaster panel: {key}={text} ({result})");
++        }
++    }
++    READY.store(false, Ordering::Release);
++}
++
++fn report(id: &str) -> String {
++    let guard = state();
++    let Some(s) = guard.as_ref() else {
++        return String::new();
++    };
++    let mut text = format!("{id}\n");
++    for o in &s.opts {
++        let choice = |i: crate::settings::Pick| i.map_or("default", |j| o.def.choices[j].text);
++        let status = ours_status(o.def).replace(['\r', '\n', '\t'], " ");
++        let code = if o.env.is_some() {
++            "env"
++        } else if o.queued.is_some() {
++            "pending"
++        } else if o.wanted != o.running && matches!(o.when(s.live), When::Start(_)) {
++            "restart"
++        } else if o.def.key == "upscaler_mode"
++            && choice(o.running) == "native"
++            && !larp_gpu::dlss::native_available()
++        {
++            "fallback"
++        } else {
++            "running"
++        };
++        text.push_str(&format!(
++            "{}\t{}\t{}\t{}\t{}\n",
++            o.def.key,
++            choice(o.wanted),
++            choice(o.running),
++            code,
++            status
++        ));
++    }
++    text
++}
++
++pub(in crate::settings) fn start(path: PathBuf) {
++    static INIT: Once = Once::new();
++    let Some(dir) = std::env::var_os("REMASTER_PANEL_DIR").map(PathBuf::from) else {
++        return;
++    };
++    INIT.call_once(|| {
++        let _ = std::thread::Builder::new()
++            .name("remaster-panel".into())
++            .spawn(move || {
++                let preference = std::env::var_os("REMASTER_SPEED_FILE").map(PathBuf::from);
++                let mut meter = crate::vehicle::meter::Meter::default();
++                let mut displayed = None;
++                let input = dir.join("apply.txt");
++                let output = dir.join("status.txt");
++                let temp = dir.join("status.tmp");
++                let mut id = String::from("init");
++                let mut next = Instant::now();
++                let mut until = next + Duration::from_secs(15);
++                loop {
++                    std::thread::sleep(Duration::from_millis(180));
++                    let enabled = preference.as_ref().is_some_and(|path| {
++                        match std::fs::read_to_string(path) {
++                            Ok(value) => value.trim() == "on",
++                            Err(err) => err.kind() == std::io::ErrorKind::NotFound,
++                        }
++                    });
++                    let reading = meter.read(enabled);
++                    if reading != displayed {
++                        larp_gpu::overlay::vehicle_speed(reading);
++                        displayed = reading;
++                    }
++                    if READY.load(Ordering::Acquire) {
++                        continue;
++                    }
++                    if let Ok(body) = std::fs::read_to_string(&input) {
++                        let mut lines = body.lines();
++                        let token = lines.next().unwrap_or("");
++                        if token != id
++                            && token.len() == 32
++                            && token.bytes().all(|c| c.is_ascii_hexdigit())
++                        {
++                            let Some(raw) = read_settings(&path).ok().flatten() else {
++                                continue;
++                            };
++                            let file = file::File::parse(&raw);
++                            let changes: Vec<_> = lines
++                                .take(160)
++                                .filter_map(|line| {
++                                    let (key, value) = line.split_once('=')?;
++                                    let saved = file.entries().filter(|e| e.key == key).last()?;
++                                    (saved.value == value)
++                                        .then(|| (key.to_owned(), value.to_owned()))
++                                })
++                                .collect();
++                            id = token.to_owned();
++                            next = Instant::now();
++                            until = next + Duration::from_secs(12);
++                            if !changes.is_empty() {
++                                *PENDING.lock().unwrap() = Some(Request { file, changes });
++                                READY.store(true, Ordering::Release);
++                                continue;
++                            }
++                        }
++                    }
++                    if Instant::now() >= next && Instant::now() < until {
++                        let text = report(&id);
++                        if !text.is_empty() && std::fs::write(&temp, text).is_ok() {
++                            let _ = std::fs::rename(&temp, &output);
++                        }
++                        next = Instant::now() + Duration::from_secs(1);
++                    }
++                }
++            });
++    });
++}
+diff --git a/crates/larp-hle/src/vehicle_meter.rs b/crates/larp-hle/src/vehicle_meter.rs
+new file mode 100644
+index 0000000..a3e6e0d
+--- /dev/null
++++ b/crates/larp-hle/src/vehicle_meter.rs
+@@ -0,0 +1,344 @@
++//! Retail 1.0.2.1 vehicle telemetry. The title's seat resolver supplies the
++//! occupied vehicle. Only copy data from our own process, never call guest
++//! physics functions on the worker or retain a borrowed physics object.
++use super::{BASE, GLOBAL_COMP_REG_STRIDE, GLOBAL_COMP_REGISTRY, INVALID_HANDLE_IDX, ptr_ok};
++use std::sync::atomic::{AtomicU64, Ordering};
++use std::time::Instant;
++use windows_sys::Win32::System::{
++    Diagnostics::Debug::ReadProcessMemory, Threading::GetCurrentProcess,
++};
++
++static OCCUPIED: AtomicU64 = AtomicU64::new(0);
++
++pub(super) fn publish(vehicle: u64) {
++    OCCUPIED.store(vehicle, Ordering::Release);
++}
++
++// The seat may change or the body may be retired during a sample. Copy into
++// initialized bytes with OS range checking instead of dereferencing a stale pointer.
++fn bytes<const N: usize>(address: u64) -> Option<[u8; N]> {
++    if !(0x10000..0x8000_0000_0000).contains(&address) {
++        return None;
++    }
++    let mut out = [0u8; N];
++    let mut count = 0usize;
++    // SAFETY: the destination is N writable bytes. Windows validates the
++    // source in this process and we discard partial reads.
++    let ok = unsafe {
++        ReadProcessMemory(
++            GetCurrentProcess(),
++            address as *const _,
++            out.as_mut_ptr().cast(),
++            N,
++            &mut count,
++        )
++    };
++    (ok != 0 && count == N).then_some(out)
++}
++
++fn ptr(address: u64) -> Option<u64> {
++    let p = u64::from_le_bytes(bytes(address)?);
++    ptr_ok(p).then_some(p)
++}
++
++fn unpack(data: [u8; 16]) -> [f32; 3] {
++    let word = |i: usize| f32::from_le_bytes(data[i..i + 4].try_into().unwrap());
++    let cell = |i: usize| f32::from(i16::from_le_bytes([data[i], data[i + 1]])) * 32.0;
++    [word(0) + cell(12), word(4) + cell(14), word(8)]
++}
++
++fn magnitude([x, y, z]: [f32; 3]) -> Option<f32> {
++    let kmh = x.hypot(y).hypot(z) * 3.6;
++    (kmh.is_finite() && kmh < 1500.0).then_some(kmh)
++}
++
++// Same global component registry as veh_seat_comp. Slot 0x66 is the
++// physics component used by ENTITY::GET_ENTITY_SPEED in this build.
++fn velocity(base: usize, handle: u32) -> Option<f32> {
++    let reg = (base + GLOBAL_COMP_REGISTRY + 2 * GLOBAL_COMP_REG_STRIDE) as u64;
++    let stride = u64::from(u32::from_le_bytes(bytes(reg + 0x14)?));
++    let slot = u64::from(bytes::<1>(reg + 0x66)?[0]);
++    if stride > 1024 || slot >= stride || slot == 255 {
++        return None;
++    }
++    let map = ptr(reg + 0x20)?;
++    let pool = ptr(reg + 0x30)? + slot * 16;
++    let index = u64::from(handle & INVALID_HANDLE_IDX);
++    let row = u16::from_le_bytes(bytes(map + 2 * (index * stride + slot))?);
++    if row == 0xffff {
++        return None;
++    }
++    let size = u64::from_le_bytes(bytes(pool + 8)?);
++    if !(16..=0x40000).contains(&size) {
++        return None;
++    }
++    let component = ptr(pool)? + u64::from(row) * size;
++    let owner = u64::from_le_bytes(bytes(component + 8)?) & !15;
++    if !ptr_ok(owner) {
++        return None;
++    }
++    let body = ptr(owner + 0x38)?;
++    // Packed/articulated state needs the simulation thread. Use vehicle
++    // translation instead for that branch and for sleeping bodies.
++    if bytes::<1>(body + 0x1a)?[0] & 0x20 != 0 {
++        return None;
++    }
++    let addr = if let Some(active) = ptr(body + 0x28) {
++        active + 0x80
++    } else {
++        ptr(body + 0x20)? + 0xd0
++    };
++    let raw = bytes::<12>(addr)?;
++    let v = std::array::from_fn(|i| f32::from_le_bytes(raw[i * 4..i * 4 + 4].try_into().unwrap()));
++    magnitude(v)
++}
++
++fn number(at: u64) -> Option<u32> {
++    Some(u32::from_le_bytes(bytes(at)?))
++}
++fn scalar(at: u64) -> Option<f32> {
++    let f = f32::from_le_bytes(bytes(at)?);
++    f.is_finite().then_some(f)
++}
++fn component(base: usize, handle: u32, slot: u64, min: u64, vehicle_table: bool) -> Option<u64> {
++    let reg = (base + GLOBAL_COMP_REGISTRY + 2 * GLOBAL_COMP_REG_STRIDE) as u64;
++    let (a, b, c) = if vehicle_table {
++        (
++            (base + super::VEH_COMP_STRIDE) as u64,
++            (base + super::VEH_COMP_MAP) as u64,
++            (base + super::VEH_COMP_POOLS) as u64,
++        )
++    } else {
++        (reg + 0x14, reg + 0x20, reg + 0x30)
++    };
++    let stride = u64::from(number(a)?);
++    if stride > 1024 || slot >= stride || slot == 255 {
++        return None;
++    }
++    let index = u64::from(handle & INVALID_HANDLE_IDX);
++    let row = u16::from_le_bytes(bytes(ptr(b)? + 2 * (index * stride + slot))?);
++    if row == 0xffff {
++        return None;
++    }
++    let pool = ptr(c)? + slot * 16;
++    let size = u64::from_le_bytes(bytes(pool + 8)?);
++    if !(min..=0x40000).contains(&size) {
++        return None;
++    }
++    Some(ptr(pool)? + u64::from(row) * size)
++}
++
++fn percent(value: f32) -> Option<u8> {
++    value
++        .is_finite()
++        .then(|| (value.clamp(0., 1.) * 100.).round() as u8)
++}
++
++// Tank entries use the separate vehicle-specific table.
++fn fuel(base: usize, handle: u32) -> Option<u8> {
++    let state = component(base, handle, 0x12, 0xd0, true)?;
++    let count = number(state + 0xc4)?;
++    if !(1..=64).contains(&count) {
++        return None;
++    }
++    let tanks = ptr(state + 0xc8)?;
++    let (mut capacity, mut level) = (0., 0.);
++    for i in 0..count {
++        let tank = tanks + u64::from(i) * 20;
++        let max = scalar(tank)?;
++        let current = scalar(tank + 4)?;
++        if max < 0. || current < 0. || current > max * 1.01 + 0.001 {
++            return None;
++        }
++        capacity += max;
++        level += current;
++    }
++    if capacity <= 0. || !capacity.is_finite() {
++        return None;
++    }
++    percent(level / capacity)
++}
++
++// Base damage of the engine group. No script callbacks or arbitrary
++// game code on this thread. Multi-part engines use a damage-weighted estimate.
++fn engine(base: usize, handle: u32) -> Option<u8> {
++    const ENGINE: u32 = 0xc647_b0e0;
++    let reg = (base + GLOBAL_COMP_REGISTRY + 2 * GLOBAL_COMP_REG_STRIDE) as u64;
++    let slot = bytes::<1>(reg + 0x4d)?[0];
++    let damage = component(base, handle, u64::from(slot), 0x158, false)?;
++    let count = number(damage + 0x14c)?;
++    if !(1..=512).contains(&count) {
++        return None;
++    }
++    let parts = ptr(damage + 0x150)?;
++    let (mut total, mut weighted, mut matched) = (0., 0., false);
++    for i in 0..count {
++        let part = parts + u64::from(i) * 32;
++        let Some(def) = ptr(part) else { continue };
++        let Some(spec) = ptr(part + 8).or_else(|| ptr(def + 16).map(|p| p + 8)) else {
++            continue;
++        };
++        let Some(model) = ptr(def + 8) else { continue };
++        let Some(index) = number(spec + 4) else {
++            continue;
++        };
++        if index >= 512 || number(model + 0x2c).is_none_or(|n| index >= n) {
++            continue;
++        }
++        let Some(groups) = ptr(model + 0x30) else {
++            continue;
++        };
++        if number(groups + u64::from(index) * 24) != Some(ENGINE) {
++            continue;
++        }
++        let maximum = scalar(spec)?;
++        let damage = scalar(part + 16)?;
++        let bias = scalar(spec + 8)?;
++        if maximum <= 0. || damage < 0. || bias < 0. {
++            continue;
++        }
++        let ratio = (damage / maximum).clamp(0., 1.);
++        matched = true;
++        weighted += ratio * (ratio + bias);
++        total += ratio + bias;
++    }
++    if !matched {
++        return None;
++    }
++    percent(if total > 0. {
++        1. - weighted / total
++    } else {
++        1.
++    })
++}
++
++#[derive(Default)]
++pub(crate) struct Meter {
++    condition: Option<(u32, Instant, Option<u8>, Option<u8>)>,
++    last: Option<(u32, [f32; 3], Instant)>,
++    source: Option<bool>,
++    moving: bool,
++}
++
++impl Meter {
++    fn update(
++        &mut self,
++        handle: u32,
++        position: [f32; 3],
++        time: Instant,
++        physical: Option<f32>,
++    ) -> Option<i32> {
++        let previous = self.last.replace((handle, position, time));
++        let travel = previous.and_then(|(prior, origin, when)| {
++            let dt = time.saturating_duration_since(when).as_secs_f32();
++            if handle != prior || !(0.04..0.5).contains(&dt) {
++                return None;
++            }
++            magnitude(std::array::from_fn(|i| (position[i] - origin[i]) / dt))
++        });
++        let speed = physical.or(travel)?;
++        let kmh = if speed < 0.8 { 0 } else { speed.round() as i32 };
++        if self.source != Some(physical.is_some()) || (!self.moving && kmh > 3) {
++            tracing::info!(
++                source = if physical.is_some() {
++                    "physics"
++                } else {
++                    "vehicle position"
++                },
++                kmh,
++                "Remaster: vehicle telemetry"
++            );
++            self.source = Some(physical.is_some());
++            self.moving = kmh > 3;
++        }
++        Some(kmh)
++    }
++    pub(crate) fn read(&mut self, enabled: bool) -> Option<larp_overlay::dial::Reading> {
++        let entity = OCCUPIED.swap(0, Ordering::AcqRel);
++        let base = BASE.load(Ordering::Acquire);
++        if !enabled || base == 0 || !ptr_ok(entity) {
++            *self = Self::default();
++            return None;
++        }
++        let handle = u32::from_le_bytes(bytes(entity + 0x9c)?);
++        if handle & 0x003e_0000 != 0x0004_0000 || bytes::<1>(entity + 0x30)?[0] != 2 {
++            return None;
++        }
++        let position = unpack(bytes(entity + 0x70)?);
++        let time = Instant::now();
++        let physical = velocity(base, handle);
++        if u32::from_le_bytes(bytes(entity + 0x9c)?) != handle {
++            return None;
++        }
++        let kmh = self.update(handle, position, time, physical)?;
++        let (_, _, fuel, engine) = match self.condition {
++            Some(old)
++                if old.0 == handle && time.saturating_duration_since(old.1).as_millis() < 700 =>
++            {
++                old
++            }
++            _ => {
++                let fuel = fuel(base, handle);
++                let engine = engine(base, handle);
++                if number(entity + 0x9c) != Some(handle) {
++                    self.condition = None;
++                    return None;
++                }
++                if self
++                    .condition
++                    .is_none_or(|old| old.0 != handle || old.2 != fuel || old.3 != engine)
++                {
++                    tracing::info!(?fuel, ?engine, "Remaster: vehicle gauges");
++                }
++                let sample = (handle, time, fuel, engine);
++                self.condition = Some(sample);
++                sample
++            }
++        };
++        Some(larp_overlay::dial::Reading { kmh, fuel, engine })
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::time::Duration;
++    #[test]
++    fn speed_uses_vehicle_only() {
++        let mut meter = Meter::default();
++        let t = Instant::now();
++        for i in 0..64 {
++            let now = t + Duration::from_millis(i * 100);
++            assert_eq!(meter.update(1, [0.; 3], now, Some(72.)), Some(72));
++        }
++        assert_eq!(magnitude([3., 4., 0.]), Some(18.));
++        assert_eq!(magnitude([f32::NAN, 4., 0.]), None);
++    }
++    #[test]
++    fn cells_and_fallback() {
++        let mut raw = [0; 16];
++        raw[0..4].copy_from_slice(&1f32.to_le_bytes());
++        raw[12..14].copy_from_slice(&(-2i16).to_le_bytes());
++        raw[14..16].copy_from_slice(&3i16.to_le_bytes());
++        assert_eq!(unpack(raw), [-63., 96., 0.]);
++        let t = Instant::now();
++        let mut meter = Meter::default();
++        assert_eq!(meter.update(1, [31., 0., 0.], t, None), None);
++        assert_eq!(
++            meter.update(1, [33., 0., 0.], t + Duration::from_millis(100), None),
++            Some(72)
++        );
++        assert_eq!(
++            meter.update(1, [33., 0., 0.], t + Duration::from_millis(200), None),
++            Some(0)
++        );
++        assert_eq!(
++            meter.update(2, [50., 0., 0.], t + Duration::from_millis(300), None),
++            None
++        );
++        assert_eq!(
++            meter.update(2, [53., 0., 0.], t + Duration::from_secs(2), None),
++            None
++        );
++    }
++}
+diff --git a/crates/larp-overlay/src/dial.rs b/crates/larp-overlay/src/dial.rs
+new file mode 100644
+index 0000000..fb7b295
+--- /dev/null
++++ b/crates/larp-overlay/src/dial.rs
+@@ -0,0 +1,156 @@
++//! Vehicle speed dial for the Remaster presentation pass.
++use crate::{
++    Canvas, Picture, Point, Rgb, Size,
++    text::{self, Face, TextStyle},
++};
++
++pub const SIZE: Size = Size::new(188.0, 188.0);
++const MINT: Rgb = Rgb([80, 240, 214]);
++const WHITE: Rgb = Rgb([241, 248, 255]);
++const MUTED: Rgb = Rgb([176, 195, 212]);
++
++fn radial(step: f32, r: f32) -> Point {
++    let (s, c) = (135.0 + 9.0 * step).to_radians().sin_cos();
++    Point::new(94.0 + r * c, 94.0 + r * s)
++}
++
++fn label(canvas: &mut Canvas, value: &str, center: f32, face: Face, size: f32, ink: Rgb) {
++    let style = TextStyle::new(face, size);
++    let x = 94.0 - text::measure(value, style) * 0.5;
++    canvas.text(
++        Point::new(x, text::baseline(center, style)),
++        value,
++        style,
++        ink,
++    );
++}
++
++#[derive(Clone, Copy, PartialEq, Eq, Debug)]
++pub struct Reading {
++    pub kmh: i32,
++    pub fuel: Option<u8>,
++    pub engine: Option<u8>,
++}
++
++fn gauge(canvas: &mut Canvas, name: &str, value: Option<u8>, y: f32, normal: Rgb, warning: u8) {
++    let style = TextStyle::new(Face::Bold, 10.8);
++    let ink = match value {
++        None => MUTED,
++        Some(n) if n <= warning => Rgb([255, 108, 73]),
++        _ => normal,
++    };
++    let text = value.map_or_else(|| "--".to_string(), |v| format!("{v}%"));
++    let baseline = text::baseline(y, style);
++    canvas.text(
++        Point::new(if name == "MOTOR" { 52. } else { 45. }, baseline),
++        name,
++        style,
++        WHITE,
++    );
++    canvas.text(
++        Point::new(
++            (if name == "MOTOR" { 136. } else { 143. }) - text::measure(&text, style),
++            baseline,
++        ),
++        &text,
++        style,
++        ink,
++    );
++    let point = |x| Point::new(x, y + 10.);
++    canvas.line(&[point(47.), point(141.)], 4., Rgb([60, 78, 99]));
++    if let Some(n) = value.filter(|n| *n > 0) {
++        canvas.line(
++            &[point(47.), point(47. + 0.94 * f32::from(n.min(100)))],
++            4.,
++            ink,
++        );
++    }
++}
++
++pub fn draw(reading: Reading, scale: f32, opacity: u32) -> Picture {
++    let kmh = reading.kmh;
++    let mut canvas = Canvas::panel(SIZE, scale, Rgb([12, 21, 34]), opacity);
++    for i in 0..60 {
++        let t = i as f32 * 0.5;
++        let ink = if kmh > i * 5 {
++            MINT
++        } else if i >= 50 {
++            Rgb([253, 101, 63])
++        } else {
++            Rgb([59, 80, 103])
++        };
++        canvas.line(&[radial(t, 82.0), radial(t + 0.5, 82.0)], 5.0, ink);
++    }
++    for i in 0..=30 {
++        let t = i as f32;
++        let major = i % 5 == 0;
++        canvas.line(
++            &[radial(t, 75.0), radial(t, if major { 65.0 } else { 71.0 })],
++            if major { 2.3 } else { 1.4 },
++            if major { WHITE } else { MUTED },
++        );
++    }
++    label(
++        &mut canvas,
++        &kmh.to_string(),
++        72.,
++        Face::ItalicBlack,
++        43.,
++        WHITE,
++    );
++    label(&mut canvas, "KM/H", 97., Face::ItalicBold, 13., MINT);
++    gauge(
++        &mut canvas,
++        "GASOLINA",
++        reading.fuel,
++        118.,
++        Rgb([255, 194, 78]),
++        15,
++    );
++    gauge(&mut canvas, "MOTOR", reading.engine, 140., MINT, 25);
++    canvas.finish(94.0)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn distinct_states_and_transparent_corners() {
++        for scale in [0.96, 1.28, 1.92] {
++            let reading = Reading {
++                kmh: 0,
++                fuel: Some(75),
++                engine: Some(98),
++            };
++            let idle = draw(reading, scale, 80);
++            assert_eq!(idle.width, idle.height);
++            assert_eq!(idle.alpha[0], 0);
++            assert!(idle.alpha[idle.alpha.len() / 2 + idle.width as usize / 2] > 0);
++            assert_ne!(
++                idle.pixels,
++                draw(
++                    Reading {
++                        fuel: None,
++                        engine: None,
++                        ..reading
++                    },
++                    scale,
++                    80
++                )
++                .pixels
++            );
++            assert_ne!(
++                idle.pixels,
++                draw(
++                    Reading {
++                        kmh: 187,
++                        ..reading
++                    },
++                    scale,
++                    80
++                )
++                .pixels
++            );
++        }
++    }
++}
