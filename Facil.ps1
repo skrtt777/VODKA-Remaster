@@ -13,6 +13,8 @@ function Select-Program($name,$hint){
     return $picker.FileName
 }
 try{
+    . "$PSScriptRoot\Arquivos\Aviso.ps1"
+    if(!$Teste -and !(Show-DiagnosticNotice Instalar)){return}
     $dest=Join-Path $env:LOCALAPPDATA 'VODKA-Remaster'
     $desktop=[Environment]::GetFolderPath('Desktop')
     if($Teste){
@@ -49,7 +51,7 @@ try{
         if($Teste){
             [IO.File]::WriteAllText("$dest\versao.txt",'corrompida')
             & "$PSScriptRoot\Instalar.ps1" -Destino $dest -Teste
-            if([IO.File]::ReadAllText("$dest\versao.txt").Trim() -cne '0.5.7'){throw 'Reparo da versão'}
+            if([IO.File]::ReadAllText("$dest\versao.txt").Trim() -cne '0.5.8'){throw 'Reparo da versão'}
         }
     }finally{$status.Close()}
     $ps="$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -74,6 +76,7 @@ try{
     $link.WindowStyle=7
     $link.IconLocation="$dest\logo.ico,0"
     $link.Save()
+    if(!$Teste){Save-DiagnosticNotice $dest}
     if($Teste){
         $check=$shell.CreateShortcut("$desktop\Dimas Vodka.lnk")
         if($check.Arguments -ne $link.Arguments -or ![IO.File]::Exists("$dest\AMD\amd_fidelityfx_framegeneration_dx12.dll")){throw 'Atalho ou AMD ausente'}

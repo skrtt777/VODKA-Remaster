@@ -11,7 +11,7 @@ function Escolher-Exe([string]$titulo,[string]$nome){
 $payload=Join-Path $PSScriptRoot 'Arquivos'
 $hashes=Get-Content "$PSScriptRoot\manifesto.json" -Raw -Encoding UTF8|ConvertFrom-Json
 $files=@($hashes.psobject.Properties.Name)
-foreach($required in 'AMD\amd_fidelityfx_framegeneration_dx12.dll','AMD\amd_fidelityfx_upscaler_dx12.dll','AMD\amd_fidelityfx_loader_dx12.dll','runtime\dlss\nvngx_dlss.dll','runtime\streamline\sl.interposer.dll','runtime\streamline\nvngx_dlssg.dll','runtime\streamline\sl.dlss_g.dll','motores\remaster.exe','runtime\D3D12\D3D12Core.dll','NightDrive.mp4','Menu.ps1','CanalBeta.ps1','Atualizar.ps1','AtualizacaoUI.ps1','assinatura.pub','Campanha.ps1','Hardware.ps1','Previsao.ps1','Personalizar.ps1','opcoes.json','versao.txt','Padrao\bindings.ini','Padrao\settings.ini'){
+foreach($required in 'Aviso.ps1','AMD\amd_fidelityfx_framegeneration_dx12.dll','AMD\amd_fidelityfx_upscaler_dx12.dll','AMD\amd_fidelityfx_loader_dx12.dll','runtime\dlss\nvngx_dlss.dll','runtime\streamline\sl.interposer.dll','runtime\streamline\nvngx_dlssg.dll','runtime\streamline\sl.dlss_g.dll','motores\remaster.exe','runtime\D3D12\D3D12Core.dll','NightDrive.mp4','Menu.ps1','CanalBeta.ps1','Atualizar.ps1','AtualizacaoUI.ps1','assinatura.pub','Campanha.ps1','Hardware.ps1','Previsao.ps1','Personalizar.ps1','opcoes.json','versao.txt','Padrao\bindings.ini','Padrao\settings.ini'){
     if($files -notcontains $required){throw "Pacote incompleto. Falta $required"}
 }
 foreach($f in $files){
@@ -19,6 +19,10 @@ foreach($f in $files){
     if((Get-FileHash -LiteralPath "$payload\$f").Hash -ne $hashes.$f){throw "Arquivo incompleto ou modificado: $f"}
 }
 if(Get-Process vodka,Painel -ErrorAction SilentlyContinue){throw 'Feche o jogo e o painel antes de instalar.'}
+if(!$Teste){
+    . "$payload\Aviso.ps1"
+    if(!(Show-DiagnosticNotice Instalar)){return}
+}
 $runtime="$Destino\runtime"
 $versionFile=Join-Path $Destino 'versao.txt'
 $previous=$null
@@ -100,6 +104,7 @@ if(!$Teste){
     $link.WorkingDirectory=$Destino
     $link.IconLocation="$Destino\logo.ico,0"
     $link.Save()
+    Save-DiagnosticNotice $Destino
 
 }
 Write-Host "Dimas Vodka instalado em $Destino. Abra o atalho Dimas Vodka."

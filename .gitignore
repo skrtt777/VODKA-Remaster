@@ -24,3 +24,5 @@ __pycache__/
 
 !opcoes.json
 !atualizacao.json
+.dimas-aviso
+!docs/aviso-instalar.png

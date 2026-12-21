@@ -1,4 +1,4 @@
-# Dimas Vodka 0.5.7
+# Dimas Vodka 0.5.8
 
 [Roteiro da 0.5.6 à 1.0](ROADMAP.md) · [Opções do painel principal](OPCOES.md) · [Guia da beta](https://github.com/skrtt777/VODKA-Remaster/blob/beta/README.md) · [Como testar na RX 7600](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md)
 
@@ -8,13 +8,27 @@
 
 ### Já está instalado?
 
-Feche a campanha e salve os ajustes. Abra **Dimas Vodka**, clique em **Atualizar** ao lado da versão e confirme. Se a versão já for a **0.5.7**, você está em dia. A versão verifica o processo do jogo antes de iniciar o F4, preservando o motor e as configurações da 0.5.6.
+Feche a campanha e salve os ajustes. Abra **Dimas Vodka**, clique em **Atualizar** ao lado da versão e confirme. Quando aparecer **Coleta de dados de diagnóstico**, leia o aviso e clique em **Abrir painel**. A 0.5.8 mantém o motor e o F4 da 0.5.7.
 
-No teste com os arquivos públicos, a atualização direta da 0.5.5 baixou 3,88 MB. Da 0.5.6 foram 203 KB. Os tamanhos variam se a instalação tiver arquivos diferentes.
+### Diagnóstico e privacidade
+
+O aviso aparece antes da instalação e na primeira abertura depois de atualizar uma versão anterior. Você pode fechar a janela ou continuar. Para ler o texto de novo, abra **Meu PC → Privacidade**.
+
+- O painel consulta o hardware para sugerir opções e registra informações da partida, desempenho e falhas neste PC. Os arquivos brutos em `resultados`, `jogo.log`, `saida.log` e `painel.log` podem conter caminhos e seu nome de usuário do Windows.
+- Em **Geral**, desmarque **Registrar tempos de quadro** para desativar o CSV opcional. Os registros básicos continuam ativos.
+- A busca de atualizações ao abrir e a instalação opcional da beta usam o GitHub. O serviço recebe o IP da conexão. O painel não envia os diagnósticos automaticamente.
+- Se quiser compartilhar um resumo, abra `Resumo.cmd` na pasta da instalação depois de jogar. Revise o arquivo antes de enviar. Mods de terceiros podem ter outras práticas.
+
+<details>
+<summary>Ver o aviso da instalação</summary>
+
+![Coleta de dados de diagnóstico antes da instalação](docs/aviso-instalar.png)
+
+</details>
 
 ### Quero testar os novos recursos e mods
 
-1. Na 0.5.7 clique em **Testar beta**. Confirme a instalação. O painel reaproveita seus arquivos e baixa as diferenças. No teste com a 0.5.7, foram 13,3 MB.
+1. Na 0.5.8 clique em **Testar beta**. Confirme a instalação. O painel reaproveita seus arquivos e baixa as diferenças. O tamanho varia conforme a versão disponível e o que você já tem no PC.
 2. Para começar a partir do seu save, clique em **Sim** quando aparecer a pergunta sobre progresso. Cada versão terá saves independentes a partir dessa cópia. Para começar do zero, clique em **Não**.
 3. Abra **Dimas Vodka Beta**. Em **Guia**, clique em **Usar recomendado** e depois em **Jogar campanha**. Quem tem RX 7600 pode começar com **Series S, 1080p, FSR Qualidade e limite de 40 FPS**. Compare a geração 2× só depois de conferir como o jogo roda sem ela.
 4. **Dimas Vodka** abre a versão principal. **Dimas Vodka Beta** abre a versão de testes, com perfis, cópias de progresso, diagnóstico, 122 opções e [mods de exemplo](https://github.com/skrtt777/VODKA-Remaster/blob/beta/MODS.md). Cada canal recebe as próprias atualizações pelo painel.
@@ -31,7 +45,7 @@ A abertura Night Drive dura 12 segundos e pode ser pulada ou revista. A barra do
 
 #### Como abrir o jogo
 
-1. Feche o jogo e o painel. Abra **Downloads**, dê dois cliques em **Dimas-Vodka.exe** e confirme a instalação.
+1. Feche o jogo e o painel. Abra **Downloads**, dê dois cliques em **Dimas-Vodka.exe**, leia o aviso e clique em **Instalar ou atualizar**.
 2. Se ele pedir um arquivo, abra a pasta do jogo, entre em **Game → game** e escolha **game_scarlett_master.exe**.
 3. Clique em **Sim** para abrir o painel. Em **Geral → Tecnologia gráfica**, confira a escolha automática. Você pode selecionar **AMD · FSR** ou **NVIDIA · DLSS** e ajustar a geração de quadros.
 4. Escolha **Xbox Series S** ou **Xbox Series X** e clique em **Jogar campanha**. Nas próximas vezes abra **Dimas Vodka** na Área de Trabalho.
@@ -60,11 +74,11 @@ Para montar a atualização de manutenção com o mesmo motor, extraia o pacote 
 ~~~powershell
 .\Compilar-Painel.ps1 -Teste
 python -X utf8 Manutencao.py .\Dimas-Vodka-fontes.zip
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.7.zip -Teste
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.7.zip
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.8.zip -Teste
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.8.zip
 ~~~
 
-Para testar a atualização e a entrada na beta, extraia o conteúdo do ZIP da versão 0.5.5 ou 0.5.6 em `anterior`. A pasta `..\beta` precisa do índice assinado e do instalador correspondente da beta. Faça a verificação em uma cópia de desenvolvimento com os índices e executáveis correspondentes. A opção `-Online` usa os arquivos publicados nas etapas de sucesso.
+Para testar a atualização e a entrada na beta, extraia o conteúdo do ZIP da versão 0.5.5, 0.5.6 ou 0.5.7 em `anterior`. A pasta `..\beta` precisa do índice assinado e do instalador correspondente da beta. Faça a verificação em uma cópia de desenvolvimento com os índices e executáveis correspondentes. A opção `-Online` usa os arquivos publicados nas etapas de sucesso.
 
 ~~~powershell
 .\tests\canal.ps1 -Anterior .\anterior -BetaDir ..\beta
@@ -81,7 +95,7 @@ New-Item -ItemType Directory -Force motores
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /win32icon:logo.ico /out:Painel.exe Painel.cs
 ~~~
 
-Para empacotar, use os diretórios D3D12, licenses, dlss, streamline e shader-replace de Arquivos/runtime do ZIP e copie Arquivos/AMD para runtime/fsr. Execute python Empacotar.py e depois .\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.7.zip. A opção `-Teste` valida a instalação numa pasta temporária com um marcador local. O teste não precisa de uma cópia do jogo. O comando `.\tests\iniciar-f4.ps1` exercita o início e a saída do F4 usando processos de teste sem janela.
+Para empacotar, use os diretórios D3D12, licenses, dlss, streamline e shader-replace de Arquivos/runtime do ZIP e copie Arquivos/AMD para runtime/fsr. Execute python Empacotar.py e depois .\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.8.zip. A opção `-Teste` valida a instalação numa pasta temporária com um marcador local. O teste não precisa de uma cópia do jogo. O comando `.\tests\iniciar-f4.ps1` exercita o início e a saída do F4 usando processos de teste sem janela.
 
 ## Publicar uma atualização
 

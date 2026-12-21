@@ -10,7 +10,7 @@ class Instalador {
      Version installed;
      if(!File.Exists(current)||new FileInfo(current).Length>96||
         !Version.TryParse(File.ReadAllText(current).Trim(),out installed)||installed<new Version(minimum))return false;
-     foreach(string relative in new[]{"Painel.exe","Atualizar.ps1","assinatura.pub","CanalBeta.ps1",
+     foreach(string relative in new[]{"Painel.exe","Aviso.ps1","Atualizar.ps1","assinatura.pub","CanalBeta.ps1",
        @"motores\remaster.exe",@"runtime\dlss\nvngx_dlss.dll",@"AMD\amd_fidelityfx_upscaler_dx12.dll",
        @"AMD\amd_fidelityfx_loader_dx12.dll",@"AMD\amd_fidelityfx_framegeneration_dx12.dll"}){
          if(!File.Exists(Path.Combine(dir,relative)))return false;
@@ -34,7 +34,7 @@ class Instalador {
   string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VODKA-Remaster");
   string version=Path.Combine(dir,"versao.txt");
   string menu=Path.Combine(dir,"Menu.ps1");
-  if(argv.Length==0 && File.Exists(menu) && CanOpen(dir,version,"0.5.7")){
+  if(argv.Length==0 && File.Exists(menu) && CanOpen(dir,version,"0.5.8")){
     var open=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),
         "-NoProfile -STA -ExecutionPolicy RemoteSigned -File \""+menu+"\"");
     open.WorkingDirectory=dir;
@@ -43,7 +43,7 @@ class Instalador {
     Process.Start(open);
     return 0;
   }
-  if(MessageBox.Show("Instalar ou atualizar o Dimas Vodka?\n\nVocê só precisa ter o jogo neste PC. AMD FSR e NVIDIA DLSS estão no mesmo painel. Feche o jogo antes de continuar.\n\nO instalador cria o atalho Dimas Vodka. A campanha original fica separada.",title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
+  // Facil.ps1 asks for installation confirmation before detecting the game.
 #endif
   string temp=Path.Combine(Path.GetTempPath(),"Remaster-"+Guid.NewGuid().ToString("N"));
   try {

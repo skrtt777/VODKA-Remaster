@@ -1,4 +1,9 @@
-Dimas Vodka 0.5.7
+Dimas Vodka 0.5.8
+
+Ao instalar, leia o aviso de diagnóstico e clique em Instalar ou atualizar.
+Para rever o aviso, abra Meu PC → Privacidade.
+Os registros de diagnóstico ficam neste PC. O painel não os envia automaticamente.
+A consulta de atualização e a instalação da beta usam o GitHub, que recebe o IP da conexão.
 
 A beta opcional traz o painel novo e os mods. Em Geral, clique em Testar beta. Escolha se deseja copiar o progresso uma vez. A versão anterior continua na mesma pasta. Use o atalho Dimas Vodka Beta para abrir a outra instalação e atualizá-la. Os saves das duas versões são independentes.
 

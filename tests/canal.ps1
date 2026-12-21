@@ -1,4 +1,4 @@
-﻿# Exige o conteúdo de --fontes da 0.5.5 ou 0.5.6, o pacote assinado local e o índice da beta.
+﻿# Exige o conteúdo de --fontes da 0.5.5, 0.5.6 ou 0.5.7, o pacote assinado local e o índice da beta.
 # -Online usa os dois atualizadores distribuídos, sem trocar o transporte nos caminhos de sucesso.
 param(
     [Parameter(Mandatory)][string]$Anterior,
@@ -76,7 +76,7 @@ try{
     Write-TestData $game 'Marcador, nenhum jogo é executado.'
     & "$Anterior\Instalar.ps1" -Destino $main -Jogo $game -Teste
     $previous=[IO.File]::ReadAllText("$main\versao.txt").Trim()
-    Check ($previous -cin '0.5.5','0.5.6') 'Origem errada'
+    Check ($previous -cin '0.5.5','0.5.6','0.5.7') 'Origem errada'
     $current=Read-LocalIndex $repo
     $betaIndex=Read-LocalIndex $BetaDir
     $keep=@{'jogo.txt'=$game}
@@ -95,6 +95,7 @@ try{
     $ok=Invoke-WindowJob $file @{Instalar=$current.version;Progresso=$p}
     Check ($ok.version -eq $current.version -and $ok.bytes -eq $p.total -and $p.total -gt 0) 'Atualização incompleta'
     Compare-Program $main $current
+    Check ([IO.File]::Exists("$main\Aviso.ps1") -and !(Test-Path "$main\.dimas-aviso")) 'O atualizador não pode confirmar o aviso por conta própria'
     Compare-User
     "Principal $previous → $($ok.version) conferida • $($ok.count) arquivos • $($ok.bytes) bytes"
     if($Captura){
@@ -106,7 +107,7 @@ try{
         }
         try{
             & "$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -STA -File "$main\Menu.ps1" -Teste
-            if($LASTEXITCODE){throw 'Painel 0.5.7'}
+            if($LASTEXITCODE){throw 'Painel 0.5.8'}
             [IO.File]::Copy("$main\teste.png","$repo\teste.png",$true)
         }finally{
             foreach($name in $keep.Keys){Write-TestData "$main\$name" $keep[$name]}
@@ -154,6 +155,7 @@ try{
     Check ([IO.File]::ReadAllText("$destination\$($slots[0])") -ceq 'outra campanha') 'Substituiu beta'
     Compare-User
     Compare-Program $main $current
+    Check ([IO.File]::Exists("$main\Aviso.ps1") -and !(Test-Path "$main\.dimas-aviso")) 'O atualizador não pode confirmar o aviso por conta própria'
     "Beta $($res.version) • $($res.copied) reaproveitados • $($res.downloaded) baixados e instalador • $($res.bytes) bytes • $($keep.Count) originais intactos"
     $env:LOCALAPPDATA="$sandbox\outro"
     [void][IO.Directory]::CreateDirectory($env:LOCALAPPDATA)
