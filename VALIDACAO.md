@@ -61,6 +61,8 @@ Máquina de ensaio com Windows 11 x64, Core i9-14900K, 32 GiB de RAM, RTX 4090 e
 | Primeira abertura após preparar | Cerca de 10 min até esvaziar a fila inicial de 60.619 etapas. Houve 117 buscas de shader sem resultado e nenhuma recusa do driver nesse ponto. |
 | Reinício separado | Cerca de 12 s até esvaziar a fila inicial. Foram 58.960 buscas com sucesso, zero faltas, 4.722 criações com dados em disco e 55.897 etapas puladas com cache. |
 
+Em outra instalação neste mesmo PC, a preparação completa reaproveitou 25.752 shaders do cache local da mesma versão. O motor ainda gerou 25.758 pipelines, em 21 min 7 s de preparação total. Os mesmos 227 itens foram ignorados. Não copie o cache de uma máquina para outra. O programa e o driver verificam recursos locais que mudam de acordo com a máquina.
+
 Os tempos acima foram observados durante o desenvolvimento com outras tarefas no PC. A segunda abertura usou a mesma compilação do motor com a biblioteca de controle atualizada. A campanha ainda pôde pedir mais de 22 mil etapas em outra fila. O tempo até a primeira fila terminar não representa o tempo até poder jogar. O instalador não contém caches, saves nem arquivos do jogo.
 
 ### Durante a revisão
@@ -80,6 +82,10 @@ A [NVIDIA descreve o DLSS 5](https://developer.nvidia.com/blog/whats-new-for-gam
 A partida usou os pacotes `dimas-ciano` e `dimas-telemetria` 1.0.0, sem módulos nativos. Um teste de integração leu a seleção gravada, conferiu os hashes e reproduziu a abertura e o fechamento do painel em memória por dez ciclos, incluindo as nove abas. A comunicação usou o motor da partida. O F4 confirmou o tema e o diagnóstico ativos. O ajuste de opacidade foi aplicado na hora. A vinheta entrou como pendente de reinício. Ambos foram restaurados e o arquivo de configurações manteve o mesmo SHA-256.
 
 As [imagens dos dois mods](MODS.md#conferir-os-mods-na-partida) foram desenhadas pelo próprio painel durante esse teste. Os atalhos F4 e Insert foram registrados pelo programa instalado no ambiente de teste. A sequência automatizada não comprova a recepção de dez pressionamentos físicos.
+
+### Recuperação em modo seguro
+
+Em um teste curto com progresso isolado, o motor entrou na campanha em janela 1920 × 1080, Series S, com XInput, limite de 30 FPS e geração desligada. O F4 indicou que os dois mods estavam inativos e a lista de seleção manteve os pacotes. Os dez ciclos de comunicação e desenho se repetiram sem alterações residuais no arquivo de configuração. As 23 janelas de jogo em primeiro plano totalizaram 117,23 segundos válidos com mediana de 30 FPS. Essa verificação de recuperação fica fora da comparação de três trechos. O uso de XInput foi confirmado no registro. Falta reconectar um controle físico durante a partida.
 
 ### Antes da 1.0
 

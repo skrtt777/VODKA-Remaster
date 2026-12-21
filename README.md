@@ -37,7 +37,7 @@ O instalador não tem certificado Authenticode. Baixe pela página desta versão
 | Recuperar após uma falha | Escolha **Perfis → Modo seguro**. A janela abre em 1080p, com limite de 30 FPS, sem FG e sem mods. |
 | Testar os mods | Abra **Mods**. Marque **Ciano noturno** e **Diagnóstico de quadros**, desmarque **Sem mods** e clique em **Salvar**. Entre no jogo e aperte **F4**. [Veja os dois mods no painel](MODS.md#conferir-os-mods-na-partida). |
 
-Em **Guia → Recursos da placa**, veja as opções para AMD e NVIDIA. O painel confere a GPU e os componentes locais. Confira em **Meu PC → Última partida → Detalhes** o que o motor conseguiu aplicar. Se usar uma RTX 30, experimente **Personalizado**, escolha **DLSS Qualidade** e teste **AMD FSR 2×**. O resultado depende dos componentes e do driver.
+Em **Guia → Recursos da placa**, veja as opções para AMD e NVIDIA. O painel confere a GPU e os componentes locais. Confira em **Meu PC → Última partida → Detalhes** o que o motor conseguiu aplicar. Se usar uma RTX 30, experimente **Personalizado**, escolha **DLSS Qualidade** e teste **AMD FSR 2×**. Essa combinação funcionou na RTX 4090 do teste, com [48,18 FPS de base e 91,88 FPS de saída do motor](RESULTADOS.md#comparação-em-1080p). Na RTX 30 o resultado ainda precisa de confirmação.
 
 **Quadros gerados dependem da GPU, do driver e da ativação durante a partida.** O painel mostra a estimativa separada dos FPS renderizados. O histórico só usa amostras compatíveis. A saída do motor pode diferir do que apareceu no monitor. O modo de renderização neural DLSS 5 é experimental e depende de RTX 50 e biblioteca verificada, ausente no pacote. Confira a [matriz de validação](VALIDACAO.md).
 

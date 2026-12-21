@@ -8,11 +8,13 @@ Estes resultados vêm de um único PC com GeForce RTX 4090, driver 621.47, Core 
 
 Cada partida começa com a mesma cópia de progresso. A sequência de comandos dentro do motor entra na campanha, faz uma breve caminhada e movimenta a câmera periodicamente em uma rua à noite. Há trânsito, mudanças de iluminação e pequenas diferenças de enquadramento entre partidas. O PC também executou tarefas de desenvolvimento e testes do painel. A comparação serve para verificar a execução e a contagem de quadros. Não há base para classificar tecnologias por diferenças pequenas.
 
+Oito partidas atenderam ao critério dos três trechos. Cada configuração foi verificada com o registro do motor e as contagens do CSV. Os testes cobrem uma rua e um computador. Somar o tempo de várias sessões não comprova a estabilidade em uma partida de duas horas.
+
 ### Critério dos três trechos
 
 A referência é o início do registro da sessão. Os primeiros 210 segundos ficam fora da análise. Depois, três trechos consecutivos de cinco minutos usam apenas janelas completas dentro dos intervalos de 210 a 510, 510 a 810 e 810 a 1.110 segundos. A movimentação de câmera se repete. **São três trechos da mesma sessão.** Ainda é preciso repetir a prova em rotas de trânsito intenso, direção rápida e chuva à noite.
 
-Cada janela deve ter 4 a 6,5 segundos, registro de foco em primeiro plano, pelo menos 3.000 chamadas de desenho por quadro, fila de preparação vazia, nenhum descarte por falta de pipeline e contagens compatíveis com o CSV. O tempo válido pode ficar abaixo dos 900 segundos. O P99 resume os intervalos do motor, em milissegundos. Valores menores são melhores. Para cada indicador usamos a mediana das janelas de cada trecho e depois a mediana dos três resultados.
+Cada janela deve ter 4 a 6,5 segundos, registro de foco em primeiro plano, pelo menos 3.000 chamadas de desenho por quadro, fila de preparação vazia, nenhum descarte por falta de pipeline e contagens compatíveis com o CSV. O tempo válido pode ficar abaixo dos 900 segundos. Para entrar nas tabelas de desempenho, cada um dos três trechos precisa ter pelo menos 240 segundos válidos. O P99 resume os intervalos do motor, em milissegundos. Valores menores são melhores. Para cada indicador usamos a mediana das janelas de cada trecho e depois a mediana dos três resultados.
 
 ## Series S ou Series X
 
@@ -33,10 +35,19 @@ Perfil Series S com cache aquecido, sem limite de FPS e sem mods. Em Qualidade, 
 |---|---:|---:|---:|---:|---:|---:|
 | DLSS Qualidade sem geração | 47,98 | 47,98 | 29,20 | 874,35 | 0 | 0 |
 | DLSS Qualidade + DLSS 2× | 49,19 | 98,38 | 29,14 | 858,64 | 42.234 | 0 |
+| DLSS Qualidade + FSR 2× | 48,18 | 91,88 | 29,57 | 884,28 | 38.345 | 0 |
 | FSR Qualidade sem geração | 48,36 | 48,36 | 29,59 | 879,22 | 0 | 0 |
 | FSR Qualidade + FSR 2× | 48,33 | 91,35 | 29,63 | 874,02 | 37.214 | 0 |
 
-Em FSR 2× foram contados 42.357 quadros de base e 37.214 adicionais nas janelas aceitas. A opção 2× indica o objetivo do gerador. O ritmo de produção e a apresentação afetam quantos quadros adicionais o motor consegue entregar.
+Com ampliação e geração por FSR 2× foram contados 42.357 quadros de base e 37.214 adicionais nas janelas aceitas. Com DLSS Qualidade e geração por FSR 2×, o motor registrou 42.313 quadros de base e 38.345 adicionais. A combinação de tecnologias foi testada na RTX 4090. Uma RTX 30 precisa de validação própria. A opção 2× indica o objetivo do gerador. O ritmo de produção e a apresentação afetam quantos quadros adicionais o motor consegue entregar.
+
+### FSR com os dois mods de referência
+
+Nesta partida em Series S e 1080p, o limite de base foi **40 FPS**. O motor confirmou FSR Qualidade, geração FSR 2×, tema Ciano e Diagnóstico de quadros. O painel usou os dois pacotes de dados. Os módulos nativos ficaram desligados. O [teste de integração do F4](VALIDACAO.md#conferência-dos-dois-mods-no-f4) ocorreu durante o aquecimento.
+
+Os três trechos tiveram a mesma mediana de **40,00 FPS de base e 80,00 FPS de saída do motor**. Nas 173 janelas aceitas, totalizando 877,29 segundos, foram registrados 35.091 quadros de base e 35.091 adicionais. O P99 ficou em 25,20 ms, sem pausas acima de 50 ms nessas janelas. O pico do contador de memória de vídeo foi 6.926 MiB na sessão.
+
+Esta partida verifica a combinação de limite, geração e mods na RTX 4090. Para medir o custo isolado dos mods ainda é preciso repetir com o mesmo limite, no mesmo PC, desativando apenas os pacotes.
 
 ### Conferência independente de movimento
 
@@ -48,8 +59,10 @@ Fora dos três trechos, a captura da janela pelo Windows com FFmpeg coletou uma 
 | X sem ampliador externo e sem geração | 43,96 | 43,34 |
 | DLSS Qualidade sem geração | 48,16 | 44,50 |
 | DLSS Qualidade + DLSS 2× | 71,16 | 76,40 |
+| DLSS Qualidade + FSR 2× | 83,42 | 76,87 |
 | FSR Qualidade + FSR 2× | 75,71 | 76,60 |
 | FSR Qualidade sem geração | 46,92 | 44,07 |
+| FSR 2× com limite de 40 FPS e os dois mods | 67,45 | 70,76 |
 
 ### Foco da janela
 
