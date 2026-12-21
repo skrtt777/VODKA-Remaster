@@ -1,12 +1,15 @@
-﻿param([string]$Instalar,[hashtable]$Progresso)
+﻿param([string]$Instalar,[hashtable]$Progresso,[switch]$Beta,[switch]$CopiarProgresso,[switch]$TesteBeta)
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
+if(!$Progresso){$Progresso=@{total=0;received=0;installing=$false;cancel=$false}}
+if($Instalar -and $Beta){throw 'Escolha um canal por vez.'}
 $repo='skrtt777/VODKA-Remaster'
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
 function Read-Remote([string]$url,[long]$start=-1,[long]$count=0,[long]$total=0){
     $request=[Net.HttpWebRequest]::Create($url)
     $request.UserAgent='DimasVodka-Updater/1'
     $request.Timeout=15000
+    $request.CachePolicy=[Net.Cache.RequestCachePolicy]::new([Net.Cache.RequestCacheLevel]::NoCacheNoStore)
     $request.ReadWriteTimeout=30000
     $request.MaximumAutomaticRedirections=5
     if($start -ge 0){$end=$start+$count-1;$request.AddRange($start,$end)}
@@ -32,7 +35,8 @@ function Read-Remote([string]$url,[long]$start=-1,[long]$count=0,[long]$total=0)
     }finally{$response.Dispose()}
 }
 function Read-Index {
-    $remote=Read-Remote "https://raw.githubusercontent.com/$repo/main/atualizacao.json"
+    $ref=if($Beta){'beta'}else{'main'}
+    $remote=Read-Remote "https://raw.githubusercontent.com/$repo/$ref/atualizacao.json"
     try{$envelope=[Text.Encoding]::UTF8.GetString($remote.ToArray())|ConvertFrom-Json}finally{$remote.Dispose()}
     $data=[Convert]::FromBase64String($envelope.data)
     $sig=[Convert]::FromBase64String($envelope.signature)
@@ -44,6 +48,7 @@ function Read-Index {
     }finally{$rsa.Dispose();$key.Dispose()}
     $index=[Text.Encoding]::UTF8.GetString($data)|ConvertFrom-Json
     if($index.app -cne 'DimasVodka' -or $index.schema -ne 1 -or $index.version -notmatch '^\d+\.\d+\.\d+$'){throw 'Versão incompatível.'}
+    if(($Beta -and $index.channel -cne 'beta') -or (!$Beta -and $index.channel -and $index.channel -cne 'main')){throw 'Canal de atualização incorreto.'}
     $seen=@{}
     foreach($f in $index.files){
         if($f.path -notmatch '^[A-Za-z0-9_][A-Za-z0-9_./ -]+$' -or $f.path -match '(^|/)\.{1,2}(/|$)|[. ](/|$)|//|^(Backups|Mods|resultados|runtime/(data|cache))/' -or
@@ -67,6 +72,12 @@ function Confirm-Path($relative){
         if((Test-Path -LiteralPath $part) -and ([IO.File]::GetAttributes($part) -band [IO.FileAttributes]::ReparsePoint)){throw 'Destino redirecionado. Instalação cancelada.'}
     }
     return $target
+}
+if($Beta){
+    Ensure-Idle
+    . "$root\CanalBeta.ps1"
+    $index=Read-Index
+    return Install-BetaChannel $index -CopyProgress:$CopiarProgresso -DryRun:$TesteBeta
 }
 $index=Read-Index
 $current=Get-CurrentVersion

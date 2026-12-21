@@ -1,14 +1,31 @@
-# Dimas Vodka 0.5.6
+# Dimas Vodka 0.5.7
 
-[Roteiro da 0.5.6 à 1.0](ROADMAP.md) · [Validação das opções](OPCOES.md)
+[Roteiro da 0.5.6 à 1.0](ROADMAP.md) · [Opções do painel principal](OPCOES.md) · [Guia da beta](https://github.com/skrtt777/VODKA-Remaster/blob/beta/README.md) · [Como testar na RX 7600](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md)
 
 ## [Baixar Dimas-Vodka.exe para Windows](https://github.com/skrtt777/VODKA-Remaster/releases/latest/download/Dimas-Vodka.exe)
 
 **Um único instalador para AMD e NVIDIA.** Baixe apenas o arquivo acima. A mesma versão inclui AMD FSR, NVIDIA DLSS e geração de quadros para placas compatíveis. Não precisa baixar ZIP, escolher outra edição ou instalar o VODKA 0.8.1.
 
+### Já está instalado?
+
+Feche a campanha e salve os ajustes. Abra **Dimas Vodka**, clique em **Atualizar** ao lado da versão e confirme. Se a versão já for a **0.5.7**, você está em dia. A versão verifica o processo do jogo antes de iniciar o F4, preservando o motor e as configurações da 0.5.6.
+
+### Quero testar os novos recursos e mods
+
+1. Na 0.5.7 clique em **Testar beta**. Confirme a instalação. O painel reaproveita seus arquivos e baixa as diferenças.
+2. Para começar a partir do seu save, clique em **Sim** quando aparecer a pergunta sobre progresso. Cada versão terá saves independentes a partir dessa cópia. Para começar do zero, clique em **Não**.
+3. Abra **Dimas Vodka Beta**. Em **Guia**, clique em **Usar recomendado** e depois em **Jogar campanha**. Quem tem RX 7600 pode começar com **Series S, 1080p, FSR Qualidade e limite de 40 FPS**. Compare a geração 2× só depois de conferir como o jogo roda sem ela.
+4. **Dimas Vodka** abre a versão principal. **Dimas Vodka Beta** abre a versão de testes, com perfis, cópias de progresso, diagnóstico, 122 opções e [mods de exemplo](https://github.com/skrtt777/VODKA-Remaster/blob/beta/MODS.md). Cada canal recebe as próprias atualizações pelo painel.
+
+Quem ainda não tem o painel e quer participar dos testes pode instalar [somente a 0.9.0 Beta](https://github.com/skrtt777/VODKA-Remaster/releases/tag/v0.9.0-beta). A beta ainda requer testes físicos na RX 7600. Escolha um instalador. Ambos servem para AMD e NVIDIA.
+
+Veja os [testes de FPS na RTX 4090](https://github.com/skrtt777/VODKA-Remaster/blob/beta/RESULTADOS.md) da beta. São ensaios em uma única placa.
+
+### Primeira instalação do canal principal
+
 A abertura Night Drive dura 12 segundos e pode ser pulada ou revista. A barra do vídeo é ilustrativa. Você já pode configurar e jogar durante a cena.
 
-### Como abrir o jogo
+#### Como abrir o jogo
 
 1. Feche o jogo e o painel. Abra **Downloads**, dê dois cliques em **Dimas-Vodka.exe** e confirme a instalação.
 2. Se ele pedir um arquivo, abra a pasta do jogo, entre em **Game → game** e escolha **game_scarlett_master.exe**.
@@ -19,7 +36,7 @@ A abertura Night Drive dura 12 segundos e pode ser pulada ou revista. A barra do
 
 Se estiver sem internet, continue usando a versão instalada. Para consultar novamente, clique no botão ao lado da versão.
 
- Os atalhos antigos reconhecidos são arquivados em Backups. Cada tecnologia depende do suporte da placa e do driver. O painel mantém a última seleção salva.
+Os atalhos antigos reconhecidos são arquivados em Backups. Cada tecnologia depende do suporte da placa e do driver. O painel mantém a última seleção salva.
 
 ### Personalização
 
@@ -34,7 +51,22 @@ Requer Windows x64 e uma cópia compatível do jogo. O jogo e os saves não est�
 
 Fork de [VODKA de skuza](https://github.com/skuza-oss/vodka) baseado no commit da4549a766325faecbd58d7c0b830b1614d2b44b. Para extrair o pacote com os fontes do motor, abra o PowerShell na pasta do instalador e execute .\Dimas-Vodka.exe --fontes. Essa etapa é opcional e exclusiva para desenvolvimento. O código do motor segue a GPL-3.0-or-later. Os componentes de terceiros mantêm suas licenças próprias.
 
-Com Git, Rust MSVC, Windows SDK, Visual Studio Build Tools, Python 3 e o compilador C# do .NET Framework, rode na raiz deste projeto em PowerShell.
+Para montar a atualização de manutenção com o mesmo motor, extraia o pacote com `--fontes` no instalador público da 0.5.6 e use o ZIP resultante como entrada. A ferramenta verifica o SHA-256 da versão de origem. Exemplo em PowerShell com o arquivo no diretório atual.
+
+~~~powershell
+.\Compilar-Painel.ps1 -Teste
+python -X utf8 Manutencao.py .\Dimas-Vodka-fontes.zip
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.7.zip -Teste
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.7.zip
+~~~
+
+Para testar a atualização e a entrada na beta, extraia o conteúdo do ZIP antigo em `anterior`. A pasta `..\beta` precisa do índice assinado e do instalador correspondente da beta. Faça a verificação em uma cópia de desenvolvimento com os índices e executáveis correspondentes. A opção `-Online` usa os arquivos publicados nas etapas de sucesso.
+
+~~~powershell
+.\tests\canal.ps1 -Anterior .\anterior -BetaDir ..\beta
+~~~
+
+Para recompilar o motor do zero, siga as instruções abaixo. Com Git, Rust MSVC, Windows SDK, Visual Studio Build Tools, Python 3 e o compilador C# do .NET Framework, rode na raiz deste projeto em PowerShell.
 
 ~~~powershell
 git clone https://github.com/skuza-oss/vodka.git upstream
@@ -45,7 +77,7 @@ New-Item -ItemType Directory -Force motores
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /win32icon:logo.ico /out:Painel.exe Painel.cs
 ~~~
 
-Para empacotar, use os diretórios D3D12, licenses, dlss, streamline e shader-replace de Arquivos/runtime do ZIP e copie Arquivos/AMD para runtime/fsr. Execute python Empacotar.py e depois .\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.6.zip. O teste com -Teste procura o jogo em GTAVI\Game\game e usa uma pasta temporária.
+Para empacotar, use os diretórios D3D12, licenses, dlss, streamline e shader-replace de Arquivos/runtime do ZIP e copie Arquivos/AMD para runtime/fsr. Execute python Empacotar.py e depois .\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.7.zip. A opção `-Teste` valida a instalação numa pasta temporária com um marcador local. O teste não precisa de uma cópia do jogo. O comando `.\tests\iniciar-f4.ps1` exercita o início e a saída do F4 usando processos de teste sem janela.
 
 ## Publicar uma atualização
 

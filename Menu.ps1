@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework
 . "$PSScriptRoot\Campanha.ps1"
 [xml]$layout=@"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.6" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.7" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
 <Window.Resources>
  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#F2F5FC"/></Style>
  <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#D4CFE6"/><Setter Property="Margin" Value="0,0,0,7"/></Style>
@@ -114,7 +114,7 @@ Add-Type -AssemblyName PresentationFramework
    <StackPanel VerticalAlignment="Center" Margin="159,0,0,0">
     <TextBlock FontFamily="Segoe UI Black" FontSize="34" Text="DIMAS VODKA"/>
     <StackPanel Orientation="Horizontal" Margin="2,6,0,0">
-     <TextBlock Text="VERSÃO  0.5.6" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+     <TextBlock Text="VERSÃO  0.5.7" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
      <Button Name="UpdateButton" Content="Verificar atualização" FontSize="12" Padding="13,0" Margin="16,0,0,0" Height="30" Foreground="#6EFAFA" Background="#241937"/>
     </StackPanel>
    </StackPanel>
@@ -137,9 +137,10 @@ Add-Type -AssemblyName PresentationFramework
  </Ellipse>
  <Button Name="Motion" HorizontalAlignment="Right" Margin="0,0,30,0" VerticalAlignment="Center" Height="34" Background="#241937" Foreground="#6EFAFA" FontSize="13" Padding="13,0" Content="Ⅱ   Pausar animação"/>
  <StackPanel Orientation="Horizontal" Margin="30,0,0,0" VerticalAlignment="Center">
-  <Button Name="GeneralTab" Content="Geral" Height="37" Padding="19,0" Margin="0,0,7,0"/>
-  <Button Name="AdvancedTab" Content="Avançado" Height="37" Padding="19,0" Margin="0,0,7,0"/>
-  <Button Name="PcTab" Content="Meu PC" Height="37" Padding="19,0"/>
+  <Button Name="GeneralTab" Content="Geral" Height="37" Padding="14,0" Margin="0,0,7,0"/>
+  <Button Name="AdvancedTab" Content="Avançado" Height="37" Padding="14,0" Margin="0,0,7,0"/>
+  <Button Name="PcTab" Content="Meu PC" Height="37" Padding="14,0"/>
+  <Button Name="TestarBeta" Content="Testar beta" Height="37" Padding="12,0" FontSize="13" Margin="7,0,0,0" Foreground="#67F9FD" Background="#15313E" ToolTip="Criar uma cópia da beta em uma pasta separada, sem substituir esta versão."/>
  </StackPanel>
  <Grid Grid.Row="1" Margin="30,4,30,10" Name="Advanced" Visibility="Collapsed">
   <Grid.RowDefinitions><RowDefinition Height="58"/><RowDefinition Height="38"/><RowDefinition Height="*"/><RowDefinition Height="35"/></Grid.RowDefinitions>

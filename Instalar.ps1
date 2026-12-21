@@ -11,7 +11,7 @@ function Escolher-Exe([string]$titulo,[string]$nome){
 $payload=Join-Path $PSScriptRoot 'Arquivos'
 $hashes=Get-Content "$PSScriptRoot\manifesto.json" -Raw -Encoding UTF8|ConvertFrom-Json
 $files=@($hashes.psobject.Properties.Name)
-foreach($required in 'AMD\amd_fidelityfx_framegeneration_dx12.dll','AMD\amd_fidelityfx_upscaler_dx12.dll','AMD\amd_fidelityfx_loader_dx12.dll','runtime\dlss\nvngx_dlss.dll','runtime\streamline\sl.interposer.dll','runtime\streamline\nvngx_dlssg.dll','runtime\streamline\sl.dlss_g.dll','motores\remaster.exe','runtime\D3D12\D3D12Core.dll','NightDrive.mp4','Menu.ps1','Atualizar.ps1','AtualizacaoUI.ps1','assinatura.pub','Campanha.ps1','Hardware.ps1','Previsao.ps1','Personalizar.ps1','opcoes.json','versao.txt','Padrao\bindings.ini','Padrao\settings.ini'){
+foreach($required in 'AMD\amd_fidelityfx_framegeneration_dx12.dll','AMD\amd_fidelityfx_upscaler_dx12.dll','AMD\amd_fidelityfx_loader_dx12.dll','runtime\dlss\nvngx_dlss.dll','runtime\streamline\sl.interposer.dll','runtime\streamline\nvngx_dlssg.dll','runtime\streamline\sl.dlss_g.dll','motores\remaster.exe','runtime\D3D12\D3D12Core.dll','NightDrive.mp4','Menu.ps1','CanalBeta.ps1','Atualizar.ps1','AtualizacaoUI.ps1','assinatura.pub','Campanha.ps1','Hardware.ps1','Previsao.ps1','Personalizar.ps1','opcoes.json','versao.txt','Padrao\bindings.ini','Padrao\settings.ini'){
     if($files -notcontains $required){throw "Pacote incompleto. Falta $required"}
 }
 foreach($f in $files){
@@ -20,7 +20,21 @@ foreach($f in $files){
 }
 if(Get-Process vodka,Painel -ErrorAction SilentlyContinue){throw 'Feche o jogo e o painel antes de instalar.'}
 $runtime="$Destino\runtime"
-$first=!(Test-Path -LiteralPath "$Destino\versao.txt")
+$versionFile=Join-Path $Destino 'versao.txt'
+$previous=$null
+$known=[IO.File]::Exists($versionFile) -and ([IO.FileInfo]::new($versionFile).Length -le 96) -and
+    [version]::TryParse([IO.File]::ReadAllText($versionFile).Trim(),[ref]$previous)
+$first=!$known
+if(!$known -and [IO.Directory]::Exists($Destino)){
+    # Só recuperar uma versão ilegível se o painel e a chave ainda forem desta edição.
+    $same=[IO.File]::Exists("$Destino\jogo.txt")
+    foreach($f in 'Menu.ps1','assinatura.pub'){
+        if(![IO.File]::Exists("$Destino\$f") -or ([IO.File]::GetAttributes("$Destino\$f") -band [IO.FileAttributes]::ReparsePoint) -or
+            (Get-FileHash -LiteralPath "$Destino\$f").Hash -ne $hashes.$f){$same=$false;break}
+    }
+    if($same){$first=$false}
+    elseif([IO.File]::Exists($versionFile)){throw 'Versão ilegível. Use o instalador da mesma edição do painel. Seus dados foram preservados.'}
+}
 if($first){
     if(Test-Path -LiteralPath $Destino){
         if(Get-ChildItem -LiteralPath $Destino -Force){throw 'Pasta de destino ocupada por outra instalação.'}
@@ -35,7 +49,7 @@ if($first){
     if([IO.Path]::GetFileName($Jogo) -ne 'game_scarlett_master.exe' -or ![IO.File]::Exists($Jogo)){throw 'Executável do jogo inválido.'}
     $Jogo=(Get-Item -LiteralPath $Jogo).FullName
 }else{
-    if([version](Get-Content "$Destino\versao.txt" -Raw).Trim() -gt [version](Get-Content "$payload\versao.txt" -Raw).Trim()){throw 'Há uma versão mais recente instalada.'}
+    if($known -and $previous -gt [version]([IO.File]::ReadAllText("$payload\versao.txt").Trim())){throw 'Há uma versão mais recente instalada.'}
 }
 $stage="$Destino.tmp-$([guid]::NewGuid().ToString('N'))"
 $backup="$Destino\Backups\$((Get-Date).ToString('yyyyMMdd-HHmmss-fff'))"
@@ -81,7 +95,8 @@ try{
 }
 if(!$Teste){
     $link=(New-Object -ComObject WScript.Shell).CreateShortcut(([Environment]::GetFolderPath('Desktop')+'\Dimas Vodka.lnk'))
-    $link.TargetPath="$Destino\Dimas Vodka.cmd"
+    $link.TargetPath=Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe'
+    $link.Arguments='-NoProfile -STA -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File "'+(Join-Path $Destino 'Menu.ps1')+'"'
     $link.WorkingDirectory=$Destino
     $link.IconLocation="$Destino\logo.ico,0"
     $link.Save()

@@ -54,7 +54,7 @@ def main():
     if hist.exists():files['Histórico do launcher anterior']=hist
     body=['''<!DOCTYPE html><meta charset="utf-8"><title>Remaster • Desempenho</title>
 <style>body{background:#10121c;color:#eef1fa;font:16px/1.55 Segoe UI,sans-serif;margin:5% auto;width:90%;max-width:960px}article{background:#1d2236;padding:18px 26px;margin:18px 0;border-radius:12px}b,h2{color:#82eddb}small,p{color:#bcc7df}strong{font-size:23px;margin-right:24px}</style>
-<b>DIMAS VODKA &nbsp; / &nbsp; 0.5.6</b><h1>Comparação de sessões</h1>
+<b>DIMAS VODKA &nbsp; / &nbsp; 0.5.7</b><h1>Comparação de sessões</h1>
 <p>0 Referência · 1 CPU local · 2 Automático · 3 Envio antecipado</p>
 <p>Medianas de janelas de 4 a 6,5 segundos com pelo menos mil chamadas de desenho por quadro, sem pipelines em construção ou descartes por falta de pipeline. A seleção reduz a influência de menus, mas não identifica a cena. Compare o mesmo trajeto e as mesmas opções. FPS renderizados excluem quadros gerados.</p>''']
     for tag,path in sorted(files.items(),reverse=True):

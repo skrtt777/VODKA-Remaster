@@ -1,4 +1,4 @@
-﻿# Generates an index of compressed file ranges in the one public installer.
+# Generates an index of compressed file ranges in the one public installer.
 import hashlib,json,mmap,struct,sys,zipfile
 from pathlib import Path
 v=Path('versao.txt').read_text().strip()
@@ -16,4 +16,4 @@ with open(sys.argv[1],'rb') as src,zipfile.ZipFile(src) as z,exe.open('rb') as f
         k=base+e.header_offset
         a,b=struct.unpack_from('<HH',m,k+26)
         files.append(dict(path=e.filename[9:],offset=k+30+a+b,length=e.compress_size,size=e.file_size,sha=hashlib.sha256(z.read(e)).hexdigest()))
-    print(json.dumps(dict(app='DimasVodka',schema=1,version=v,bytes=len(m),files=files),separators=(',',':')))
+    print(json.dumps(dict(app='DimasVodka',channel='main',schema=1,version=v,bytes=len(m),files=files),separators=(',',':')))

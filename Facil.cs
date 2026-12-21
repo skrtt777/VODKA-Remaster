@@ -1,14 +1,28 @@
-﻿using System;
+using System;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
 using System.Windows.Forms;
 using System.Diagnostics;
 class Instalador {
+ static bool CanOpen(string dir,string current,string minimum){
+   try{
+     Version installed;
+     if(!File.Exists(current)||new FileInfo(current).Length>96||
+        !Version.TryParse(File.ReadAllText(current).Trim(),out installed)||installed<new Version(minimum))return false;
+     foreach(string relative in new[]{"Painel.exe","Atualizar.ps1","assinatura.pub","CanalBeta.ps1",
+       @"motores\remaster.exe",@"runtime\dlss\nvngx_dlss.dll",@"AMD\amd_fidelityfx_upscaler_dx12.dll",
+       @"AMD\amd_fidelityfx_loader_dx12.dll",@"AMD\amd_fidelityfx_framegeneration_dx12.dll"}){
+         if(!File.Exists(Path.Combine(dir,relative)))return false;
+     }
+     return true;
+   }catch(IOException){return false;}
+    catch(UnauthorizedAccessException){return false;}
+ }
  [STAThread] static int Main(string[] argv){
   Application.EnableVisualStyles();
-  const string title="Dimas Vodka";
 #if !TESTE
+  const string title="Dimas Vodka";
   if(argv.Length==1 && argv[0]=="--fontes"){
    using(var save=new SaveFileDialog{FileName="Dimas-Vodka-fontes.zip",Filter="ZIP|*.zip"}){
     if(save.ShowDialog()!=DialogResult.OK)return 0;
@@ -20,8 +34,7 @@ class Instalador {
   string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VODKA-Remaster");
   string version=Path.Combine(dir,"versao.txt");
   string menu=Path.Combine(dir,"Menu.ps1");
-  if(argv.Length==0 && File.Exists(version) && File.Exists(menu) && new Version(File.ReadAllText(version).Trim())>=new Version("0.5.6")
-     && File.Exists(Path.Combine(dir,@"runtime\dlss\nvngx_dlss.dll")) && File.Exists(Path.Combine(dir,@"AMD\amd_fidelityfx_upscaler_dx12.dll"))){
+  if(argv.Length==0 && File.Exists(menu) && CanOpen(dir,version,"0.5.7")){
     var open=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),
         "-NoProfile -STA -ExecutionPolicy RemoteSigned -File \""+menu+"\"");
     open.WorkingDirectory=dir;

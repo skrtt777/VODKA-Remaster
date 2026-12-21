@@ -20,7 +20,12 @@ try{
         $desktop=$PSScriptRoot
     }
     $gamePath=$null
-    if(![IO.File]::Exists("$dest\versao.txt")){
+    if($Teste){
+        $gamePath="$PSScriptRoot\Jogo de teste\game_scarlett_master.exe"
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($gamePath))
+        [IO.File]::WriteAllText($gamePath,'Marcador de teste. Nunca executado.')
+    }
+    if(!$gamePath -and ![IO.File]::Exists("$dest\versao.txt")){
         foreach($drive in Get-PSDrive -PSProvider FileSystem){
             $candidate=Join-Path $drive.Root 'GTAVI\Game\game\game_scarlett_master.exe'
             if([IO.File]::Exists($candidate)){$gamePath=$candidate;break}
@@ -41,7 +46,11 @@ try{
     if(!$Teste){$status.Show();$status.Refresh()}
     try{
         & "$PSScriptRoot\Instalar.ps1" -Destino $dest -Jogo $gamePath -Teste
-        if($Teste){& "$PSScriptRoot\Instalar.ps1" -Destino $dest -Teste}
+        if($Teste){
+            [IO.File]::WriteAllText("$dest\versao.txt",'corrompida')
+            & "$PSScriptRoot\Instalar.ps1" -Destino $dest -Teste
+            if([IO.File]::ReadAllText("$dest\versao.txt").Trim() -cne '0.5.7'){throw 'Reparo da versão'}
+        }
     }finally{$status.Close()}
     $ps="$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe"
     $shell=New-Object -ComObject WScript.Shell

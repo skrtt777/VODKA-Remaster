@@ -1,4 +1,6 @@
- Dimas Vodka 0.5.6
+Dimas Vodka 0.5.7
+
+A beta opcional traz o painel novo e os mods. Em Geral, clique em Testar beta. Escolha se deseja copiar o progresso uma vez. A versão anterior continua na mesma pasta. Use o atalho Dimas Vodka Beta para abrir a outra instalação e atualizá-la. Os saves das duas versões são independentes.
 
  Dimas-Vodka.exe
 

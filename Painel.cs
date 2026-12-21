@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -1007,10 +1007,50 @@ sealed class Painel : Form {
     DrawEngine(g);
  }
  protected override void OnPaint(PaintEventArgs e){PaintPanel(e.Graphics);}
+ // MainModule can be null while the loader is still populating modules.
+ // Ask Windows for this process's image, keep the same handle, and only
+ // accept the runtime next to this panel. No enumeration of loaded DLLs.
+ [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true, SetLastError=true)]
+ static extern bool QueryFullProcessImageNameW(IntPtr process, uint flags, StringBuilder image, ref uint size);
+ static string ReadImage(Process p){
+    var path=new StringBuilder(32768);
+    uint capacity=(uint)path.Capacity;
+    return QueryFullProcessImageNameW(p.Handle,0,path,ref capacity) ? path.ToString() : null;
+ }
+ static bool MatchRuntime(string expected,Func<string> read,Func<int,bool> ended){
+    for(int n=0;n<60;n++){
+       string image=read();
+       if(!String.IsNullOrWhiteSpace(image))
+          return String.Equals(Path.GetFullPath(image),Path.GetFullPath(expected),StringComparison.OrdinalIgnoreCase);
+       if(ended(50))return false;
+    }
+    return false;
+ }
+ static void VerifyRuntime(){
+    using(var self=Process.GetCurrentProcess()){
+       if(!MatchRuntime(Application.ExecutablePath,()=>ReadImage(self),self.WaitForExit))
+          throw new Exception("Identificação do painel");
+    }
+    string target=Path.Combine(home,@"runtime\vodka.exe");
+    int attempts=0,waits=0;
+    if(!MatchRuntime(target,()=>++attempts<4?null:target,ms=>{waits++;return false;})||waits!=3)
+       throw new Exception("Inicialização antes do carregamento do motor");
+    if(MatchRuntime(target,()=>Path.Combine(home,"vodka.exe"),ms=>false))
+       throw new Exception("Aceitou outra instalação");
+    attempts=0;
+    if(MatchRuntime(target,()=>{attempts++;return null;},ms=>true)||attempts!=1)
+       throw new Exception("Motor saiu cedo");
+    attempts=0;
+    if(MatchRuntime(target,()=>{attempts++;return null;},ms=>false)||attempts!=60)
+       throw new Exception("Prazo de inicialização");
+ }
  [STAThread] static void Main(string[] args){
+   string stage="preparar janela";
    try{
      SetProcessDPIAware();Application.EnableVisualStyles();
      if(args.Length==2&&args[0]=="test"){
+       stage="testar inicialização";
+       VerifyRuntime();
        var t=new Painel(null,Path.Combine(args[1],"bindings.ini"),args[1],Path.Combine(args[1],"settings.ini"));t.opened=true;t.fps="34";t.ms="29.4";t.sel=4;t.count=64;
        for(int i=0;i<64;i++)t.graph[i]=(float)(34+Math.Sin(i*.5)*5+(i%5));
        const string pair="DLSS 2x configured, recent average 2.0x.";
@@ -1124,10 +1164,26 @@ sealed class Painel : Form {
      int id;if(args.Length<1||!int.TryParse(args[0],out id))return;
      bool first;using(var guard=new Mutex(true,"Local\\CampanhaPainel_"+id,out first)){
        if(!first)return;
-       var p=Process.GetProcessById(id);
-       if(p.ProcessName!="vodka")return;
-       string runner=Path.GetDirectoryName(p.MainModule.FileName);string profile=args.Length>1&&args[1]=="1"?Path.Combine(home,"Campanha-alternativa"):Path.Combine(runner,"data");using(var f=new Painel(p,Path.Combine(runner,"bindings.ini"),home,Path.Combine(profile,@"7952987A\settings.ini"))){if(args.Length==2&&args[1]=="preview")f.CheckPanel();Application.Run();}
+       stage="identificar o motor";
+       using(var p=Process.GetProcessById(id)){
+          string runner=Path.Combine(home,"runtime");
+          if(p.HasExited || !MatchRuntime(Path.Combine(runner,"vodka.exe"),()=>ReadImage(p),p.WaitForExit)){
+             Log("F4 cancelado. O motor encerrou ou pertence a outra instalação.");
+             Environment.ExitCode=2;
+             return;
+          }
+          string profile=args.Length>1&&args[1]=="1"?Path.Combine(home,"Campanha-alternativa"):Path.Combine(runner,"data");
+          stage="iniciar o F4";
+          using(var f=new Painel(p,Path.Combine(runner,"bindings.ini"),home,Path.Combine(profile,@"7952987A\settings.ini"))){
+             stage="monitorar a partida";
+             if(args.Length==2&&args[1]=="preview")f.CheckPanel();
+             Application.Run();
+          }
+       }
      }
-   }catch(Exception e){Log(e.Message);Environment.ExitCode=1;}
+   }catch(Exception e){
+      Log("Falha ao "+stage+" ("+e.GetType().Name+", "+(e.TargetSite==null?"?":e.TargetSite.Name)+") "+e.Message);
+      Environment.ExitCode=1;
+   }
  }
 }
