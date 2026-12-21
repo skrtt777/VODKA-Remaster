@@ -23,7 +23,7 @@ dest=out/("Dimas-Vodka-"+version+".zip")
 temp=dest.with_suffix(".tmp")
 with zipfile.ZipFile(temp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5) as z:
     manifest={}
-    payload={name:Path(name) for name in ['Perfis.ps1','Transacao.ps1','Recuperacao.ps1','Graficos.ps1','Diagnostico.ps1','Teste de estabilidade.cmd','NightDrive.mp4','Atualizar.ps1','AtualizacaoUI.ps1','assinatura.pub','Hardware.ps1','Personalizar.ps1','Previsao.ps1','opcoes.json','logo.png','logo.ico','tema.png','Campanha.ps1','Menu.ps1','Dimas Vodka.cmd','versao.txt','Resumo.cmd','Resumo.ps1','Padrao/settings.ini','Padrao/bindings.ini']}
+    payload={name:Path(name) for name in ['Controles.ps1','Perfis.ps1','Transacao.ps1','Recuperacao.ps1','Graficos.ps1','Diagnostico.ps1','Teste de estabilidade.cmd','NightDrive.mp4','Atualizar.ps1','AtualizacaoUI.ps1','assinatura.pub','Hardware.ps1','Personalizar.ps1','Previsao.ps1','opcoes.json','logo.png','logo.ico','tema.png','Campanha.ps1','Menu.ps1','Dimas Vodka.cmd','versao.txt','Resumo.cmd','Resumo.ps1','Padrao/settings.ini','Padrao/bindings.ini']}
     payload['LICENSE']=srcroot/'upstream/LICENSE'
     payload['Painel.exe']=Path('Painel.exe')
     payload['motores/remaster.exe']=engine

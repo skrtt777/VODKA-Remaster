@@ -39,7 +39,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
       <Border Name="box" Background="#1D172C" BorderBrush="#403550" BorderThickness="1" CornerRadius="7">
        <Path Stroke="#4CEFFF" StrokeThickness="1.7" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,17,0" Data="M0 0 L5 5 L10 0"/>
       </Border>
-      <ControlTemplate.Triggers><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#4CEFFF"/></Trigger></ControlTemplate.Triggers>
+      <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#E8E6FF"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="box" Property="BorderBrush" Value="#4CEFFF"/></Trigger></ControlTemplate.Triggers>
      </ControlTemplate></ToggleButton.Template>
     </ToggleButton>
     <ContentPresenter Content="{TemplateBinding SelectionBoxItem}" ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}" Margin="15,0,36,0" VerticalAlignment="Center" IsHitTestVisible="False"/>
@@ -59,6 +59,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
    </Border>
    <ControlTemplate.Triggers>
     <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Effect"><Setter.Value><DropShadowEffect Color="#D42DA9" ShadowDepth="0" BlurRadius="16" Opacity="0.48"/></Setter.Value></Setter></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#FFFFFF"/><Setter TargetName="B" Property="BorderThickness" Value="1"/></Trigger>
     <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value=".78"/></Trigger>
     <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value=".45"/></Trigger>
    </ControlTemplate.Triggers>
@@ -199,11 +200,12 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
    <TextBlock Text="Buscar" VerticalAlignment="Top" Margin="265,12,0,0" Foreground="#C5BFD6"/>
    <TextBox Name="Search" VerticalAlignment="Top" Margin="317,0,0,0" Height="43" VerticalContentAlignment="Center" Padding="10,0" FontSize="15" Background="#1D172C" BorderBrush="#483C5C" Foreground="White" CaretBrush="Cyan"/>
   </Grid>
-  <TextBlock Grid.Row="1" Name="Results" FontSize="13" Foreground="#82E0E8" TextWrapping="Wrap"/>
+  <Button Name="ResetGroup" Grid.Row="1" HorizontalAlignment="Right" VerticalAlignment="Top" Content="Restaurar filtro" Background="#302541" Padding="10,0" Height="26" FontSize="12" ToolTip="Redefinir as opções visíveis desta seção"/>
+  <TextBlock Grid.Row="1" Margin="0,4,136,0" Name="Results" FontSize="13" Foreground="#82E0E8" TextWrapping="Wrap"/>
   <ScrollViewer Name="OptionsScroll" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
    <UniformGrid Name="Options" Columns="2" VerticalAlignment="Top"/>
   </ScrollViewer>
-  <TextBlock Grid.Row="3" Margin="0,8,0,0" FontSize="13" Foreground="#C5BFD6" Text="↻ Exige reinício se alterado no jogo. Os experimentais podem não ter efeito."/>
+  <TextBlock Grid.Row="3" Margin="0,8,0,0" FontSize="13" Foreground="#C5BFD6" Text="↻ Reinício no jogo    ☆ Favoritos    •    Passe o mouse para ver os requisitos."/>
  </Grid>
  <ScrollViewer Grid.Row="1" Name="Pc" Visibility="Collapsed" Margin="30,0,28,18" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="0,0,14,0">
@@ -538,6 +540,7 @@ $win.FindName('Reset').Add_Click({Show-Intro $motionState.Active})
 . "$PSScriptRoot\Personalizar.ps1"
 . "$PSScriptRoot\Perfis.ps1"
 . "$PSScriptRoot\AtualizacaoUI.ps1"
+. "$PSScriptRoot\Controles.ps1"
 if($Teste){
     foreach($model in 'series-x','series-s'){
         Set-ConsoleChoice @{ConsoleModel=$model}

@@ -4,7 +4,7 @@ $json=Get-Content "$PSScriptRoot\opcoes.json" -Encoding UTF8 -Raw|ConvertFrom-Js
 foreach($prop in $json.PSObject.Properties){$catalog[$prop.Name]=$prop.Value}
 $ui=@{pc=$null;loading=$false;stage='General';saved=@{};buttons=@{}}
 $category=$win.FindName('Category')
-$category.ItemsSource=@('Todos','Exigem reinício','Imagem','Mundo','Tecnologia gráfica','Controles e painel','Experimentais','Alterados')
+$category.ItemsSource=@('Todos','Exigem reinício','Imagem','Mundo','Tecnologia gráfica','Controles e painel','Experimentais','Alterados','Favoritos')
 $category.SelectedIndex=0
 $search=$win.FindName('Search')
 $options=$win.FindName('Options')
@@ -35,6 +35,60 @@ function Get-OptValue($key){
     if($script:edits.ContainsKey($key)){return $script:edits[$key]}
     return $ui.saved[$key]
 }
+$ui.favorites=@{}
+$favFile=Get-LocalPath $PSScriptRoot 'favoritos.json'
+if([IO.File]::Exists($favFile)){
+    try{
+        $data=[IO.File]::ReadAllText($favFile)|ConvertFrom-Json -ErrorAction Stop
+        foreach($key in $data){if($key -is [string] -and $catalog.Contains($key)){$ui.favorites[$key]=$true}}
+    }catch{$ui.favorites=@{}}
+}
+function Get-OptionHint($k){
+    $def=$catalog[$k]
+    $help=@(
+        "$($def.label)   ·   $k"
+        if($def.restart){'No F4, entra em vigor ao reiniciar o jogo.'}
+        if($k -in 'desired_fps','graphics_quality_preset','texture_quality','sharpen_intensity'){'Sem efeito identificado no motor. Mantido para compatibilidade.'}
+        elseif($def.group -eq 'Experimentais' -or $k -in 'frame_warp','depth_of_field','vignette','aim_vignette','dark_edges','heat_haze'){'Experimental. O resultado depende da cena e do motor.'}
+        if($k -eq 'neural_rendering'){'DLSS 5 experimental. Requer RTX 50, ampliador e biblioteca NVIDIA compatível. Consulte Meu PC.'}
+        if($k -eq 'neural_rendering_scale'){'Só afeta a renderização neural ativa.'}
+        if($k -eq 'frame_warp_reach'){'Requer Frame Warp ativo.'}
+        if($k -eq 'reflex'){'Latência NVIDIA. Desligado quando o AMD Anti-Lag 2 está em uso.'}
+        if($k -eq 'gamma'){'Ajuste de brilho em SDR.'}
+        if($k -like 'hdr_*'){'Só afeta a imagem HDR.'}
+        if($k -eq 'first_person_fov'){'Requer câmera em primeira pessoa.'}
+        if($k -eq 'scaling_mode'){'Usado com o ampliador padrão do jogo.'}
+        if($k -like 'motion_blur_*'){'Requer desfoque de movimento.'}
+        if($k -in 'texture_detail','reflection_quality','local_shadow_quality','volumetrics_lighting_quality'){'Aumentar a qualidade pode elevar o uso de GPU ou VRAM. Compare o mesmo trajeto.'}
+        if($k -in 'traffic_density','crowd_density','draw_scale'){'Pode elevar a carga de CPU. Teste em área movimentada.'}
+        if($script:optionalGraphics.ContainsKey($k) -and !$script:optionalGraphics[$k]){'Indisponível nesta instalação. Confira a GPU e a biblioteca opcional.'}
+    )
+    $help -join [Environment]::NewLine
+}
+function Set-OptionFavorite($b){
+    $k=$b.Tag
+    if($ui.favorites.ContainsKey($k)){$ui.favorites.Remove($k)}else{$ui.favorites[$k]=$true}
+    $b.Content=if($ui.favorites[$k]){'★'}else{'☆'}
+    try{
+        Write-LocalText $favFile (ConvertTo-Json -InputObject @($ui.favorites.Keys) -Compress)
+        if($category.SelectedItem -eq 'Favoritos'){Show-Options}
+    }catch{$win.FindName('Results').Text='Não foi possível guardar os favoritos.'}
+}
+function Reset-VisibleOptions {
+    $defaults=Read-IniMap "$PSScriptRoot\Padrao\settings.ini"
+    $count=$options.Children.Count
+    if(!$count){return}
+    if(!$Teste -and [Windows.MessageBox]::Show($win,"Restaurar as $count opções do filtro atual? Você poderá revisar antes de salvar.",'Restaurar seção','YesNo','Question') -ne 'Yes'){return}
+    foreach($row in $options.Children){
+        $k=$row.Tag
+        if($defaults[$k] -cnotin $catalog[$k].items){continue}
+        if($defaults[$k] -ceq $ui.saved[$k]){$script:edits.Remove($k)}else{$script:edits[$k]=$defaults[$k]}
+    }
+    Show-Options
+    Request-Forecast
+}
+$win.FindName('ResetGroup').Add_Click({Reset-VisibleOptions})
+
 function Show-Options {
     $ui.loading=$true
     try{
@@ -46,19 +100,43 @@ function Show-Options {
             $def=$catalog[$name]
             if(!$ui.saved.ContainsKey($name)){continue}
             if($filter -eq 'Exigem reinício'){if(!$def.restart){continue}}
+            elseif($filter -eq 'Favoritos'){if(!$ui.favorites.ContainsKey($name)){continue}}
             elseif($filter -eq 'Alterados'){if(!$script:edits.ContainsKey($name)){continue}}
             elseif($filter -ne 'Todos' -and $def.group -ne $filter){continue}
             if($term -and $cmp.IndexOf("$($def.label) $name",$term,[Globalization.CompareOptions]'IgnoreCase,IgnoreNonSpace') -lt 0){continue}
             $box=[Windows.Controls.StackPanel]::new()
-            $box.Margin='0,0,15,15'
+            $box.Margin='0,0,15,10'
+            $box.Tag=$name
+            $heading=[Windows.Controls.DockPanel]::new()
+            $star=[Windows.Controls.Button]::new()
+            $star.Content=if($ui.favorites[$name]){'★'}else{'☆'}
+            $star.Width=27;$star.Height=24
+            $star.Background='Transparent'
+            $star.FontSize=17;$star.Foreground='#FCD897';$star.Padding=0
+            $star.Tag=$name
+            $star.ToolTip='Alternar favorito'
+            [Windows.Automation.AutomationProperties]::SetName($star,"Favorito $($def.label)")
+            [Windows.Controls.DockPanel]::SetDock($star,'Right')
+            $star.Add_Click({Set-OptionFavorite $this})
+            [void]$heading.Children.Add($star)
             $label=[Windows.Controls.TextBlock]::new()
             $label.FontSize=13
             $label.Margin='0,0,0,5'
             $label.Text=if($def.restart){"↻  $($def.label)"}else{$def.label}
             $label.TextTrimming='CharacterEllipsis'
-            $box.ToolTip="$($def.group) · $name"
+            $box.ToolTip=Get-OptionHint $name
+            if($name -eq 'neural_rendering'){$label.Text='DLSS 5 · Neural (experimental)'}
+            if($name -in 'desired_fps','graphics_quality_preset','texture_quality','sharpen_intensity'){$label.Foreground='#D4A5A7';$label.Text='?  '+$label.Text}
             $combo=[Windows.Controls.ComboBox]::new()
             $combo.Tag=$name
+            [Windows.Automation.AutomationProperties]::SetName($combo,$def.label)
+            $unsupported=($script:optionalGraphics.ContainsKey($name) -and !$script:optionalGraphics[$name]) -or ($name -eq 'reflex' -and ($win.FindName('AntiLag').IsChecked -or $script:graphics.GPU.Name -notmatch 'NVIDIA'))
+            if($unsupported -and (Get-OptValue $name) -in 'off','default'){
+                $combo.IsEnabled=$false
+                $combo.Opacity=0.55
+                $label.Foreground='#B7A1B9'
+                $label.Text='—  '+$label.Text
+            }
             $combo.Height=36
             $combo.FontSize=14
             $combo.MaxDropDownHeight=280
@@ -69,17 +147,23 @@ function Show-Options {
                 if($ui.loading -or $this.SelectedIndex -lt 0){return}
                 $key=$this.Tag
                 $val=$catalog[$key].items[$this.SelectedIndex]
+                if(($script:optionalGraphics.ContainsKey($key) -and !$script:optionalGraphics[$key] -and $val -eq 'on') -or ($key -eq 'reflex' -and $val -in 'on','boost' -and ($win.FindName('AntiLag').IsChecked -or $script:graphics.GPU.Name -notmatch 'NVIDIA'))){
+                    $this.SelectedIndex=[array]::IndexOf($catalog[$key].items,'off')
+                    $win.FindName('Results').Text='Recurso incompatível. Consulte Meu PC.'
+                    return
+                }
                 if($val -ceq $ui.saved[$key]){
                     $script:edits.Remove($key)
-                    $this.Parent.Children[0].Foreground=[Windows.Media.Brushes]::White
+                    $this.Parent.Children[0].Children[1].Foreground=[Windows.Media.Brushes]::White
                 }else{
                     $script:edits[$key]=$val
-                    $this.Parent.Children[0].Foreground=[Windows.Media.Brushes]::Cyan
+                    $this.Parent.Children[0].Children[1].Foreground=[Windows.Media.Brushes]::Cyan
                 }
                 Update-Count
                 Request-Forecast
             })
-            [void]$box.Children.Add($label)
+            [void]$heading.Children.Add($label)
+            [void]$box.Children.Add($heading)
             [void]$box.Children.Add($combo)
             [void]$options.Children.Add($box)
         }
@@ -160,6 +244,10 @@ function Show-Hardware($hw){
     $panel=$win.FindName('Specs')
     if($hw.GPU){$win.FindName('Real').ToolTip=$hw.GPU;$win.FindName('WithFG').ToolTip='Total teórico com quadros gerados, se o recurso estiver ativo.'}
     $panel.Children.Clear()
+    foreach($k in 'neural_rendering','ray_reconstruction','frame_warp'){
+        $keyName=switch($k){'neural_rendering'{'DLSS 5 · Experimental'}'ray_reconstruction'{'Ray Reconstruction'}'frame_warp'{'Frame Warp'}}
+        $hw.Details[$keyName]=if($script:optionalGraphics[$k]){'Biblioteca verificada. Ativação depende do driver e do motor.'}elseif($k -eq 'neural_rendering' -and $hw.GPU -notmatch 'RTX\s*50\d\d'){'Requer RTX 50 e biblioteca NVIDIA verificada.'}else{'Biblioteca opcional ou GPU indisponível.'}
+    }
     foreach($k in $hw.Details.Keys){
         $row=[Windows.Controls.DockPanel]::new()
         $row.Margin='0,0,0,10'
@@ -189,7 +277,11 @@ $win.FindName('ProfilesTab').Add_Click({Open-Page 'Profiles'})
 $win.FindName('ModsTab').Add_Click({Open-Page 'Mods'})
 $win.FindName('PcTab').Add_Click({Open-Page 'Pc'})
 $category.Add_SelectionChanged({Show-Options})
-$search.Add_TextChanged({Show-Options})
+$filterDelay=[Windows.Threading.DispatcherTimer]::new()
+$filterDelay.Interval=[timespan]::FromMilliseconds(145)
+$filterDelay.Add_Tick({$filterDelay.Stop();if($ui.stage -eq 'Advanced'){Show-Options}})
+$search.Add_TextChanged({$filterDelay.Stop();$filterDelay.Start()})
+$win.Add_Closed({$filterDelay.Stop()})
 $win.FindName('Reset').Add_Click({Read-Advanced;Read-Extras;Open-Page $ui.stage;Request-Forecast})
 foreach($id in 'Resolution','Frames','Scale','Generation','Engine','Display','Brand'){$win.FindName($id).Add_SelectionChanged({Request-Forecast})}
 foreach($id in 'SeriesS','SeriesX','SkipMods','Record','AntiLag'){$win.FindName($id).Add_Click({Request-Forecast})}

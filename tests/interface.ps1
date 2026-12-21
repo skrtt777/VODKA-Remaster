@@ -48,6 +48,18 @@ Check (!$ui.profilePaths.Count) 'Arquivar'
 Open-Page 'Advanced'
 $category.SelectedIndex=0
 Capture 'avancado'
+$star=$options.Children[0].Children[0].Children[0]
+Set-OptionFavorite $star
+$category.SelectedItem='Favoritos'
+Check ($options.Children.Count -eq 1) 'Favoritos'
+Reset-VisibleOptions
+$category.SelectedIndex=0
+$search.Text='campo de visao'
+Show-Options
+Check ($options.Children.Count -eq 1 -and $options.Children[0].Children[1].Items.Count -eq 52) 'Campo de visão'
+$search.Text=''
+Move-MenuTab 1
+Check ($ui.stage -eq 'Profiles') 'Atalho'
 Open-Page 'Pc'
 Capture 'pc'
 Open-Page 'Mods'
