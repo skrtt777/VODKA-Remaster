@@ -2,6 +2,14 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 0.9.2 RC • canal beta
+
+- **Preparar shaders** evita reler arquivos grandes do NTFS sem shaders quando continuam iguais. **Reler todos os arquivos** permite uma conferência completa. O painel separa tempo de busca, volume de leitura evitada e uso do cache.
+- **Meu PC** ganha indicadores de tempo de CPU no jogo e fora dele, pico de memória de vídeo e folga até o orçamento do Windows.
+- **Carga alta** reúne os trechos com mais chamadas de desenho, a pior média de cerca de cinco segundos e o 1% low. Compilações e descartes durante a campanha aparecem no diagnóstico, sem influenciar as estimativas calibradas.
+- O relatório sinaliza mudanças nas opções de imagem durante a partida. O histórico verifica a placa e o driver efetivamente usados.
+- A análise em Python inclui CPU por trecho e permite conferir os mesmos indicadores de carga da última sessão sem divulgar caminhos locais.
+
 ## 0.9.1 Beta
 
 - **Progresso** ganha cópia automática antes de jogar, com verificação de conteúdo e modo manual. O painel descarta versões temporárias e incompletas ao mostrar a data do último save.

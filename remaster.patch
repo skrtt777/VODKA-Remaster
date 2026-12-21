@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 0ad2988..ba85717 100644
+index 0ad2988..b32ad5f 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -241,7 +241,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
@@ -7,12 +7,20 @@ index 0ad2988..ba85717 100644
  [[package]]
  name = "larp"
 -version = "0.8.1"
-+version = "0.9.1"
++version = "0.9.2"
  dependencies = [
   "anyhow",
   "blake3",
+@@ -259,6 +259,7 @@ dependencies = [
+  "mimalloc",
+  "tracing",
+  "walkdir",
++ "windows-sys",
+ ]
+ 
+ [[package]]
 diff --git a/apps/larp/Cargo.toml b/apps/larp/Cargo.toml
-index 842a2e9..2fdb72c 100644
+index 842a2e9..4d1e68a 100644
 --- a/apps/larp/Cargo.toml
 +++ b/apps/larp/Cargo.toml
 @@ -1,7 +1,7 @@
@@ -20,12 +28,22 @@ index 842a2e9..2fdb72c 100644
  name = "larp"
  description = "Command-line front end: inspect, census, convert, run."
 -version = "0.8.1"
-+version = "0.9.1"
++version = "0.9.2"
  edition.workspace = true
  rust-version.workspace = true
  license.workspace = true
+@@ -30,6 +30,9 @@ larp-tracy.workspace = true
+ larp-ultrawide.workspace = true
+ tracing.workspace = true
+ 
++[target.'cfg(windows)'.dependencies]
++windows-sys = { workspace = true, features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
++
+ [features]
+ replay = ["larp-gpu/replay"]
+ # Debug-level logs and the debugging switches (frame capture, stack dumps,
 diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
-index 4651ce1..ffc428b 100644
+index 4651ce1..22a4acd 100644
 --- a/apps/larp/src/main.rs
 +++ b/apps/larp/src/main.rs
 @@ -81,9 +81,9 @@ static BUILD_ID: &str = concat!("VODKA-BUILD-ID:", env!("VODKA_BUILD_ID"), ";");
@@ -58,6 +76,136 @@ index 4651ce1..ffc428b 100644
      );
      larp_tracy::thread_name("larp-main");
      larp_tracy::wait_for_profiler();
+@@ -520,7 +520,7 @@ mod tests {
+             assert!(matches!(cli.command, Command::Nvprofile), "{name}");
+             let help = Cli::try_parse_from(["vodka", name, "--help"]).err().expect("subcommand help");
+             assert_eq!(help.kind(), ErrorKind::DisplayHelp, "{name}");
+-            assert!(help.to_string().contains("VODKA"), "{help}");
++            assert!(help.to_string().contains("Dimas Vodka"), "{help}");
+         }
+         assert!(Cli::try_parse_from(["vodka", "nv_profile"]).is_err());
+     }
+diff --git a/apps/larp/src/translate/discovery.rs b/apps/larp/src/translate/discovery.rs
+index 5e0bf7f..9a6661c 100644
+--- a/apps/larp/src/translate/discovery.rs
++++ b/apps/larp/src/translate/discovery.rs
+@@ -58,11 +58,19 @@ fn visit_slice(data: &[u8], packed: bool, emit: &mut impl FnMut(Cow<'_, [u8]>) -
+ }
+ 
+ /// Stop reading candidates as soon as the downstream queue declines a record.
+-pub(super) fn visit(path: &Path, mut emit: impl FnMut(Cow<'_, [u8]>) -> bool) -> io::Result<()> {
+-    let mut file = File::open(path)?;
++pub(super) fn visit(path: &Path, emit: impl FnMut(Cow<'_, [u8]>) -> bool) -> io::Result<()> {
++    visit_open(&mut File::open(path)?, emit).map(|_| ())
++}
++
++/// True only for a complete scan. An early EOF is still permitted, but may
++/// never certify the absence of shader containers in the input file.
++pub(super) fn visit_open(
++    file: &mut File,
++    mut emit: impl FnMut(Cow<'_, [u8]>) -> bool,
++) -> io::Result<bool> {
+     let len = file.metadata()?.len();
+     if len > MAX_FILE {
+-        return Ok(());
++        return Ok(false);
+     }
+     let len = len as usize;
+     if len <= BLOCK {
+@@ -70,19 +78,19 @@ pub(super) fn visit(path: &Path, mut emit: impl FnMut(Cow<'_, [u8]>) -> bool) ->
+         reserve(&mut data, len)?;
+         file.take(len as u64).read_to_end(&mut data)?;
+         if sgd5::is_sgd5(&data) && !visit_slice(&data, true, &mut emit) {
+-            return Ok(());
++            return Ok(false);
+         }
+-        visit_slice(&data, false, &mut emit);
+-        return Ok(());
++        return Ok(visit_slice(&data, false, &mut emit) && data.len() == len);
+     }
+-    scan(&mut file, len, emit)
++    scan(file, len, emit)
+ }
+ 
+ fn scan(
+     input: &mut (impl Read + Seek),
+     mut len: usize,
+     mut emit: impl FnMut(Cow<'_, [u8]>) -> bool,
+-) -> io::Result<()> {
++) -> io::Result<bool> {
++    let expected = len;
+     let mut raw = Vec::new();
+     let mut packed = Vec::new();
+     let mut archive = false;
+@@ -148,11 +156,11 @@ fn scan(
+                 len = range.start + buf.len();
+             }
+             if !visit_slice(&buf, is_packed, &mut emit) {
+-                return Ok(());
++                return Ok(false);
+             }
+         }
+     }
+-    Ok(())
++    Ok(len == expected)
+ }
+ 
+ #[cfg(test)]
+@@ -170,6 +178,17 @@ mod tests {
+             emit(bytes);
+             true
+         })
++        .map(|_| ())
++    }
++
++    #[test]
++    fn incomplete_reads_cannot_certify_an_empty_file() {
++        let mut short = Cursor::new(vec![0; BLOCK + 1]);
++        assert!(!super::scan(&mut short, BLOCK + 2, |_| true).unwrap());
++        let mut full = Cursor::new(vec![0; BLOCK + 1]);
++        assert!(super::scan(&mut full, BLOCK + 1, |_| true).unwrap());
++        let mut raw = Cursor::new(raw(1, BLOCK + 1));
++        assert!(!super::scan(&mut raw, BLOCK + 1, |_| false).unwrap());
+     }
+ 
+     // Raw deflate containing the same empty DXBC as the small-file scan fixture.
+diff --git a/apps/larp/src/translate/prepare.rs b/apps/larp/src/translate/prepare.rs
+index 72c46a3..7aecf1e 100644
+--- a/apps/larp/src/translate/prepare.rs
++++ b/apps/larp/src/translate/prepare.rs
+@@ -14,6 +14,7 @@ use larp_shader::emit::{self, host};
+ 
+ use super::{VertexStubs, check_pipeline, lock, open_host, worker_threads};
+ 
++mod empty_index;
+ #[cfg(windows)]
+ mod working_set;
+ 
+@@ -645,6 +646,7 @@ fn scan_with_interval(
+     let mut hashing = Duration::ZERO;
+     let mut seen = HashSet::new();
+     let mut last = Instant::now();
++    let mut index = empty_index::Index::open(cache);
+     for (i, entry) in super::input_files(paths, cache).enumerate() {
+         let files = i + 1;
+         let mut tick = |unique| {
+@@ -656,7 +658,7 @@ fn scan_with_interval(
+         // Keep skipping unreadable files. A stopped worker queue, however,
+         // must interrupt this file and propagate its original error.
+         let mut submitted = Ok(());
+-        let read = super::discovery::visit(entry.path(), |bytes| {
++        let read = index.visit(entry.path(), |bytes| {
+             let before = Instant::now();
+             let hash = blake3::hash(&bytes);
+             let fresh = seen.insert(hash);
+@@ -676,6 +678,7 @@ fn scan_with_interval(
+         check_read(entry.path(), read)?;
+         tick(seen.len());
+     }
++    index.finish();
+     Ok((seen.len(), hashing))
+ }
+ 
 diff --git a/crates/larp-gpu/Cargo.toml b/crates/larp-gpu/Cargo.toml
 index cb2e8d7..711f804 100644
 --- a/crates/larp-gpu/Cargo.toml
@@ -340,7 +488,7 @@ index c100b32..2cf9174 100644
              handle: std::ptr::null_mut(),
              gap: false,
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index 9b57c63..cf91f18 100644
+index 9b57c63..57d3832 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
 @@ -2128,6 +2128,16 @@ pub fn on_report(report: fn()) {
@@ -372,7 +520,7 @@ index 9b57c63..cf91f18 100644
  /// The host GPU, created on first use. Optional hooks can probe this.
  pub(crate) fn host() -> Option<&'static Host> {
      host_for(HostUse::Gameplay).ok()
-@@ -18199,6 +18214,517 @@ fn hitch_copy_samples_straddle_the_second_counter_reset() {
+@@ -18199,6 +18214,608 @@ fn hitch_copy_samples_straddle_the_second_counter_reset() {
      assert_eq!(copies.sample([5, 6]), [5, 6]);
  }
  
@@ -662,6 +810,93 @@ index 9b57c63..cf91f18 100644
 +        if consistent(scale_req, scale) && consistent(fg_req, fg) { "no" } else { UNKNOWN }
 +    }
 +
++    // Aggregate CPU time only, once per telemetry batch. This is time used
++    // across logical processors, not the clock-adjusted Task Manager utility.
++    // No other process is opened or named. Multi-group systems cannot safely
++    // subtract whole-process time from the primary group's system counters.
++    #[derive(Clone, Copy)]
++    struct CpuTicks {
++        total: u64,
++        idle: u64,
++        game: u64,
++    }
++
++    impl CpuTicks {
++        fn read() -> Option<Self> {
++            use windows_sys::Win32::Foundation::FILETIME;
++            use windows_sys::Win32::System::Threading::{
++                GetActiveProcessorGroupCount, GetCurrentProcess, GetProcessTimes, GetSystemTimes,
++            };
++            fn ticks(t: FILETIME) -> u64 {
++                (u64::from(t.dwHighDateTime) << 32) | u64::from(t.dwLowDateTime)
++            }
++            let mut idle = FILETIME::default();
++            let mut kernel = FILETIME::default();
++            let mut user = FILETIME::default();
++            let mut created = FILETIME::default();
++            let mut ended = FILETIME::default();
++            let mut own_kernel = FILETIME::default();
++            let mut own_user = FILETIME::default();
++            // SAFETY: these calls use distinct, writable stack objects and
++            // the pseudo-handle to the calling process, never a borrowed PID.
++            unsafe {
++                if GetActiveProcessorGroupCount() != 1
++                    || GetSystemTimes(&mut idle, &mut kernel, &mut user) == 0
++                    || GetProcessTimes(
++                        GetCurrentProcess(),
++                        &mut created,
++                        &mut ended,
++                        &mut own_kernel,
++                        &mut own_user,
++                    ) == 0
++                {
++                    return None;
++                }
++            }
++            Some(Self {
++                total: ticks(kernel).checked_add(ticks(user))?,
++                idle: ticks(idle),
++                game: ticks(own_kernel).checked_add(ticks(own_user))?,
++            })
++        }
++
++        fn delta(self, old: Self) -> Option<[f64; 3]> {
++            let total = self.total.checked_sub(old.total)?;
++            if total == 0 {
++                return None;
++            }
++            let busy = total.checked_sub(self.idle.checked_sub(old.idle)?)?;
++            let game = self.game.checked_sub(old.game)?;
++            let other = busy.checked_sub(game)?;
++            Some([busy, game, other].map(|n| n as f64 * 100.0 / total as f64))
++        }
++    }
++
++    fn cpu_batch(batch: u64) -> Option<[f64; 3]> {
++        static PREVIOUS: std::sync::Mutex<Option<(u64, CpuTicks)>> = std::sync::Mutex::new(None);
++        let mut previous = PREVIOUS.lock().unwrap_or_else(|e| e.into_inner());
++        let old = previous.take();
++        let current = CpuTicks::read()?;
++        *previous = Some((batch, current));
++        let (last, ticks) = old?;
++        if last.checked_add(1)? != batch {
++            return None;
++        }
++        current.delta(ticks)
++    }
++
++    #[test]
++    fn dimas_cpu_counts_idle_once_and_excludes_the_game_from_other_work() {
++        let old = CpuTicks { total: 1000, idle: 200, game: 600 };
++        let now = CpuTicks { total: 2000, idle: 350, game: 1050 };
++        assert_eq!(now.delta(old), Some([85.0, 45.0, 40.0]));
++        assert_eq!(now.delta(now), None);
++        assert_eq!(old.delta(now), None);
++        assert_eq!(CpuTicks { idle: 1500, ..now }.delta(old), None);
++        assert_eq!(CpuTicks { game: 1600, ..now }.delta(old), None);
++        assert_eq!(CpuTicks { game: 800, idle: 1000, ..now }.delta(old), Some([20.0, 20.0, 0.0]));
++    }
++
 +    pub(super) fn report(totals: Totals, times: &[u32], seconds: f64, batch: u64) {
 +        let sample = Window::take(totals.frames);
 +        let (scale, scale_ver, size) = SCALE.take();
@@ -670,6 +905,10 @@ index 9b57c63..cf91f18 100644
 +        if !tracing::enabled!(target: "larp_gpu::host", tracing::Level::INFO) || seconds <= 0.0 || sample.frames == 0 {
 +            return;
 +        }
++        let [cpu_total, cpu_game, cpu_other] = match cpu_batch(batch) {
++            Some(values) => values.map(|v| format!("{v:.2}")),
++            None => [UNKNOWN.to_owned(), UNKNOWN.to_owned(), UNKNOWN.to_owned()],
++        };
 +        let (scale_req, scale_reason) = crate::dlss::dimas_request();
 +        let (fg_req, fg_extra_req, fg_reason) = crate::dlssfg::dimas_request();
 +        let (reflex_req, reflex, reflex_reason) = crate::reflex::dimas_request();
@@ -702,7 +941,7 @@ index 9b57c63..cf91f18 100644
 +             generated={generated} fallback={fallback} reason={} reflex_reason={} batch={batch} \
 +             window_ms={:.3} frames={} fg_extra_req={fg_extra_req} nr_frames={nr_frames} render={render} output={output} \
 +             draws={:.2} min_draws={:.2} dropped={} making={} intervals={} p50_ms={} p95_ms={} p99_ms={} \
-+             antilag_req={antilag_req} antilag={antilag} antilag_reason={antilag_reason} over50={} over100={} focus={} gameplay={}",
++             antilag_req={antilag_req} antilag={antilag} antilag_reason={antilag_reason} over50={} over100={} focus={} gameplay={} cpu_total={cpu_total} cpu_game={cpu_game} cpu_other={cpu_other}",
 +            f64::from(sample.frames) / seconds,
 +            reason.unwrap_or("none"),
 +            reflex_reason.unwrap_or("none"),
@@ -890,7 +1129,7 @@ index 9b57c63..cf91f18 100644
  /// The frame rate, shown in the window's caption every second and logged
  /// every few seconds.
  struct Meter {
-@@ -18213,6 +18739,10 @@ struct Meter {
+@@ -18213,6 +18830,10 @@ struct Meter {
      /// ([`Meter::intervals_line`]).
      presented: Option<std::time::Instant>,
      intervals: Vec<u32>,
@@ -901,7 +1140,7 @@ index 9b57c63..cf91f18 100644
      prep_copies: HitchCopies,
      back_copies: HitchCopies,
      /// The caption the window had, once read.
-@@ -18239,6 +18769,10 @@ impl Meter {
+@@ -18239,6 +18860,10 @@ impl Meter {
              logged: now,
              presented: None,
              intervals: Vec::new(),
@@ -912,7 +1151,7 @@ index 9b57c63..cf91f18 100644
              prep_copies: HitchCopies::default(),
              back_copies: HitchCopies::default(),
              caption: None,
-@@ -18252,10 +18786,19 @@ impl Meter {
+@@ -18252,10 +18877,19 @@ impl Meter {
      /// not say. The title moves its world by the time its frame before took,
      /// so what shows as uneven motion is the change from
      /// one time to the next.
@@ -934,7 +1173,7 @@ index 9b57c63..cf91f18 100644
              times.sort_unstable();
              steps.sort_unstable();
              let at = |sorted: &[u32], share: f64| {
-@@ -18264,19 +18807,22 @@ impl Meter {
+@@ -18264,19 +18898,22 @@ impl Meter {
              tracing::info!(
                  "times between presents over {} frames: shortest {:.1} ms, median {:.1}, 95th percentile {:.1}, 99th \
                   {:.1}, longest {:.1}; change from one to the next: median {:.1} ms, 95th percentile {:.1}, largest {:.1}; \
@@ -961,7 +1200,7 @@ index 9b57c63..cf91f18 100644
          times.clear();
          self.intervals = times;
      }
-@@ -18383,6 +18929,11 @@ impl Meter {
+@@ -18383,6 +19020,11 @@ impl Meter {
          let [copy_ms, copy_mb] = [0, 1].map(|i| prep[i] as f64 / [1e3, 1e6][i] / frames);
          let [back_ms, back_mb] = [0, 1].map(|i| back[i] as f64 / [1e3, 1e6][i] / frames);
          let dropped_count = crate::draw::take_dropped();
@@ -973,7 +1212,7 @@ index 9b57c63..cf91f18 100644
          let dropped = dropped_count as f64 / frames;
          self.plots.taken(&TAKEN_EACH_SECOND);
          let indirect_count = crate::list::take_indirect();
-@@ -18562,9 +19113,10 @@ impl Meter {
+@@ -18562,9 +19204,10 @@ impl Meter {
          // Over the same frames as the counts above.
          #[cfg(feature = "diagnostics")]
          let drops = crate::pipeline::take_drops();
@@ -987,7 +1226,7 @@ index 9b57c63..cf91f18 100644
              crate::submitahead::line(frames);
              crate::reflex::line();
              #[cfg(feature = "diagnostics")]
-@@ -18859,6 +19411,9 @@ impl Host {
+@@ -18859,6 +19502,9 @@ impl Host {
          // Select one scene for generation, both warp paths, readbacks and direct
          // presentation. The title keeps its unmodified image and temporal history.
          let enhanced = crate::dlss::nr::present(self, shown, size, format);
@@ -997,7 +1236,7 @@ index 9b57c63..cf91f18 100644
          let shown = enhanced.as_deref().unwrap_or(shown);
          let texture = &shown.texture;
          // Frame generation shows the frame itself, behind the frames it
-@@ -18870,6 +19425,9 @@ impl Host {
+@@ -18870,6 +19516,9 @@ impl Host {
          let xefg = crate::xefg::presents();
          crate::sharpen::trim_disabled();
          crate::framewarp::trim_disabled();
@@ -1007,7 +1246,7 @@ index 9b57c63..cf91f18 100644
          let dlssfg_t0 = std::time::Instant::now();
          let dlssfg_presented = !xefg && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, size, size, format, read_now);
          note_hitch_us(HITCH_DLSSFG, dlssfg_t0.elapsed().as_micros() as u64);
-@@ -19044,6 +19602,7 @@ impl Host {
+@@ -19044,6 +19693,7 @@ impl Host {
                  let reflex_frame = crate::reflex::presenting_frame();
                  let present_t0 = std::time::Instant::now();
                  crate::reflex::present_call_begin(reflex_frame);
@@ -1015,7 +1254,7 @@ index 9b57c63..cf91f18 100644
                  let hr = p.swap_chain.Present(sync_interval, flags);
                  crate::reflex::present_call_end(reflex_frame);
                  presented(hr);
-@@ -19198,6 +19757,13 @@ impl Host {
+@@ -19198,6 +19848,13 @@ impl Host {
              } else {
                  tracing::info!("display mode: windowed");
              }
@@ -1029,7 +1268,7 @@ index 9b57c63..cf91f18 100644
              let copy = self.new_list()?;
              copy.close();
              tracing::info!(
-@@ -19502,6 +20068,10 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
+@@ -19502,6 +20159,10 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
  /// said once for each result, since a swap chain that shows nothing says
  /// why only there.
  pub(crate) fn presented(result: windows::core::HRESULT) {
@@ -1040,7 +1279,7 @@ index 9b57c63..cf91f18 100644
      crate::overlay::perf::presented();
      if result.0 == 0 {
          return;
-@@ -20757,6 +21327,12 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
+@@ -20757,6 +21418,12 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
          CHECK_FULLSCREEN.store(true, Ordering::Relaxed);
      }
      if message == WM_APP_BORDERLESS && hwnd as usize == shown {
@@ -1053,7 +1292,7 @@ index 9b57c63..cf91f18 100644
          if wparam == REFIT {
              refit_borderless(HWND(hwnd));
              return true;
-@@ -20914,6 +21490,47 @@ static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize
+@@ -20914,6 +21581,47 @@ static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize
  /// `WM_APP_BORDERLESS` parameter: fit an already borderless window again
  /// ([`refit_borderless`]).
  const REFIT: usize = 3;
@@ -1931,10 +2170,10 @@ index 17abe62..6392524 100644
  mod framegen;
  mod input;
 diff --git a/crates/larp-hle/src/settings/menu/change.rs b/crates/larp-hle/src/settings/menu/change.rs
-index b5ffebd..523b90c 100644
+index b5ffebd..0b217b3 100644
 --- a/crates/larp-hle/src/settings/menu/change.rs
 +++ b/crates/larp-hle/src/settings/menu/change.rs
-@@ -199,7 +199,20 @@ pub(super) fn change(s: &mut State, o: usize, to: Pick) {
+@@ -199,7 +199,47 @@ pub(super) fn change(s: &mut State, o: usize, to: Pick) {
      };
      s.menu.report(Ok(()), &format!("{label}: {value}{suffix}"));
      let saved = format!("written to {}", s.path.display());
@@ -1949,14 +2188,41 @@ index b5ffebd..523b90c 100644
 +    );
 +}
 +
++// Report only the fact that a live render or scene change was dispatched.
++// Both the title's menu and the companion panel use this path. A deferred
++// change, a menu adjustment or a stick setting keeps this run comparable.
++fn dimas_profile_change(target: Target, when: When) -> bool {
++    !matches!(when, When::Start(_))
++        && !matches!(
++            target,
++            Target::PanelScale
++                | Target::PerfAlerts
++                | Target::StickSensitivity(_)
++                | Target::StickCurve(_)
++        )
++}
++
++#[test]
++fn dimas_live_settings_preserve_only_comparable_profiles() {
++    assert!(dimas_profile_change(Target::DrawScale, When::Now));
++    assert!(dimas_profile_change(Target::UpscalerScale, When::Reset));
++    assert!(!dimas_profile_change(Target::TextureDetail, When::Start("restart")));
++    assert!(!dimas_profile_change(Target::PanelScale, When::Now));
++    assert!(!dimas_profile_change(Target::PerfAlerts, When::Now));
++}
++
 +pub(super) fn dispatch(s: &mut State, o: usize, to: Pick) -> String {
 +    let opt = &mut s.opts[o];
 +    let def = opt.def;
-+    match opt.when(s.live) {
++    let when = opt.when(s.live);
++    if dimas_profile_change(def.target, when) {
++        tracing::info!("DIMAS_SETTINGS_V1 live_profile_changed=1");
++    }
++    match when {
          w @ (When::Now | When::Reset) if !def.target.in_block() => {
              opt.running = to;
              ours(def, to.map(|i| def.choices[i].value));
-@@ -215,11 +228,5 @@ pub(super) fn change(s: &mut State, o: usize, to: Pick) {
+@@ -215,11 +255,5 @@ pub(super) fn change(s: &mut State, o: usize, to: Pick) {
              if w == When::Now { "at once" } else { "at once, by the title's frame reset" }.to_owned()
          }
          When::Start(why) => format!("at the next start ({why})"),
@@ -3598,4 +3864,335 @@ index 0000000..d7f9502
 +extern "C" void dimas_antilag_stop(int disable) noexcept {
 +    if (disable) al::Update(&context, false, 0);
 +    al::DeInitialize(&context);
++}
+diff --git a/apps/larp/src/translate/prepare/empty_index.rs b/apps/larp/src/translate/prepare/empty_index.rs
+new file mode 100644
+index 0000000..558ed08
+--- /dev/null
++++ b/apps/larp/src/translate/prepare/empty_index.rs
+@@ -0,0 +1,325 @@
++//! Cache only *negative* discovery results from complete reads. No path,
++//! shader bytecode, user identifier or driver result is stored here.
++//! Never infer absence from the number of DISTINCT shaders: two archives
++//! can contain the same shader. The callback below runs before deduplication.
++use std::borrow::Cow;
++use std::fs::File;
++use std::io;
++use std::path::{Path, PathBuf};
++
++use super::super::{
++    Fingerprints, MAX_FILE, MAX_FINGERPRINTS, discovery, load_fingerprints, save_fingerprints,
++};
++
++const NAME: &str = "dimas-empty-files-v1.bin";
++const MIN_BYTES: u64 = 1 << 20;
++
++fn scope() -> blake3::Hash {
++    // A new release or changed discovery semantics requires a cold pass.
++    blake3::hash(concat!("Dimas/empty/v1/", env!("CARGO_PKG_VERSION")).as_bytes())
++}
++
++#[derive(Debug, PartialEq, Eq)]
++struct Identity {
++    key: [u8; 32],
++    size: u64,
++}
++
++#[cfg(windows)]
++fn stable_handle(path: &Path) -> Option<File> {
++    use std::os::windows::fs::OpenOptionsExt;
++    use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
++    // Reject concurrent writers and replacements while inspecting this file.
++    // Sharing conflicts fall back to the ordinary, uncached reader.
++    File::options()
++        .read(true)
++        .share_mode(FILE_SHARE_READ)
++        .open(path)
++        .ok()
++}
++
++#[cfg(windows)]
++fn identity(file: &File) -> Option<Identity> {
++    use std::os::windows::io::AsRawHandle;
++    use std::ptr::null_mut;
++    use windows_sys::Win32::Storage::FileSystem::{
++        FILE_ATTRIBUTE_REPARSE_POINT, FILE_BASIC_INFO, FILE_ID_INFO, FileBasicInfo, FileIdInfo,
++        GetFileInformationByHandleEx, GetVolumeInformationByHandleW,
++    };
++    let meta = file.metadata().ok()?;
++    let size = meta.len();
++    if !meta.is_file() || !(MIN_BYTES..=MAX_FILE).contains(&size) {
++        return None;
++    }
++    let h = file.as_raw_handle();
++    let mut fs = [0u16; 32];
++    let mut times = FILE_BASIC_INFO::default();
++    let mut id = FILE_ID_INFO::default();
++    // SAFETY: h is the same live, read-only handle used for discovery. Output
++    // pointers name initialized structs of the requested class and size.
++    let ok = unsafe {
++        GetVolumeInformationByHandleW(
++            h,
++            null_mut(),
++            0,
++            null_mut(),
++            null_mut(),
++            null_mut(),
++            fs.as_mut_ptr(),
++            fs.len() as u32,
++        ) != 0
++            && GetFileInformationByHandleEx(
++                h,
++                FileBasicInfo,
++                (&raw mut times).cast(),
++                size_of::<FILE_BASIC_INFO>() as u32,
++            ) != 0
++            && GetFileInformationByHandleEx(
++                h,
++                FileIdInfo,
++                (&raw mut id).cast(),
++                size_of::<FILE_ID_INFO>() as u32,
++            ) != 0
++    };
++    // Do not trust coarse FAT/exFAT timestamps, symlinks or unknown identities.
++    if !ok
++        || !fs
++            .iter()
++            .copied()
++            .take_while(|c| *c != 0)
++            .eq("NTFS".encode_utf16())
++        || times.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT != 0
++        || times.CreationTime <= 0
++        || times.ChangeTime <= 0
++        || times.LastWriteTime <= 0
++        || id.VolumeSerialNumber == 0
++        || id.FileId.Identifier == [0; 16]
++    {
++        return None;
++    }
++    let mut hash = blake3::Hasher::new();
++    hash.update(&id.VolumeSerialNumber.to_le_bytes());
++    hash.update(&id.FileId.Identifier);
++    hash.update(&size.to_le_bytes());
++    // LastAccessTime can change as a consequence of this scan.
++    hash.update(&times.CreationTime.to_le_bytes());
++    hash.update(&times.ChangeTime.to_le_bytes());
++    hash.update(&times.LastWriteTime.to_le_bytes());
++    hash.update(&times.FileAttributes.to_le_bytes());
++    Some(Identity {
++        key: *hash.finalize().as_bytes(),
++        size,
++    })
++}
++
++#[cfg(not(windows))]
++fn stable_handle(_: &Path) -> Option<File> {
++    None
++}
++
++#[cfg(not(windows))]
++fn identity(_: &File) -> Option<Identity> {
++    None
++}
++
++pub(super) struct Index {
++    path: Option<PathBuf>,
++    prior: Fingerprints,
++    next: Fingerprints,
++    reused: usize,
++    bytes: u64,
++    refresh: bool,
++}
++
++impl Index {
++    pub(super) fn open(cache: Option<&Path>) -> Self {
++        Self::read(
++            cache,
++            std::env::var("REMASTER_SCAN_RECHECK").as_deref() == Ok("1"),
++        )
++    }
++
++    fn read(cache: Option<&Path>, refresh: bool) -> Self {
++        let path = cache.filter(|_| cfg!(windows)).map(|dir| dir.join(NAME));
++        let prior = path
++            .as_ref()
++            .filter(|_| !refresh)
++            .map(|p| load_fingerprints(p, scope()))
++            .unwrap_or_default();
++        Self {
++            path,
++            prior,
++            next: Fingerprints::new(),
++            reused: 0,
++            bytes: 0,
++            refresh,
++        }
++    }
++
++    pub(super) fn visit(
++        &mut self,
++        path: &Path,
++        mut emit: impl FnMut(Cow<'_, [u8]>) -> bool,
++    ) -> io::Result<()> {
++        let Some(mut file) = self.path.as_ref().and_then(|_| stable_handle(path)) else {
++            return discovery::visit(path, emit);
++        };
++        let Some(before) = identity(&file) else {
++            return discovery::visit_open(&mut file, emit).map(|_| ());
++        };
++        if self.prior.contains(&before.key) {
++            self.reused += 1;
++            self.bytes = self.bytes.saturating_add(before.size);
++        } else {
++            let mut candidate = false;
++            let complete = discovery::visit_open(&mut file, |bytes| {
++                candidate = true;
++                emit(bytes)
++            })?;
++            if candidate || !complete || identity(&file).as_ref() != Some(&before) {
++                return Ok(());
++            }
++        }
++        if self.next.len() < MAX_FINGERPRINTS {
++            self.next.insert(before.key);
++        }
++        Ok(())
++    }
++
++    pub(super) fn finish(self) {
++        // The index is an optimization. A full disk or read-only cache must
++        // not turn an otherwise successful preparation into a failure.
++        if let Some(path) = self.path {
++            let saved = self.next == self.prior && !self.refresh
++                || save_fingerprints(&path, scope(), &self.next).is_ok();
++            println!(
++                "scan_cache   reused={} bytes={} indexed={} refresh={} saved={}",
++                self.reused,
++                self.bytes,
++                self.next.len(),
++                self.refresh,
++                saved,
++            );
++        }
++    }
++}
++
++#[cfg(all(test, windows))]
++mod tests {
++    use super::*;
++    use std::fs;
++
++    struct Temp(PathBuf);
++
++    impl Temp {
++        fn make() -> Self {
++            let nonce = std::time::UNIX_EPOCH.elapsed().unwrap().as_nanos();
++            let root =
++                std::env::temp_dir().join(format!("dimas-archive-{}-{nonce}", std::process::id()));
++            fs::create_dir(&root).unwrap();
++            Self(root)
++        }
++    }
++
++    impl Drop for Temp {
++        fn drop(&mut self) {
++            for name in [NAME, "input", "other"] {
++                let _ = fs::remove_file(self.0.join(name));
++            }
++            let _ = fs::remove_dir(&self.0);
++        }
++    }
++
++    fn shader() -> Vec<u8> {
++        let mut bytes = vec![0; MIN_BYTES as usize + 128];
++        bytes[..4].copy_from_slice(b"DXBC");
++        bytes[24..28].copy_from_slice(&32u32.to_le_bytes());
++        bytes
++    }
++
++    #[test]
++    fn negative_only_with_corruption_force_and_same_size_replacement() {
++        let temp = Temp::make();
++        let file = temp.0.join("input");
++        let sibling = temp.0.join("other");
++        fs::write(&file, vec![0; shader().len()]).unwrap();
++        let supported = identity(&File::open(&file).unwrap()).is_some();
++        let check = |forced, hits, candidates| {
++            let mut index = Index::read(Some(&temp.0), forced);
++            let mut count = 0;
++            index
++                .visit(&file, |_| {
++                    count += 1;
++                    true
++                })
++                .unwrap();
++            assert_eq!(count, candidates);
++            assert_eq!(index.reused, if supported { hits } else { 0 });
++            assert_eq!(index.bytes, index.reused as u64 * shader().len() as u64);
++            assert_eq!(index.next.len(), usize::from(supported && count == 0));
++            index.finish();
++        };
++        check(false, 0, 0);
++        check(false, 1, 0);
++        check(true, 0, 0);
++        check(false, 1, 0);
++        if supported {
++            let cache = temp.0.join(NAME);
++            let mut bytes = fs::read(&cache).unwrap();
++            bytes[40] ^= 1;
++            fs::write(cache, bytes).unwrap();
++        }
++        check(false, 0, 0);
++        check(false, 1, 0);
++        fs::write(&sibling, shader()).unwrap();
++        fs::rename(&sibling, &file).unwrap();
++        check(false, 0, 1);
++        check(false, 0, 1);
++        // Modifying an existing file in-place with its original write time.
++        fs::write(&file, vec![0; shader().len()]).unwrap();
++        let modified = fs::metadata(&file).unwrap().modified().unwrap();
++        check(false, 0, 0);
++        check(false, 1, 0);
++        std::thread::sleep(std::time::Duration::from_millis(40));
++        fs::write(&file, shader()).unwrap();
++        File::options()
++            .write(true)
++            .open(&file)
++            .unwrap()
++            .set_modified(modified)
++            .unwrap();
++        check(false, 0, 1);
++    }
++
++    #[test]
++    fn small_files_active_writers_duplicate_shaders_and_no_cache() {
++        let temp = Temp::make();
++        let file = temp.0.join("input");
++        let second = temp.0.join("other");
++        let mut cache = Index::read(Some(&temp.0), false);
++        fs::write(&file, [0; 64]).unwrap();
++        cache.visit(&file, |_| panic!()).unwrap();
++        fs::write(&file, vec![0; shader().len()]).unwrap();
++        let writer = File::options().write(true).open(&file).unwrap();
++        assert!(stable_handle(&file).is_none());
++        cache.visit(&file, |_| panic!()).unwrap();
++        drop(writer);
++        let mut uncached = Index::read(None, false);
++        uncached.visit(&file, |_| panic!()).unwrap();
++        assert!(uncached.next.is_empty());
++        fs::write(&file, shader()).unwrap();
++        fs::write(&second, shader()).unwrap();
++        let mut total = 0;
++        for path in [&file, &second] {
++            cache
++                .visit(path, |_| {
++                    total += 1;
++                    false
++                })
++                .unwrap();
++        }
++        assert_eq!(total, 2);
++        assert!(cache.next.is_empty());
++        assert!(cache.visit(&temp.0.join("missing"), |_| true).is_err());
++    }
 +}

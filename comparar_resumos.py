@@ -23,6 +23,23 @@ class Invalid(ValueError):
 
 
 @dataclass(frozen=True)
+class VideoMemory:
+    samples: int
+    peak: int
+    budget_at_peak: int
+    min_headroom: int
+    over_budget: int
+
+
+@dataclass(frozen=True)
+class CpuLoad:
+    samples: int
+    total: Decimal
+    game: Decimal
+    other: Decimal
+
+
+@dataclass(frozen=True)
 class Result:
     kind: str
     scale: str
@@ -34,6 +51,8 @@ class Result:
     p99: Decimal
     stops: Decimal
     long_stops: Decimal
+    video: VideoMemory | None = None
+    cpu: CpuLoad | None = None
 
 
 @dataclass(frozen=True)
@@ -76,6 +95,47 @@ def number(row, key, maximum=10000, *, zeros=False):
     return value
 
 
+def parse_video(data, windows):
+    if data is None:
+        return None
+    if not isinstance(data, dict):
+        raise Invalid("Leituras de memória de vídeo inválidas.")
+
+    def integer(key, low, high):
+        value = data.get(key)
+        if type(value) is not int or not low <= value <= high:
+            raise Invalid("Valor inválido no resumo de memória de vídeo.")
+        return value
+
+    n = integer("amostras", 1, windows)
+    peak = integer("picoMiB", 1, 999999999)
+    budget = integer("orcamentoNoPicoMiB", 1, 999999999)
+    smallest = integer("menorOrcamentoMiB", 1, budget)
+    margin = integer("menorFolgaMiB", smallest - peak, min(budget - peak, smallest - 1))
+    over = integer("acimaDoLimite", 0, n)
+    integer("pertoDoLimite", 0, n - over)
+    if (margin < 0) != bool(over):
+        raise Invalid("Margem de memória incompatível com as leituras.")
+    return VideoMemory(n, peak, budget, margin, over)
+
+
+def parse_cpu(data, windows, seconds):
+    if data is None:
+        return None
+    if not isinstance(data, dict):
+        raise Invalid("Leituras de CPU inválidas.")
+    n = data.get("amostras")
+    if type(n) is not int or not 1 <= n <= windows:
+        raise Invalid("Quantidade de leituras de CPU inválida.")
+    span = number(data, "segundos", 6500000)
+    if not 4*n <= span <= min(seconds, Decimal("6.5")*n):
+        raise Invalid("Duração incompatível com as leituras de CPU.")
+    total, game, other = (number(data, k, 100, zeros=True) for k in ("total","jogo","outros"))
+    if max(game, other)>total or abs(total-game-other)>Decimal("0.16"):
+        raise Invalid("Tempo de CPU inconsistente.")
+    return CpuLoad(n, total, game, other)
+
+
 def parse_case(row) -> Result:
     if not isinstance(row, dict):
         raise Invalid("Teste inválido.")
@@ -99,7 +159,9 @@ def parse_case(row) -> Result:
     long_stops = number(row, "pausas100PorMinuto", zeros=True)
     if long_stops > stops:
         raise Invalid("As pausas acima de 100 ms excedem as acima de 50 ms.")
-    return Result(kind, scale, generator, windows, seconds, base, output, p99, stops, long_stops)
+    return Result(kind, scale, generator, windows, seconds, base, output, p99, stops, long_stops,
+                  parse_video(row.get("memoriaDeVideo"), windows),
+                  parse_cpu(row.get("usoDeCPU"), windows, seconds))
 
 
 def parse(raw: bytes) -> Report:
@@ -161,6 +223,15 @@ def describe(report: Report):
         lines.append(f"  {fmt(r.base)} FPS base  /  {fmt(r.output)} FPS de saída do motor"
                      f"  ·  P99 {fmt(r.p99)} ms  ·  pausas por minuto acima de 50 e 100 ms"
                      f"  {fmt(r.stops)} e {fmt(r.long_stops)}")
+        if r.cpu:
+            c = r.cpu
+            lines.append(f"  CPU média {fmt(c.total)}%  ·  jogo {fmt(c.game)}%"
+                         f"  ·  outros {fmt(c.other)}% em {c.samples}/{r.windows} janelas")
+        if r.video:
+            m = r.video
+            lines.append(f"  Pico de VRAM {m.peak} MiB com orçamento de {m.budget_at_peak} MiB"
+                         f"  ·  margem mínima {m.min_headroom} MiB"
+                         f"  ·  acima do orçamento em {m.over_budget}/{m.samples} leituras")
         if r.seconds < 120:
             lines.append("  Amostra curta. Procure registrar pelo menos dois minutos válidos.")
     q, g = report.cases.get("quality"), report.cases.get("fg")
@@ -191,6 +262,9 @@ def compare(old: Report, new: Report):
                      f"  ·  P99 {fmt(dp, True)}%")
         if b.base * 100 < a.base * 95 or b.p99 * 100 > a.p99 * 110:
             lines.append("  Investigar e repetir. Queda da base acima de 5% ou alta do P99 acima de 10%.")
+        if a.cpu and b.cpu:
+            diff = b.cpu.other - a.cpu.other
+            lines.append(f"  CPU fora do jogo {fmt(diff, True)} pontos percentuais entre coletas.")
         if min(a.seconds, b.seconds) < 120:
             lines.append("  Ao menos uma amostra tem menos de dois minutos válidos.")
         if a == b:

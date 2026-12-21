@@ -32,3 +32,21 @@ try{
     if([IO.Directory]::Exists($base) -and [IO.Path]::GetDirectoryName($base) -eq [IO.Path]::GetTempPath().TrimEnd('\') -and [IO.Path]::GetFileName($base) -match '^DV-Prep-[0-9a-f]{32}$'){Remove-Item -LiteralPath $base -Recurse -Force}
 }
 'Preparação de shaders, S/X, três modos, andamento, pendências e falhas OK'
+$sample=@"
+scan_cache   reused=20 bytes=2147483648 indexed=22 refresh=false saved=true
+timing       wall_ms=17000 scan_ms=5678 dedup_ms=12 enqueue_ms=23
+prepared     299/300 shaders (235 cached, 64 newly translated, 299 pipelines, 1 skipped)
+"@
+$warm=Get-PreparationProgress $sample '' $true
+Check ($warm.kind -eq 'partial' -and $warm.percent -eq 99 -and $warm.reused -eq 20 -and $warm.readSaved -eq 2GB) 'Índice sem mascarar pendências'
+Check ($warm.cached -eq 235 -and $warm.newShaders -eq 64 -and $warm.wallMs -eq 17000 -and $warm.scanMs -eq 5678) 'Contagem de cache e tempos'
+Check (!$warm.refresh -and $warm.indexSaved -and $warm.message -match 'GiB de leitura evitada') 'Explicação da preparação'
+$badIndex=Get-PreparationProgress ($sample.Replace('reused=20 bytes=2147483648','reused=0 bytes=0').Replace('refresh=false saved=true','refresh=true saved=false')) '' $true
+Check ($badIndex.refresh -and !$badIndex.indexSaved -and $badIndex.message -match 'Releitura' -and $badIndex.message -match 'Índice não salvo') 'Releitura forçada e erro de escrita'
+Check ((Get-PreparationProgress $sample '' $true 1).kind -eq 'failed') 'Código final tem prioridade'
+Check ((Get-PreparationProgress $sample '' $true 0 $true).kind -eq 'cancelled') 'Interrupção tem prioridade'
+'Preparação • tempo de busca, cache, releitura e falha ao salvar índice OK'
+$reading="containers   scanning for shaders (files scanned: 14, unique shaders: 29, processed: 28)`r`ncontainers   scanning for shaders (files scanned: 18, unique shaders: 31, processed: 30)"
+$scan=Get-PreparationProgress $reading '' $false
+Check ($scan.kind -eq 'running' -and $scan.files -eq 18 -and $scan.found -eq 31 -and $scan.processed -eq 30 -and $scan.percent -eq 0 -and $scan.message -match '18 arquivos') 'Busca atual sem inventar porcentagem'
+Check ((Get-PreparationProgress "$reading`nPROGRESS 50/200" '' $false).percent -eq 25) 'Contagem de shaders depois da busca'

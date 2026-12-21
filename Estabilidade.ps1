@@ -47,6 +47,7 @@ function Get-CheckedRun([string]$root,[string]$id,[string]$current,[string]$vers
             }
             $item.segundosValidos=[int][math]::Floor($seconds)
             $item.estado=if($seconds -ge 30){'confirmada'}else{'curta'}
+            $item.perfilAlteradoDuranteJogo=$run.perfilAlteradoDuranteJogo
             $item.modelo=$run.console
             $item.resolucao=$run.resolucao
             $item.cenario=$run.cenario
@@ -55,6 +56,8 @@ function Get-CheckedRun([string]$root,[string]$id,[string]$current,[string]$vers
             $item.cenaIndefinida=$run.cenaIndefinida
             $item.foraDeFoco=$run.segundoPlano+$run.focoIndefinido
             if($run.primeiroPlano){
+                $item.usoDeCPU=$run.usoDeCPU
+                $item.memoriaDeVideo=$run.memoriaDeVideo
                 $item.fpsBase=$run.medianaFPS
                 $item.fpsSaidaMotor=$run.medianaApresentados
                 $item.p99ms=$run.medianaP99ms

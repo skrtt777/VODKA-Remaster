@@ -24,7 +24,7 @@ $script:gpuFields=@(
     '(?<key>gameplay)=(?<v>playing|inactive|mixed|unknown)'
     '(?<key>render|output)=(?<v>[0-9]{2,5}x[0-9]{2,5})'
     '(?<key>scale_ver|fg_ver)=(?<v>[0-9]{1,4}(\.[0-9]{1,4}){1,3})'
-    '(?<key>base_fps|present_fps|generated|vram_mib|budget_mib|nr_frames|frames|intervals|p50_ms|p95_ms|p99_ms|window_ms|batch|draws|min_draws|dropped|making|over50|over100|fg_extra_req)=(?<n>[0-9]{1,9}(\.[0-9]{1,6})?)'
+    '(?<key>base_fps|present_fps|generated|vram_mib|budget_mib|cpu_total|cpu_game|cpu_other|nr_frames|frames|intervals|p50_ms|p95_ms|p99_ms|window_ms|batch|draws|min_draws|dropped|making|over50|over100|fg_extra_req)=(?<n>[0-9]{1,9}(\.[0-9]{1,6})?)'
 )
 $script:gpuPattern=[regex]('(?:^| )(?:'+($script:gpuFields -join '|')+')(?= |$)')
 function ConvertFrom-GpuLine([string]$fields){
@@ -39,7 +39,7 @@ function ConvertFrom-GpuLine([string]$fields){
 # criar objetos de pipeline para cada quadro. A ausência do compilador mantém
 # o leitor simples disponível.
 function Initialize-TraceReader {
-    if('DimasVodka.SessionReaderV2' -as [type]){return $true}
+    if('DimasVodka.SessionReaderV3' -as [type]){return $true}
     if($script:traceUnavailable){return $false}
     try{
         Add-Type -ErrorAction Stop -TypeDefinition @"
@@ -49,7 +49,7 @@ using System.Collections;
 using System.Globalization;
 using System.Text.RegularExpressions;
 namespace DimasVodka {
-    public static class SessionReaderV2 {
+    public static class SessionReaderV3 {
         public static Hashtable Parse(string fields, Regex pattern) {
             var result = new Hashtable(StringComparer.OrdinalIgnoreCase);
             foreach (Match field in pattern.Matches(fields)) {
@@ -59,6 +59,45 @@ namespace DimasVodka {
                     : field.Groups["v"].Value;
             }
             return result;
+        }
+        // Base frame intervals only. Validate every requested batch and
+        // reject incomplete input before computing the slowest percentile.
+        public static double[] Tails(string path, Hashtable selected) {
+            long total = 0;
+            foreach (object count in selected.Values) total += (int)count;
+            if (total < 100 || total > 5000000) return null;
+            var values = new uint[total];
+            int i = 0, prev = 0, remaining = 0;
+            bool include = false;
+            using (var f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+            using (var r = new StreamReader(f)) {
+                if (r.ReadLine() != "batch,interval_us") return null;
+                string line;
+                while ((line = r.ReadLine()) != null) {
+                    int comma = line.IndexOf(','), batch;
+                    uint value;
+                    if (comma <= 0 || comma > 9 ||
+                        !Int32.TryParse(line.Substring(0, comma), NumberStyles.None, CultureInfo.InvariantCulture, out batch) ||
+                        !UInt32.TryParse(line.Substring(comma + 1), NumberStyles.None, CultureInfo.InvariantCulture, out value) ||
+                        batch < 1 || batch < prev) return null;
+                    if (batch != prev) {
+                        if (remaining != 0) return null;
+                        include = selected.ContainsKey(batch);
+                        remaining = include ? (int)selected[batch] : 0;
+                        prev = batch;
+                    }
+                    if (include) {
+                        if (remaining-- <= 0 || value == 0 || i >= total) return null;
+                        values[i++] = value;
+                    }
+                }
+            }
+            if (i != total || remaining != 0) return null;
+            Array.Sort(values);
+            int slow = (i + 99) / 100;
+            long sum = 0;
+            for (int k = i - slow; k < i; k++) sum += values[k];
+            return new[] { Math.Round(1000000.0 * slow / sum, 2), values[i - 1] / 1000.0 };
         }
         public static Hashtable Read(string path) {
             var counts = new Hashtable();
@@ -93,7 +132,7 @@ namespace DimasVodka {
 }
 function Read-TraceIndex([string]$path){
     if((Get-Item -LiteralPath $path).Length -gt 32KB -and (Initialize-TraceReader)){
-        try{return [DimasVodka.SessionReaderV2]::Read($path)}catch{}
+        try{return [DimasVodka.SessionReaderV3]::Read($path)}catch{}
     }
     $counts=@{}
     $first=$true
@@ -150,6 +189,7 @@ function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$fals
     $fast=(Get-Item -LiteralPath $path).Length -gt 32KB -and (Initialize-TraceReader)
     $state.exit='pendente'
     $state.drained=$false
+    $state.profileChanged=$false
     $state.saves=$null
     $marker='DIMAS_GPU_V1 '
     $seen=@{}
@@ -160,13 +200,14 @@ function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$fals
             while($null -ne ($line=$reader.ReadLine())){
                 $at=$line.IndexOf($marker,[StringComparison]::Ordinal)
                 if($at -lt 0){
+                    if($line.Contains('DIMAS_SETTINGS_V1 live_profile_changed=1')){$state.profileChanged=$true}
                     if($line -match 'title: ending|game save:|DIMAS_SAVE_V1 |panicked|DXGI_ERROR_DEVICE|fatal error'){
                         Update-SessionEnd $state $line
                     }
                     continue
                 }
                 $fields=$line.Substring($at+$marker.Length)
-                if($fast){$g=[DimasVodka.SessionReaderV2]::Parse($fields,$script:gpuPattern)}
+                if($fast){$g=[DimasVodka.SessionReaderV3]::Parse($fields,$script:gpuPattern)}
                 else{$g=ConvertFrom-GpuLine $fields}
                 $batch=[int]$g.batch
                 $trace=(!$recorded -and !$hasTrace) -or (!$bad -and $hasTrace -and $counts[$batch] -eq $g.intervals)
@@ -174,9 +215,11 @@ function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$fals
                 # O sinal da campanha vale para o lote inteiro. Versões antigas
                 # sem esse campo ainda podem ser lidas pelo critério anterior.
                 $playing=$g.gameplay -ceq 'playing' -or (!$state.requireScene -and !$fields.Contains('gameplay='))
-                $ok=$playing -and $trace -and $batch -gt 1 -and !$seen[$batch] -and $g.min_draws -ge 3000 -and $g.dropped -eq 0 -and $g.making -eq 0 -and $g.window_ms -ge 4000 -and $g.window_ms -le 6500 -and $g.frames -ge 2 -and $g.intervals -eq $g.frames -and $g.base_fps -gt 0 -and $null -ne $g.p50_ms -and $g.p95_ms -ge $g.p50_ms -and $g.p99_ms -ge $g.p95_ms -and $null -ne $g.over100 -and $g.over50 -ge $g.over100 -and $g.over50 -le $g.intervals
+                $baseOK=$playing -and $trace -and $batch -gt 1 -and !$seen[$batch] -and $g.window_ms -ge 4000 -and $g.window_ms -le 6500 -and $g.frames -ge 2 -and $g.intervals -eq $g.frames -and $g.base_fps -gt 0 -and $null -ne $g.p50_ms -and $g.p95_ms -ge $g.p50_ms -and $g.p99_ms -ge $g.p95_ms -and $null -ne $g.over100 -and $g.over50 -ge $g.over100 -and $g.over50 -le $g.intervals
+                $ok=$baseOK -and $g.min_draws -ge 3000 -and $g.dropped -eq 0 -and $g.making -eq 0
+                $heavy=$baseOK -and $g.focus -ceq 'active' -and $g.gameplay -ceq 'playing' -and $g.draws -ge 3000 -and $null -ne $g.min_draws -and $null -ne $g.dropped -and $null -ne $g.making -and [int]$g.intervals -eq $g.intervals -and [int]$g.dropped -eq $g.dropped -and [int]$g.making -eq $g.making -and [int]$g.batch -eq $g.batch
                 $seen[$batch]=$true
-                [pscustomobject]@{Valid=$ok;TraceOK=$trace;FPS=$g.base_fps;Presented=$g.present_fps;P50=$g.p50_ms;P95=$g.p95_ms;P99=$g.p99_ms;Draw=$g.draws;Seconds=($g.window_ms/1000);GPU=$g;Over50=$g.over50;Over100=$g.over100}
+                [pscustomobject]@{Valid=$ok;Heavy=$heavy;TraceOK=$trace;FPS=$g.base_fps;Presented=$g.present_fps;P50=$g.p50_ms;P95=$g.p95_ms;P99=$g.p99_ms;Draw=$g.draws;Seconds=($g.window_ms/1000);GPU=$g;Over50=$g.over50;Over100=$g.over100}
             }
         }finally{$reader.Dispose()}
     }finally{$stream.Dispose()}
@@ -186,6 +229,137 @@ function Get-Median($numbers) {
     if(!$sorted.Count){return}
     $i=[int][math]::Floor($sorted.Count/2)
     return [math]::Round((([double]$sorted[$i]+[double]$sorted[$sorted.Count-1-$i])/2),2)
+}
+# Leitura auxiliar da campanha em primeiro plano. Um descarte ou uma
+# compilação retiram a janela da calibração, mas continuam visíveis aqui.
+function Get-HeavyReport($rows,[string]$trace='') {
+    $use=@($rows|Where-Object Heavy)
+    if($use.Count -lt 5){return}
+    $byDraw=@($use|Sort-Object @{Expression='Draw';Descending=$true},@{Expression={$_.GPU.batch}})
+    $busy=@($byDraw|Select-Object -First ([math]::Ceiling($use.Count/5.0)))
+    $low=$null
+    $batches=@{}
+    $worst=$use[0]
+    $compiling=0;$missing=0;$dropped=[long]0;$maxMaking=0;$spikes=0;$frames=0;$secs=0.0
+    foreach($w in $use){
+        $g=$w.GPU
+        $b=[int]$g.batch
+        if($batches.ContainsKey($b)){return}
+        $batches[$b]=[int]$g.intervals
+        if($w.FPS -lt $worst.FPS){$worst=$w}
+        if($g.making -gt 0){$compiling++}
+        if($g.dropped -gt 0){$missing++}
+        if($g.making -gt $maxMaking){$maxMaking=$g.making}
+        $dropped+=[long]$g.dropped
+        $frames+=[long]$g.intervals
+        $spikes+=[int]$w.Over100
+        $secs+=$w.Seconds
+    }
+    if($trace -and [IO.File]::Exists($trace) -and (Initialize-TraceReader)){
+        try{$low=[DimasVodka.SessionReaderV3]::Tails($trace,$batches)}catch{}
+    }
+    return [pscustomobject][ordered]@{
+        janelas=$use.Count
+        segundos=[math]::Round($secs,2)
+        intervalos=$frames
+        janelasMaisDensas=$busy.Count
+        desenhosMinimos=[math]::Round($busy[-1].Draw,2)
+        desenhosNoPico=[math]::Round($busy[0].Draw,2)
+        fpsBaseDensos=Get-Median $busy.FPS
+        fpsBaseMinimo=$worst.FPS
+        loteMaisLento=[int]$worst.GPU.batch
+        segundosDoLote=[math]::Round($worst.Seconds,2)
+        fpsUmPorCento=if($low){$low[0]}else{$null}
+        maiorIntervaloMs=if($low){$low[1]}else{$null}
+        acimaDe50ms=[long]($use|Measure-Object Over50 -Sum).Sum
+        acimaDe100ms=$spikes
+        janelasEmCompilacao=$compiling
+        janelasComDescartes=$missing
+        picoEmCompilacao=$maxMaking
+        desenhosDescartados=$dropped
+    }
+}
+# Médias ponderadas pela duração aceita. São intervalos de tempo de CPU,
+# somados entre núcleos lógicos. A taxa de utilização exibida pelo Windows
+# pode ter correção de frequência. Nenhum nome de outro programa é lido.
+function Get-CpuReport($windows) {
+    $samples=0;$span=0.0;$busy=0.0;$game=0.0;$other=0.0
+    foreach($row in $windows){
+        $g=$row.GPU
+        if(!$row.Valid -or $g.focus -cne 'active' -or $g.gameplay -cne 'playing'){continue}
+        if($null -eq $g.cpu_total -or $null -eq $g.cpu_game -or $null -eq $g.cpu_other){continue}
+        $a=[double]$g.cpu_total;$b=[double]$g.cpu_game;$c=[double]$g.cpu_other
+        if($a -gt 100 -or $a -lt 0 -or $b -lt 0 -or $b -gt $a -or $c -lt 0 -or $c -gt $a -or [math]::Abs($a-$b-$c) -gt .011){continue}
+        $s=[double]$row.Seconds
+        if($s -lt 4 -or $s -gt 6.5){continue}
+        $samples++
+        $span+=$s
+        $busy+=$s*$a
+        $game+=$s*$b
+        $other+=$s*$c
+    }
+    if(!$samples){return}
+    [pscustomobject][ordered]@{
+        amostras=$samples
+        segundos=[math]::Round($span,2)
+        total=[math]::Round($busy/$span,1)
+        jogo=[math]::Round($game/$span,1)
+        outros=[math]::Round($other/$span,1)
+    }
+}
+# O DXGI informa o uso do processo e um orçamento que pode mudar em jogo.
+# Sempre compare os dois valores da mesma leitura. O maior uso pode ocorrer
+# em outro instante que a menor folga. Ausência de medição não significa zero.
+function Get-VideoMemoryReport($windows) {
+    $samples=0;$peak=0;$near=0;$over=0;$worst=0.0
+    $peakBudget=$null;$headroom=$null;$minBudget=$null
+    foreach($row in $windows){
+        $g=$row.GPU
+        if(!$row.Valid -or $g.focus -cne 'active' -or $g.gameplay -cne 'playing'){continue}
+        $used=$g.vram_mib;$budget=$g.budget_mib
+        if($null -eq $used -or $null -eq $budget -or $used -le 0 -or $budget -le 0 -or
+           $used -gt 999999999 -or $budget -gt 999999999 -or
+           $used -ne [math]::Truncate([double]$used) -or $budget -ne [math]::Truncate([double]$budget)){continue}
+        $u=[int]$used;$b=[int]$budget
+        $samples++
+        if($u -gt $peak){$peak=$u;$peakBudget=$b}
+        if($null -eq $minBudget -or $b -lt $minBudget){$minBudget=$b}
+        if($null -eq $headroom -or ($b-$u) -lt $headroom){$headroom=$b-$u}
+        $worst=[Math]::Max($worst,100.0*$u/$b)
+        if($u -gt $b){$over++}
+        elseif(10.0*$u -ge 9.0*$b){$near++}
+    }
+    if(!$samples){return}
+    return [pscustomobject][ordered]@{
+        amostras=$samples
+        picoMiB=$peak
+        orcamentoNoPicoMiB=$peakBudget
+        menorOrcamentoMiB=$minBudget
+        menorFolgaMiB=$headroom
+        maiorPercentual=[math]::Round($worst,1)
+        pertoDoLimite=$near
+        acimaDoLimite=$over
+    }
+}
+# Nome e versão precisam vir do mesmo adaptador selecionado pelo motor.
+# O Windows pode ter enumerado mais de uma placa ou ter atualizado o driver.
+function Get-ReportedAdapter([string]$header) {
+    $selected=[regex]::Matches($header,'selected hardware adapter name=((?:NVIDIA|AMD|Intel)[a-zA-Z0-9 .()_-]{1,82}) luid=[^\r\n]*')
+    $name='Desconhecida';$driver='—'
+    if($selected.Count){
+        $entry=$selected[$selected.Count-1]
+        $name=$entry.Groups[1].Value
+        if($entry.Value -cmatch '(?:\s)driver_umd=(\d{1,6}(?:\.\d{1,6}){1,4})(?:\s|$)'){$driver=$Matches[1]}
+    }
+    [pscustomobject]@{Name=$name;Driver=$driver}
+}
+function Get-AdapterMatch($actual,$expected){
+    if(!$expected -or !$expected.gpu -or !$expected.driver){return 'sem-referencia'}
+    if($actual.Name -eq 'Desconhecida'){return 'desconhecido'}
+    if($actual.Name -ne $expected.gpu){return 'placa'}
+    if($actual.Driver -eq '—'){return 'desconhecido'}
+    if($actual.Driver -ne $expected.driver){return 'driver'}
+    return 'confere'
 }
 function Get-OutputSize([string]$header){
     # The emulated console reports a display mode independently of the DXGI swap chain.
@@ -230,16 +404,14 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
     foreach($k in 'upscaler','upscaler_mode','frame_generator','frame_generation','frame_rate','reflex','neural_rendering','display_mode'){
         if($ini[$k] -cmatch '^(off|on|dlss|fsr|xess|default|boost|[234]x|20|30|40|60|120|native|quality|performance|balanced|ultra quality|ultra performance|windowed|borderless)$'){$request[$k]=$ini[$k]}
     }
+    if($ini.texture_detail -cin 'default','full','1 level down','2 levels down'){$request.texture_detail=$ini.texture_detail}
     $meta=$null
     if([IO.File]::Exists("$file.json")){try{$meta=[IO.File]::ReadAllText("$file.json") | ConvertFrom-Json}catch{}}
-    $gpu='Desconhecida'
-    $driver='—'
-    $header=Get-Content -LiteralPath $log -Encoding UTF8 -TotalCount 800
-    $resol=Get-OutputSize ($header -join "`n")
-    foreach($line in $header){
-        if($line -match 'selected hardware adapter name=((?:NVIDIA|AMD|Intel)[a-zA-Z0-9 .()_-]{1,82}) luid='){$gpu=$Matches[1]}
-        if($line -match 'driver_umd=(\d+(?:\.\d+){1,4})\s'){$driver=$Matches[1]}
-    }
+    $header=[string]::Join("`n",([string[]]@(Get-Content -LiteralPath $log -Encoding UTF8 -TotalCount 800)))
+    $resol=Get-OutputSize $header
+    $actual=Get-ReportedAdapter $header
+    $gpu=$actual.Name
+    $driver=$actual.Driver
     $state.requireScene=$meta.tracking -eq 2
     if(!$PSBoundParameters.ContainsKey("windows")){$windows=@(Read-SessionWindows $log "$file.csv" ([bool]$meta.record) $state)}
     $measured=@($windows | Where-Object Valid)
@@ -260,6 +432,7 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
     Confirm-SessionExit $file $meta $state
     $exit=$state.exit
     $report=[ordered]@{
+        perfilAlteradoDuranteJogo=[bool]$state.profileChanged
         codigoDeSaida=$state.code
         encerramentoConfirmado=($exit -in 'concluida','prazo')
         encerramento=$exit
@@ -275,6 +448,7 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
         schema=1
         versao=if($meta.version -cmatch '^\d+\.\d+\.\d+$'){$meta.version}else{'—'}
         resolucaoSolicitada=if($meta.resolution -cmatch '^\d{2,5}x\d{2,5}$'){$meta.resolution}else{$null}
+        adaptador=Get-AdapterMatch $actual $meta
         gpu=$gpu;driver=$driver;resolucao=$resol;console=if($console -cin 'series-s','series-x'){$console}else{'—'}
         modo=[int]$id.Substring($id.Length-1)
         cenario=if($meta.scenario -cin 'base','quality','fg','safe','custom','recommended','city','night','road'){$meta.scenario}else{'—'}
@@ -283,6 +457,9 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
         limiteVramMiB=if($meta.cardMiB -is [int] -and $meta.cardMiB -in 0,6144,7168,8192,10240,12288,16384,20480){$meta.cardMiB}else{$null}
         metaCarregamentoMiB=if($meta.streamMiB -is [int] -and $meta.streamMiB -in 0,2048,3072,4096,5120,6144){$meta.streamMiB}else{$null}
         solicitado=$request
+        cargaAlta=Get-HeavyReport $windows "$file.csv"
+        usoDeCPU=Get-CpuReport $active
+        memoriaDeVideo=Get-VideoMemoryReport $active
         ultimaJanela=$latest
         ultimaEmJogo=$(if($valid.Count){$valid[-1].GPU}else{$null})
         janelas=$valid.Count
@@ -332,6 +509,17 @@ function Format-SessionSummary($summary) {
     $rows=@(
         "$($summary.gpu)   ·   $($summary.resolucao)   ·   $console"
         if($summary.resolucaoSolicitada -and $summary.resolucaoSolicitada -ne $summary.resolucao){"Saída solicitada   $($summary.resolucaoSolicitada)   ·   saída confirmada   $($summary.resolucao)"}
+        if($summary.cargaAlta){
+            $h=$summary.cargaAlta
+            "Carga alta   ·   $($h.janelas) janelas em primeiro plano   ·   $($h.segundos) s de campanha"
+            "$($h.fpsBaseDensos) FPS de base nos 20% com mais chamadas de desenho. A mediana usa $($h.janelasMaisDensas) janelas a partir de $($h.desenhosMinimos) chamadas por quadro."
+            "Pior média   $($h.fpsBaseMinimo) FPS durante $($h.segundosDoLote) s no lote $($h.loteMaisLento)."
+            if($h.fpsUmPorCento){"1% low   $($h.fpsUmPorCento) FPS sobre os intervalos de base mais lentos. Pior intervalo   $($h.maiorIntervaloMs) ms."}
+            "$($h.acimaDe50ms) intervalos acima de 50 ms e $($h.acimaDe100ms) acima de 100 ms."
+            "$($h.janelasEmCompilacao) janelas com pipelines em construção e $($h.janelasComDescartes) com descartes. $($h.desenhosDescartados) chamadas sem pipeline pronto."
+        }
+        if($summary.perfilAlteradoDuranteJogo){'Opções de imagem ou de cena alteradas durante a partida. Os números acima incluem mais de uma configuração.'}
+        if($summary.adaptador -in 'placa','driver','desconhecido'){'A placa ou o driver do motor não corresponde ao detectado no início ou não foi identificado. Medição fora das estimativas.'}
         "Pedido   $image   ·   FG $fg   ·   Reflex $(Format-GraphicsState $req.reflex)"
         if($eff){
             if($played){
@@ -371,7 +559,17 @@ function Format-SessionSummary($summary) {
             }
             if($eff.nr_frames){"Renderização neural   $($eff.nr_frames) quadros processados"}
             if($eff.render -and $eff.output){"Imagem   $($eff.render) → $($eff.output)"}
-            if($eff.vram_mib){"Vídeo   $($eff.vram_mib) MiB usados   ·   orçamento de $($eff.budget_mib) MiB"}
+            if($summary.usoDeCPU){
+                $c=$summary.usoDeCPU
+                "Tempo médio de CPU   $($c.total)% em uso   ·   jogo $($c.jogo)%   ·   outros $($c.outros)%"
+                "Carga do sistema   $($c.amostras) leituras em $($c.segundos) s. Para comparar, repita a cena com os mesmos aplicativos abertos."
+            }
+            if($summary.memoriaDeVideo){
+                $m=$summary.memoriaDeVideo
+                "VRAM   $($m.picoMiB) MiB no pico   ·   orçamento naquele instante de $($m.orcamentoNoPicoMiB) MiB"
+                "Orçamento mínimo   $($m.menorOrcamentoMiB) MiB   ·   menor margem $($m.menorFolgaMiB) MiB"
+                "Leituras de memória   $($m.amostras) em jogo   ·   $($m.pertoDoLimite) entre 90 e 100%   ·   $($m.acimaDoLimite) acima de 100%"
+            }elseif($eff.vram_mib -gt 0 -and $eff.budget_mib -gt 0){"Vídeo   $($eff.vram_mib) MiB na leitura   ·   orçamento de $($eff.budget_mib) MiB"}
         }else{'Recursos efetivos ainda sem confirmação do motor.'}
         if($summary.primeiroPlano -gt 0 -and ($summary.segundoPlano -or $summary.focoIndefinido)){
             "Foco   $($summary.primeiroPlano) em primeiro plano   ·   $($summary.segundoPlano+$summary.focoIndefinido) fora do cálculo"
@@ -443,7 +641,7 @@ function Export-SessionSummary($summary,[string]$path,$Machine=$null) {
 # Uma troca de GPU/driver, mod ou configuração invalida a comparação.
 function Test-SampleMatch($sample,$cfg){
     $g=$sample.GPU
-    if(!$sample.Valid -or $g.fallback -ne 'no' -or ($g.focus -and $g.focus -ne 'active')){return $false}
+    if(!$sample.Valid -or $g.fallback -ne 'no' -or (($g.focus -or $g.gameplay) -and $g.focus -ne 'active')){return $false}
     if($cfg.upscaler -eq 'off'){
         if($g.scale_req -ne 'off' -or $g.scale -notin 'off','unknown'){return $false}
     }elseif($cfg.upscaler -in 'fsr','dlss','xess' -and $g.scale -ne $cfg.upscaler){return $false}
@@ -452,6 +650,7 @@ function Test-SampleMatch($sample,$cfg){
     }elseif($cfg.frame_generation -in '2x','3x','4x'){
         if($g.fg -ne $cfg.frame_generator -or $g.fg_extra_req -ne ([int]($cfg.frame_generation.Substring(0,1))-1)){return $false}
     }
+    if($cfg.reflex -in 'on','boost' -and $g.reflex -ne $cfg.reflex){return $false}
     if($cfg.antilag -and $g.antilag -ne 'on'){return $false}
     if($g.output -and $cfg.resolution -and $g.output -ne $cfg.resolution){return $false}
     return $true
@@ -479,6 +678,8 @@ function Get-TestResult($meta,$cfg,$rows,[bool]$complete,[hashtable]$defaults) {
         geracao=if($meta.scenario -eq 'fg'){$cfg.frame_generator}else{'off'}
         janelas=$use.Count
         segundos=[math]::Round($seconds,2)
+        usoDeCPU=Get-CpuReport $use
+        memoriaDeVideo=Get-VideoMemoryReport $use
         fpsBase=Get-Median $use.FPS
         fpsSaidaMotor=Get-Median $use.Presented
         p50ms=Get-Median $use.P50
@@ -520,7 +721,8 @@ function Get-RecentSessions([string]$homeDir,$gpu){
         try{$meta=[IO.File]::ReadAllText("$folder\$id.json")|ConvertFrom-Json -ErrorAction Stop}catch{continue}
         if($meta.version -ne $version -or $meta.driver -ne $gpu.Driver -or $meta.mods -or $meta.gpu -ne $gpu.Name){continue}
         $header=[string]::Join("`n",([string[]](Get-Content -LiteralPath $f.FullName -Encoding UTF8 -TotalCount 800)))
-        if(!$header.Contains("selected hardware adapter name=$($gpu.Name) luid=")){continue}
+        $actual=Get-ReportedAdapter $header
+        if((Get-AdapterMatch $actual $meta) -ne 'confere'){continue}
         $outputSize=Get-OutputSize $header
         if(!$outputSize -or ($meta.resolution -and $meta.resolution -ne $outputSize)){continue}
         $cfg=Read-IniMap "$folder\$id.ini"
@@ -536,7 +738,7 @@ function Get-RecentSessions([string]$homeDir,$gpu){
         Confirm-SessionExit "$folder\$id" $meta $state
         if($f.Name -eq 'jogo.log'){$summary=Get-SessionSummary $homeDir $id -windows $rows -state $state}
         $complete=$state.exit -in 'concluida','prazo'
-        if(!$complete){continue}
+        if(!$complete -or $state.profileChanged){continue}
         if($meta.scenario -cin 'base','quality','fg' -and !$tests.Contains($meta.scenario)){
             $result=Get-TestResult $meta $cfg $rows $complete $defaults
             if($result){$tests[$meta.scenario]=$result}
@@ -548,7 +750,7 @@ function Get-RecentSessions([string]$homeDir,$gpu){
         $history+=@{config=$cfg;fps=$fps;scenario=$meta.scenario;presented=$presented}
     }
     if(!$summary){$summary=Get-SessionSummary $homeDir}
-    if($summary -and $summary.gpu -eq $gpu.Name -and $summary.versao -eq $version -and ($summary.driver -eq $gpu.Driver -or $summary.driver -eq '—')){
+    if($summary -and $summary.gpu -eq $gpu.Name -and $summary.versao -eq $version -and $summary.driver -eq $gpu.Driver -and $summary.adaptador -eq 'confere'){
         $summary | Add-Member -NotePropertyName testes -NotePropertyValue @($tests.Values)
     }
     [pscustomobject]@{Summary=$summary;History=$history;Tests=$tests}

@@ -12,6 +12,7 @@ changes=git("diff","--binary")
 newpaths=['crates/larp-hle/src/settings/menu/remaster.rs','crates/larp-hle/src/vehicle_meter.rs','crates/larp-overlay/src/dial.rs']
 newpaths+=['crates/larp-gpu/src/antilag2.rs','crates/larp-gpu/antilag2/ffx_antilag2_dx12.h','crates/larp-gpu/antilag2/LICENSE.txt','crates/larp-gpu/antilag2/shim.cpp']
 extra=b''
+newpaths+=['apps/larp/src/translate/prepare/empty_index.rs']
 for newpath in newpaths:
     new=subprocess.run(["git","diff","--no-index","--","/dev/null",newpath],cwd=srcroot/"upstream",capture_output=True)
     assert new.returncode==1 and b"new file mode" in new.stdout
@@ -65,13 +66,18 @@ with zipfile.ZipFile(temp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5) 
         if name=="Campanha.ps1":assert b"G:\\" not in data
         if name=="motores/remaster.exe":
             # Normalize Cargo's absolute source directory in the unsigned distribution copy.
-            local=str((srcroot/"upstream/crates/larp-core").resolve()).encode()
+            # A release can be compiled from an independently verified clean checkout.
+            checkout=Path(os.environ.get("REMASTER_COMPILATION_ROOT",srcroot/"upstream")).resolve(strict=True)
+            assert (checkout/".larp-root").is_file()
+            local=str((checkout/"crates/larp-core").resolve(strict=True)).encode()
             if local in data:
                 base=b"C:\\Build\\"
                 tail=b"\\upstream\\crates\\larp-core"
                 assert len(local)>len(base)+len(tail)
                 data=data.replace(local,base+b"_"*(len(local)-len(base)-len(tail))+tail)
-            assert str(Path.home()).lower().encode() not in data.lower()
+            for encoding in ("utf-8","utf-16-le"):
+                assert str(Path.home()).lower().encode(encoding) not in data.lower()
+                assert str(checkout).lower().encode(encoding) not in data.lower()
             assert b"VODKA-BUILD-ID:" in data and b"DIMAS_GPU_V1 " in data
             assert b"VODKA-BUILD-ID:dev;" not in data
         z.writestr("Arquivos/"+name,data)

@@ -92,6 +92,28 @@ try{
     }
     [IO.File]::WriteAllText($path,$foreground)
     Check (!(Get-RecentSessions $root $gpu).Tests.fg) 'Saída sem confirmação do motor'
+    $tracked.tracking=2
+    [IO.File]::WriteAllText("$prefix.json",($tracked|ConvertTo-Json))
+    $qualified=$foreground.Replace('game save:',"$event`ngame save:").Replace('focus=active','focus=active gameplay=playing')
+    [IO.File]::WriteAllText($path,$qualified)
+    $verified=Get-RecentSessions $root $gpu
+    Check ($verified.Summary.adaptador -eq 'confere' -and $verified.Tests.fg) 'Adaptador em jogo'
+    foreach($mismatch in @(@('35.0.1.2','35.0.1.3','driver'),@('35.0.1.2','unknown','desconhecido'),@('RX 7600','RX 7700','placa'))){
+        $changed=$qualified.Replace($mismatch[0],$mismatch[1])
+        [IO.File]::WriteAllText($path,$changed+"`ndriver_umd=35.0.1.2 outro_adaptador=1")
+        $session=Get-RecentSessions $root $gpu
+        Check ($session.Summary.adaptador -eq $mismatch[2] -and !$session.Tests.fg -and $session.History.Count -eq 2) "Referência incorreta $($mismatch[2])"
+        Check ($session.Summary.medianaFPS -eq 40 -and (Format-SessionSummary $session.Summary) -match 'fora das estimativas') 'Medição deve permanecer visível'
+    }
+    [IO.File]::WriteAllText($path,$qualified+"`nINFO DIMAS_SETTINGS_V1 live_profile_changed=1")
+    $changed=Get-RecentSessions $root $gpu
+    Check ($changed.Summary.perfilAlteradoDuranteJogo -and $changed.Summary.medianaFPS -eq 40 -and $changed.Summary.encerramentoConfirmado) 'Preservar medição mista'
+    Check ($changed.History.Count -eq 2 -and !$changed.Tests.fg -and (Format-SessionSummary $changed.Summary) -match 'mais de uma configuração') 'Perfil misto entrou na previsão'
+    foreach($token in 'focus=active','gameplay=playing'){
+        [IO.File]::WriteAllText($path,$qualified.Replace($token,''))
+        $session=Get-RecentSessions $root $gpu
+        Check (!$session.Tests.fg -and $session.History.Count -eq 2) "Partida com $token ausente"
+    }
     [IO.File]::Delete("$prefix.exit")
     [IO.File]::WriteAllText("$prefix.json",$metaFile)
     foreach($status in 'background','unknown','mixed'){
@@ -126,7 +148,7 @@ try{
     $parsed=ConvertFrom-GpuLine $fields
     Check ($parsed.Count -eq 12 -and $parsed.base_fps -eq 39.88 -and !$parsed.segredo -and !$parsed.vram_mib -and !$parsed.draws) 'Filtro da telemetria'
     if(Initialize-TraceReader){
-        $fast=[DimasVodka.SessionReaderV2]::Parse($fields,$script:gpuPattern)
+        $fast=[DimasVodka.SessionReaderV3]::Parse($fields,$script:gpuPattern)
         Check ($parsed.Count -eq $fast.Count) 'Tamanho da leitura .NET'
         foreach($key in $parsed.Keys){Check ($fast[$key] -ceq $parsed[$key]) "Leitura .NET $key"}
     }

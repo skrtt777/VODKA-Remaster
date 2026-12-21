@@ -249,7 +249,67 @@ function Format-Reading($value){
     if($null -eq $value){return '—'}
     return ([double]$value).ToString('0.##',[Globalization.CultureInfo]::GetCultureInfo('pt-BR'))
 }
+function Show-CpuLoad($usage){
+    $view=$win.FindName('CpuLoad')
+    $hasReading=$usage -and $usage.amostras -gt 0
+    $view.Visibility=if($hasReading){'Visible'}else{'Collapsed'}
+    if(!$hasReading){return}
+    $win.FindName('CpuTotal').Text="CPU média   $(Format-Reading $usage.total)%"
+    $win.FindName('CpuGame').Text="Jogo  $(Format-Reading $usage.jogo)%"
+    $win.FindName('CpuOther').Text="Outros  $(Format-Reading $usage.outros)%"
+    $win.FindName('GameTime').Width=[Windows.GridLength]::new([double]$usage.jogo,[Windows.GridUnitType]::Star)
+    $win.FindName('OtherTime').Width=[Windows.GridLength]::new([double]$usage.outros,[Windows.GridUnitType]::Star)
+    $win.FindName('FreeTime').Width=[Windows.GridLength]::new([math]::Max(0.0,100.0-$usage.jogo-$usage.outros),[Windows.GridUnitType]::Star)
+}
+function Get-VideoAdvice($session){
+    if($session.console -eq 'series-x'){return 'Experimente Series S na próxima partida.'}
+    if($session.resolucao -match '^([0-9]+)x([0-9]+)$' -and ([int]$Matches[2] -gt 1080)){return 'Teste a resolução 1920 × 1080.'}
+    if($session.solicitado.texture_detail -in 'full','1 level down','default'){return 'Reduza Detalhe das texturas em Avançado → Mundo e reinicie.'}
+    if($session.janelasComGeracao){return 'Compare a mesma cena sem geração de quadros.'}
+    return 'Feche outros aplicativos que usam a placa e repita o teste.'
+}
+function Show-VideoMemory($session){
+    $memory=$session.memoriaDeVideo
+    $view=$win.FindName('VideoMemory')
+    $hasReading=$memory -and $memory.amostras -gt 0
+    $view.Visibility=if($hasReading){'Visible'}else{'Collapsed'}
+    if(!$hasReading){return}
+    $warning=$memory.pertoDoLimite -or $memory.acimaDoLimite
+    $accent=if($memory.acimaDoLimite){'#FF869E'}elseif($warning){'#FFCC93'}else{'#65F2F0'}
+    $win.FindName('VideoPeak').Text="Pico de VRAM   $(Format-Reading ($memory.picoMiB/1024)) GiB"
+    $ratio=$win.FindName('VideoFraction')
+    $ratio.Foreground=$accent
+    $ratio.Text="Até $(Format-Reading $memory.maiorPercentual)% do orçamento"
+    $bar=$win.FindName('VideoGauge')
+    $bar.Background=$accent
+    $bar.RenderTransform.ScaleX=[math]::Min(1.0,[double]$memory.maiorPercentual/100.0)
+    $tip=$win.FindName('VideoTip')
+    $tip.Foreground=if($warning){$accent}else{'#C8C1D8'}
+    $tip.Text=if($memory.acimaDoLimite){
+        "O jogo passou do orçamento em até $(-$memory.menorFolgaMiB) MiB. $(Get-VideoAdvice $session)"
+    }elseif($warning){
+        "Margem mínima de $($memory.menorFolgaMiB) MiB. Se houver travadas, feche outros aplicativos que usam a placa e repita o teste."
+    }else{
+        "Margem mínima de $(Format-Reading ($memory.menorFolgaMiB/1024)) GiB no orçamento do Windows durante a campanha."
+    }
+}
+function Show-HeavyLoad($load){
+    $view=$win.FindName('HeavyView')
+    if(!$load){$view.Visibility='Collapsed';return}
+    $view.Visibility='Visible'
+    $win.FindName('HeavyDense').Text="$(Format-Reading $load.fpsBaseDensos) FPS"
+    $win.FindName('HeavyWorst').Text="$(Format-Reading $load.fpsBaseMinimo) FPS"
+    $win.FindName('HeavySlow').Text=if($load.fpsUmPorCento){"$(Format-Reading $load.fpsUmPorCento) FPS"}else{'—'}
+    $detail=if($load.janelasEmCompilacao -or $load.janelasComDescartes){
+        "$($load.janelasEmCompilacao) trechos com compilação   ·   $($load.janelasComDescartes) com descartes"
+    }elseif($load.fpsUmPorCento){"Maior intervalo de base   $(Format-Reading $load.maiorIntervaloMs) ms"}
+    else{'Grave os intervalos da partida para ver o 1% low.'}
+    $win.FindName('HeavyHint').Text="$($load.acimaDe100ms) acima de 100 ms   ·   $detail"
+}
 function Show-SessionOverview($info){
+    Show-HeavyLoad $info.cargaAlta
+    Show-CpuLoad $info.usoDeCPU
+    Show-VideoMemory $info
     $enabled=$info -and $info.janelas -gt 0
     $win.FindName('SessionOverview').Visibility=if($enabled){'Visible'}else{'Collapsed'}
     $win.FindName('SessionReport').Text=Format-SessionSummary $info
@@ -270,6 +330,8 @@ function Show-SessionOverview($info){
         elseif($info.encerramento -eq 'erro'){'O motor registrou uma falha. Confira os detalhes ou use Modo seguro.'}
         elseif(!$info.encerramentoConfirmado){'Saída ainda sem confirmação. Confira os detalhes.'}
         elseif($info.encerramento -eq 'prazo' -and !$info.filaDeSavesConcluida){'Suspensão no limite de tempo. Confira a data do progresso.'}
+        if($info.perfilAlteradoDuranteJogo){'O perfil mudou durante a partida. Para medir os ajustes atuais, reinicie a campanha e repita o teste sem editar a imagem.'}
+        if($info.adaptador -in 'placa','driver','desconhecido'){'Placa ou driver diferente ou sem confirmação. Este resultado ficou fora da previsão de FPS.'}
         if(!$info.primeiroPlano -and ($info.segundoPlano -or $info.focoIndefinido)){'Fora da comparação. Repita com a janela do jogo em primeiro plano.'}
         elseif($g.fallback -eq 'yes'){'O motor ajustou uma opção gráfica. Veja o motivo em Detalhes.'}
         elseif(!$info.janelasComGeracao -and $info.solicitado.frame_generation -in '2x','3x','4x'){'O motor não confirmou quadros extras. Consulte Detalhes.'}

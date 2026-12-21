@@ -37,6 +37,36 @@ class TestSummaries(unittest.TestCase):
             self.assertNotIn(secret, lines)
         self.assertIn("base -5,00%  ·  saída +75,00%", lines)
 
+    def test_optional_cpu(self):
+        sample = dict(amostras=30, segundos=150.75, total=80.1, jogo=51.0, outros=29.0, nome="PRIVADO")
+        first = report(result() | {"usoDeCPU": sample})
+        shown = "\n".join(app.describe(first))
+        self.assertIn("jogo 51,00%", shown)
+        self.assertNotIn("PRIVADO", shown)
+        second = report(result() | {"usoDeCPU": sample | dict(total=87.2, outros=36.2)})
+        self.assertIn("+7,20 pontos percentuais", "\n".join(app.compare(first,second)))
+        for change in (dict(amostras=31),dict(amostras=True),dict(segundos=170),dict(jogo=99),
+                       dict(total=90),dict(outros=-1),dict(jogo="PRIVADO")):
+            with self.subTest(change=change), self.assertRaises(app.Invalid):
+                report(result() | {"usoDeCPU": sample | change})
+
+    def test_optional_memory(self):
+        self.assertIsNone(report(result()).cases["quality"].video)
+        case = result()
+        sample = dict(amostras=30, picoMiB=7600, orcamentoNoPicoMiB=8100,
+                      menorOrcamentoMiB=5800, menorFolgaMiB=-300, acimaDoLimite=2,
+                      pertoDoLimite=3, nome="NOME-PRIVADO")
+        case["memoriaDeVideo"] = sample
+        shown = "\n".join(app.describe(report(case)))
+        self.assertIn("Pico de VRAM 7600 MiB", shown)
+        self.assertIn("margem mínima -300 MiB", shown)
+        self.assertIn("2/30 leituras", shown)
+        self.assertNotIn("NOME-PRIVADO", shown)
+        for change in (dict(amostras=31), dict(picoMiB=True), dict(orcamentoNoPicoMiB=0),
+                       dict(menorFolgaMiB=-1801), dict(acimaDoLimite=0), dict(pertoDoLimite=29)):
+            with self.subTest(change=change), self.assertRaises(app.Invalid):
+                report(case | {"memoriaDeVideo": sample | change})
+
     def test_different_providers(self):
         mixed = report(result(), result("fg", scale="dlss", fg="fsr", out=76))
         lines = "\n".join(app.describe(mixed))

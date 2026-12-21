@@ -22,10 +22,111 @@ def trace_data(path):
                 values.append(us); counts[b]=counts.get(b,0)+1;prev=b
     return values,counts,invalid
 
-def batches(file,trace=None,required=False,*,foreground=True):
+def video_reading(fields):
+    # Same DXGI samples as the Windows report. Never mix different instants.
+    if fields.get('focus')!='active' or fields.get('gameplay')!='playing':
+        return None
+    raw=fields.get('vram_mib',''),fields.get('budget_mib','')
+    if not all(re.fullmatch(r'[0-9]{1,9}',x) for x in raw):
+        return None
+    pair=tuple(map(int,raw))
+    return pair if all(pair) else None
+
+def video_report(pairs):
+    valid=[pair for pair in pairs if pair]
+    if not valid:
+        return None
+    peak,budget=max(valid,key=lambda p:p[0])
+    return {
+        'amostras':len(valid),
+        'picoMiB':peak,
+        'orcamentoNoPicoMiB':budget,
+        'menorOrcamentoMiB':min(b for u,b in valid),
+        'menorFolgaMiB':min(b-u for u,b in valid),
+        'maiorPercentual':round(max(100.0*u/b for u,b in valid),1),
+        'pertoDoLimite':sum(9*b<=10*u<=10*b for u,b in valid),
+        'acimaDoLimite':sum(u>b for u,b in valid),
+    }
+
+def cpu_reading(fields):
+    if fields.get('focus')!='active' or fields.get('gameplay')!='playing':
+        return None
+    raw=[fields.get('cpu_'+k,'') for k in ('total','game','other')]
+    if not all(re.fullmatch(r'[0-9]{1,3}(?:\.[0-9]{1,6})?',x) for x in raw):
+        return None
+    total,game,other=map(float,raw)
+    if not 0<=max(game,other)<=total<=100 or abs(total-game-other)>.011:
+        return None
+    return total,game,other
+
+
+def cpu_report(rows):
+    valid=[r for r in rows if r['cpu']]
+    span=sum(r['ms'] for r in valid)
+    if not span:
+        return None
+    data=dict(amostras=len(valid),segundos=round(span/1000,2))
+    for i,key in enumerate(('total','jogo','outros')):
+        data[key]=round(sum(r['cpu'][i]*r['ms'] for r in valid)/span,1)
+    return data
+
+
+def heavy_report(file,trace,required=True):
+    """Separate from calibration. Count stalls and draws that had no pipeline."""
+    rows=batches(file,trace,required,stress=True)
+    if len(rows)<5:
+        return None
+    busy=sorted(rows,key=lambda r:(-r['avg_draws'],r['batch']))[:math.ceil(len(rows)/5)]
+    worst=min(rows,key=lambda r:r['fps'])
+    desired={r['batch']:r['frames'] for r in rows}
+    total=sum(desired.values())
+    low=peak=None
+    if trace and trace.is_file() and 100<=total<=5000000:
+        values,counts,invalid=trace_data(trace)
+        if not invalid and all(counts.get(k)==n for k,n in desired.items()):
+            selected=[]
+            offset=0
+            for b,n in counts.items():
+                if b in desired:
+                    selected.extend(values[offset:offset+n])
+                offset+=n
+            if len(selected)==total and all(selected):
+                top=math.ceil(total/100)
+                selected.sort(reverse=True)
+                low=round(1e6*top/sum(selected[:top]),2)
+                peak=selected[0]/1000
+    return dict(janelas=len(rows),segundos=round(sum(r['ms'] for r in rows)/1000,2),
+                intervalos=total,janelasMaisDensas=len(busy),
+                desenhosMinimos=round(busy[-1]['avg_draws'],2),desenhosNoPico=round(busy[0]['avg_draws'],2),
+                fpsBaseDensos=round(st.median(r['fps'] for r in busy),2),
+                fpsBaseMinimo=worst['fps'],loteMaisLento=worst['batch'],segundosDoLote=round(worst['ms']/1000,2),
+                fpsUmPorCento=low,maiorIntervaloMs=peak,
+                acimaDe50ms=sum(r['over50'] for r in rows),acimaDe100ms=sum(r['over100'] for r in rows),
+                janelasEmCompilacao=sum(r['making']>0 for r in rows),
+                janelasComDescartes=sum(r['dropped']>0 for r in rows),
+                picoEmCompilacao=max(r['making'] for r in rows),
+                desenhosDescartados=sum(r['dropped'] for r in rows))
+
+def tracked_campaign(trace):
+    if not trace:
+        return False
+    path=trace.with_suffix('.json')
+    if not path.is_file():
+        return False
+    try:
+        if path.stat().st_size>65536:
+            return True
+        info=json.loads(path.read_text(encoding='utf-8-sig'))
+        return not isinstance(info,dict) or info.get('tracking',0) not in (0,1)
+    except (OSError,ValueError,RecursionError):
+        # Damaged metadata must never downgrade a tracked game to legacy mode.
+        return True
+
+def batches(file,trace=None,required=False,*,foreground=True,stress=False):
     if not file or not file.is_file():return []
     _,counts,invalid=trace_data(trace)
     validate=required or (trace and trace.is_file())
+    tracked=tracked_campaign(trace)
     seen=set()
     rows=[]
     for line in file.open(encoding='utf-8',errors='replace'):
@@ -36,9 +137,17 @@ def batches(file,trace=None,required=False,*,foreground=True):
             draws=float(d['min_draws']);ms=float(d['window_ms']);fps=float(d['base_fps'])
             p50,p95,p99=(float(d[k]) for k in ('p50_ms','p95_ms','p99_ms'))
             over50,over100=int(d['over50']),int(d['over100'])
-            ok=(d.get('gameplay','playing')=='playing' and (not foreground or d.get('focus','active')=='active') and
-                batch>1 and batch not in seen and frames==n and n>=2 and draws>=3000 and
-                int(d['making'])==int(d['dropped'])==0 and 4000<=ms<=6500 and fps>0 and
+            playing=d.get('gameplay',None if tracked else 'playing')=='playing'
+            active=d.get('focus',None if tracked else 'active')=='active'
+            making=int(d['making']);dropped=int(d['dropped'])
+            avg_draws=float(d['draws']) if stress else draws
+            if stress:
+                allow=(d.get('gameplay')=='playing' and d.get('focus')=='active' and
+                       0<=draws and 3000<=avg_draws<=999999999 and 0<=making<=999999999 and 0<=dropped<=999999999)
+            else:
+                allow=draws>=3000 and making==dropped==0
+            ok=(playing and (not foreground or active) and allow and
+                batch>1 and batch not in seen and frames==n and n>=2 and 4000<=ms<=6500 and fps>0 and
                 0<=over100<=over50<=n and 0<=p50<=p95<=p99 and all(map(math.isfinite,(draws,fps,p99))) and
                 (not validate or (not invalid and counts.get(batch)==n)))
             seen.add(batch)
@@ -48,6 +157,8 @@ def batches(file,trace=None,required=False,*,foreground=True):
             extra=d.get('generated','')
             rows.append(dict(batch=batch,fps=fps,p50=p50,p95=p95,p99=p99,draws=draws,ms=ms,
                              shown=shown,over50=over50,over100=over100,frames=frames,
+                             memory=video_reading(d),cpu=cpu_reading(d),
+                             avg_draws=avg_draws,making=making,dropped=dropped,
                              generated=int(extra) if re.fullmatch(r'[0-9]{1,9}',extra) else None))
         except (KeyError,TypeError,ValueError):continue
     return rows
@@ -104,6 +215,8 @@ def timed_sections(log, trace, start, length, count):
                 warnings.add('falha do motor')
             if re.search('game save: (shutdown grace expired|console close timed out|operation failed)',line,re.I):
                 warnings.add('falha de save')
+            if 'DIMAS_SETTINGS_V1 live_profile_changed=1' in line:
+                warnings.add('perfil alterado durante a partida')
             if 'title: ending (' in line:
                 closed=True
             t=clock_value(line)
@@ -134,7 +247,8 @@ def timed_sections(log, trace, start, length, count):
         raise ValueError('Registro sem horário UTC reconhecido.')
     elapsed=latest-origin
     result={'segundos':round(elapsed,2),'encerramentoRegistrado':closed,
-            'avisos':sorted(warnings),'trechos':[]}
+            'avisos':sorted(warnings),'trechos':[],
+            'cargaAltaNaSessao':heavy_report(log,trace)}
     for i,rows in enumerate(sections):
         begin=start+i*length
         seconds=sum(r['ms'] for r in rows)/1000
@@ -149,6 +263,8 @@ def timed_sections(log, trace, start, length, count):
             'p50ms':median('p50'),'p95ms':median('p95'),'p99ms':median('p99'),
             'pausas50':sum(r['over50'] for r in rows),'pausas100':sum(r['over100'] for r in rows),
             'quadrosBase':sum(r['frames'] for r in rows),
+            'memoriaDeVideo':video_report(r['memory'] for r in rows),
+            'usoDeCPU':cpu_report(rows),
             'extrasConfirmados':sum(r['generated'] or 0 for r in rows),
             'janelasComSaida':sum(r['shown'] is not None for r in rows),
             'janelasComGeracao':sum(bool(r['generated']) for r in rows),
@@ -174,7 +290,7 @@ def main():
     if (root/'ultima.txt').exists() and (root/'jogo.log').exists():files[(root/'ultima.txt').read_text().strip()]=root/'jogo.log'
     body=['''<!DOCTYPE html><meta charset="utf-8"><title>Remaster • Desempenho</title>
 <style>body{background:#10121c;color:#eef1fa;font:16px/1.55 Segoe UI,sans-serif;margin:5% auto;width:90%;max-width:960px}article{background:#1d2236;padding:18px 26px;margin:18px 0;border-radius:12px}b,h2{color:#82eddb}small,p{color:#bcc7df}strong{font-size:23px;margin-right:24px}</style>
-<b>DIMAS VODKA &nbsp; / &nbsp; 0.9.1 beta</b><h1>Comparação de sessões</h1>
+<b>DIMAS VODKA &nbsp; / &nbsp; 0.9.2 RC</b><h1>Comparação de sessões</h1>
 <p>0 Referência · 1 CPU local · 2 Automático · 3 Envio antecipado</p>
 <p>Medianas de janelas de 4 a 6,5 segundos com pelo menos 3 mil chamadas de desenho em cada amostra por quadro, sem pipelines em construção ou descartes por falta de pipeline. A seleção reduz a influência de menus, mas não identifica a cena. Compare o mesmo trajeto e as mesmas opções. FPS renderizados excluem quadros gerados. Quando o motor informa o foco, só usamos janelas inteiras em primeiro plano. Os registros antigos sem janelas sincronizadas ficam fora das medianas.</p>''']
     for tag,path in sorted(files.items(),reverse=True):

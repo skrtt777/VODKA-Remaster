@@ -17,7 +17,7 @@ function New-CheckedRun([int]$n,[int]$batches,[string]$kind='sem',[string]$code=
     $log=[Text.StringBuilder]::new("selected hardware adapter name=$($card.Name) luid=segredo driver_umd=$($card.Driver) pc=c:\pessoal`nswap chain: presenting to a window width=1920 height=1080 format=28`n")
     for($i=1;$i -le $batches;$i++){
         [void]$trace.Append("$i,25000`n"*200)
-        [void]$log.Append("DIMAS_GPU_V1 scale_req=fsr scale=fsr fg_req=fsr fg=fsr fg_extra_req=1 reflex=off generated=200 output=1920x1080 base_fps=40.0 present_fps=80.0 fallback=no batch=$i frames=200 intervals=200 p50_ms=22.5 p95_ms=24.0 p99_ms=39.0 window_ms=5000.0 min_draws=3200 dropped=0 making=0 over50=1 over100=0 focus=$focus gameplay=playing`n")
+        [void]$log.Append("DIMAS_GPU_V1 scale_req=fsr scale=fsr fg_req=fsr fg=fsr fg_extra_req=1 reflex=off generated=200 output=1920x1080 base_fps=40.0 present_fps=80.0 fallback=no batch=$i frames=200 intervals=200 p50_ms=22.5 p95_ms=24.0 p99_ms=39.0 window_ms=5000.0 min_draws=3200 dropped=0 making=0 over50=1 over100=0 vram_mib=6900 budget_mib=7300 focus=$focus gameplay=playing`n")
     }
     [void]$log.Append("title: ending (suspended)`nDIMAS_SAVE_V1 commits=2 archive_commits=1 archive_reads=2 failures=0`ngame save: accepted update queue drained`n")
     [IO.File]::WriteAllText("$file.log",$log.ToString())
@@ -35,6 +35,8 @@ try{
     $valid=& $wrapper $root $card
     Assert-Result ($valid.sessoes.Count -eq 10 -and $valid.aberturasSeguidas -eq 10 -and $valid.maiorSemModsSegundos -eq 30) 'Dez inícios válidos e outra versão'
     Assert-Result ($valid.sessoes[0].fpsBase -eq 40 -and $valid.sessoes[0].fpsSaidaMotor -eq 80 -and $valid.sessoes[0].gerados -eq 1200) 'Base, saída e quadros gerados'
+    $m=$valid.sessoes[0].memoriaDeVideo
+    Assert-Result ($m.amostras -eq 6 -and $m.picoMiB -eq 6900 -and $m.menorFolgaMiB -eq 400 -and $m.pertoDoLimite -eq 6) 'Orçamento apenas das janelas aceitas'
     [void](New-CheckedRun 12 7 -code '27')
     [void](New-CheckedRun 13 7 -code '')
     [void](New-CheckedRun 14 7 -focus 'background')

@@ -1,8 +1,38 @@
-# Ensaios do Dimas Vodka 0.9.0 Beta
+# Ensaios do Dimas Vodka
 
 [Guia para testar na RX 7600](VALIDACAO.md) · [Roteiro da 1.0](ROADMAP.md) · [Voltar ao painel](README.md)
 
-## Como interpretar
+## Preparação repetida na 0.9.2 RC
+
+Com a mesma RTX 4090, driver 621.47 e perfil Series S, foram feitas quatro preparações completas seguidas com seis tarefas de compilação. As traduções já estavam em cache. Nas passagens A e D a opção **Reler todos os arquivos** estava ligada. B e C reutilizaram o índice construído em A. Os números vêm de uma instalação de teste em NTFS e não representam a primeira compilação.
+
+| Passagem | Tempo com a abertura da ferramenta | Etapa interna do motor | Busca de shaders | Leitura evitada |
+|---|---:|---:|---:|---:|
+| A • releitura | 136,06 s | 128,618 s | 92,228 s | 0 |
+| B • índice | 20,28 s | 14,456 s | 0,792 s | 40,78 GiB |
+| C • índice | 19,77 s | 14,107 s | 0,772 s | 40,78 GiB |
+| D • releitura | 123,33 s | 117,592 s | 91,988 s | 0 |
+
+A média total passou de **129,70 s para 20,03 s** neste teste, uma redução de **84,6%**. O primeiro tempo inclui o carregamento dos scripts e a abertura do motor. Dentro do motor, busca e preparação podem ocorrer ao mesmo tempo. A economia de leitura é a soma dos tamanhos dos 59 arquivos sem shaders, independente dos blocos que já estavam na memória do Windows.
+
+Nas quatro passagens o motor contabilizou 25.985 candidatos, 25.758 preparados, 25.752 acertos de cache, zero novas traduções, 25.758 verificações de pipeline com criação e oito verificações de integridade. Continuaram de fora 198 contêineres sem estágio de programa aceito e 29 sem a parte DXIL. O ganho medido se refere à busca antes da partida. Os tempos de quadro em jogo são medidos separadamente.
+
+[Como repetir a busca](DESENVOLVIMENTO.md#conferir-a-busca-de-shaders)
+
+## Carga em campanha na 0.9.1
+
+Duas passagens no perfil S a 1080p, DLSS Qualidade e geração DLSS 2× tiveram quedas que merecem investigação. A ferramenta de diagnóstico da 0.9.2 analisou as gravações da 0.9.1 entre 210 e 1.110 segundos da execução. O recorte considera janelas completas em primeiro plano com pelo menos 3.000 chamadas de desenho por quadro em média e inclui descartes.
+
+| Passagem | Janelas | Mediana de base | 1% low | P99 de todos os intervalos | Pior intervalo | Acima de 50 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| Primeira | 177 | 45,76 FPS | 24,42 FPS | 36,89 ms | 76,90 ms | 9 |
+| Repetição | 176 | 36,97 FPS | 20,80 FPS | 45,26 ms | 82,19 ms | 48 |
+
+Os dois piores quadros registraram respectivamente 51,9 ms e 53,3 ms de trabalho e espera associados às listas de comandos, com 0 ms de espera explícita por compilação de pipeline. A segunda partida teve menos FPS. As condições de CPU de outros programas ainda não eram registradas pelo motor nessas partidas. Uma medição de fila isolada não permite concluir qual componente limitou a execução.
+
+## Referência da 0.9.0 Beta
+
+### Como interpretar
 
 Estes resultados vêm de um único PC com GeForce RTX 4090, driver 621.47, Core i9-14900K, 32 GiB de RAM, Windows 11 x64 e monitor de 2560 × 1440 a 170 Hz. A comparação de FSR e DLSS usa o mesmo adaptador. **A RX 7600 ainda precisa de medições próprias.** Nenhum desses números foi usado como promessa de desempenho na Radeon.
 

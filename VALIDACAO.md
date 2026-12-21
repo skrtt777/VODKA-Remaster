@@ -1,4 +1,4 @@
-# Dimas Vodka 0.9.1 Beta • testes e limites
+# Dimas Vodka 0.9.2 RC • testes e limites
 
 [Como começar](README.md) · [Resultados na RTX 4090](RESULTADOS.md) · [Plano da 1.0](ROADMAP.md) · [Reproduzir os testes](DESENVOLVIMENTO.md)
 
@@ -45,6 +45,41 @@ Abra **Meu PC → Última partida → Detalhes**. Uma leitura confirma acesso a 
 - O histórico de sessões recentes usa a faixa P20 a P80 para estimar a mesma configuração. Na ausência de dados compatíveis, o painel explica quando usa uma projeção. A simulação inicial usa fatores hipotéticos. Não serve como benchmark da RX 7600.
 - O relatório separa a última leitura do motor, que pode incluir menus, da última amostra válida em jogo. Se o processo terminar no limite de suspensão, há um aviso. Em caso de falha, volte ao modo seguro.
 
+### CPU e carga alta
+
+O indicador **CPU média** calcula, nas janelas válidas da campanha em primeiro plano, o percentual de tempo ocupado em todos os processadores lógicos. **Jogo** representa o processo do motor. **Outros** é a diferença para o total ocupado e inclui o trabalho do sistema. Nenhum programa externo é identificado. Cada trecho contribui proporcionalmente à sua duração. A barra desaparece se não houver leituras coerentes. No Windows, [GetSystemTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getsystemtimes) pode se limitar ao grupo atual de processadores. Por isso a coleta só funciona com um único grupo. [GetProcessTimes](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-getprocesstimes) fornece os tempos do processo.
+
+A linha **Carga alta** precisa de pelo menos cinco janelas de campanha em primeiro plano. Conta janelas completas de 4 a 6,5 segundos com média a partir de 3.000 chamadas de desenho por quadro, inclusive com compilação ou descartes. A primeira janela, carregamentos, menus e trocas de foco ficam fora. O relatório registra os trechos com pipelines em construção e as chamadas sem pipeline pronto. A coincidência desses sinais com uma queda de FPS, por si só, não identifica sua causa.
+
+| Leitura | Como interpretar |
+|---|---|
+| Carga alta | Mediana dos FPS de base no quinto das janelas com mais chamadas de desenho por quadro, arredondado para cima. Essa contagem indica trabalho de desenho, sem contar diretamente os objetos visíveis. |
+| Pior trecho | Menor média de FPS de base entre todas as janelas usadas nessa análise. |
+| 1% low | Média dos tempos do 1% de intervalos de base mais lentos, convertida em FPS. A conta usa pelo menos 100 intervalos e arredonda o tamanho do grupo para cima. Um traço indica ausência de dados suficientes ou completos. |
+| Maior intervalo | Duração em milissegundos do pior intervalo de base dessas janelas. Não inclui o tempo de carregamento inicial. |
+
+Os resultados dos três perfis e as estimativas continuam seguindo o critério de calibração mais restrito. Para comparar partidas, mantenha a rota, o horário, o clima e o perfil. Confira se o percentual de **Outros** foi parecido. Quedas concentradas em uma esquina podem aparecer no **1% low** mesmo quando a mediana quase não muda.
+
+### Reaproveitar a busca de shaders
+
+Em **Perfis → Preparar shaders**, a primeira busca pode criar um índice local de arquivos sem shaders. A partir da próxima busca, o motor pode evitar a leitura de arquivos NTFS de 1 MiB a 2 GiB quando a identidade e os metadados permanecem iguais. O número de GiB economizados no painel indica a soma dos tamanhos desses arquivos. O resultado da preparação informa separadamente os shaders em cache, novos e ignorados.
+
+O índice contém apenas identificadores derivados dos [dados do arquivo e do volume](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_id_info), tamanho, atributos e [horários de criação, escrita e alteração](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_basic_info), com verificação de integridade. Arquivos com qualquer shader, inclusive duplicado, passam novamente pela busca. Uma leitura parcial, acesso concorrente de gravação ou metadados insuficientes não geram uma nova entrada. Se o índice estiver ausente ou corrompido, a busca começa do zero.
+
+Use **Reler todos os arquivos** se houver dúvida depois de substituir ou restaurar arquivos. Essa opção ignora o índice de busca sem excluir shaders e pipelines compatíveis. O tempo de busca e o tempo de trabalho dos compiladores podem se sobrepor. Uma busca mais curta pode reduzir a espera antes de jogar. O FPS durante a campanha depende de medições próprias.
+
+### Memória de vídeo em jogo
+
+Em **Meu PC → Última partida**, confira a barra de VRAM. Cada leitura compara o uso local do processo com o orçamento que o Windows concedeu a ele naquele instante. O maior percentual e o pico de uso podem ocorrer em momentos diferentes. O [DXGI da Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/dxgi1_4/ns-dxgi1_4-dxgi_query_video_memory_info) explica a diferença entre esse orçamento e o consumo. O total físico da placa aparece separadamente em **Meu PC**.
+
+- **Pico** indica a maior leitura aceita. A medição é periódica e pode perder variações breves.
+- **Margem mínima** é a menor diferença entre orçamento e uso do mesmo instante. Valor negativo indica quanto o jogo passou do orçamento. Um aplicativo aberto em segundo plano também pode mudar esse orçamento.
+- **Amarelo** indica que pelo menos uma leitura atingiu de 90% a 100% do orçamento. É uma referência do painel. **Rosa** indica que o consumo ultrapassou o orçamento. Se perceber travadas, feche aplicativos que usam a placa ou experimente Series S em 1080p. Mude uma opção por vez e compare a mesma cena.
+- A barra fica oculta se faltarem medições válidas de uso e orçamento em campanha ativa e em primeiro plano. Em **Detalhes**, confira o número de leituras. Esses valores entram no resumo local e no relatório de estabilidade. Capacidade instalada, processador, RAM, Windows e monitor continuam opcionais no resumo.
+
+O histórico confere o nome e o driver da placa selecionada pelo motor na mesma linha do registro. Diferenças aparecem na última partida. São excluídas das previsões e dos três testes de perfil, assim como medições com foco ou estado de jogo ausentes nas versões com acompanhamento.
+
+
 ## O que foi verificado
 
 A tabela abaixo mantém as referências da 0.9.0. As seções seguintes detalham as mudanças e os ensaios de cada versão.
@@ -59,6 +94,20 @@ A tabela abaixo mantém as referências da 0.9.0. As seções seguintes detalham
 | Mods | Instalação, ativação combinada, seleção de versões, dependências, conflito, assinatura, caminhos inválidos e geração de tema RGB. Dois pacotes de dados de exemplo. Mods nativos desconhecidos requerem revisão própria. |
 | Instalação e atualização | Ensaios local e online com os arquivos públicos. Migração 0.5.6 → 0.5.7 com sete arquivos, 202.818 bytes. Para entrar na beta, a instalação de teste reaproveitou 215 arquivos e transferiu 32 mais o script de instalação, 13.277.061 bytes. Os tamanhos dependem dos arquivos existentes. Foram validados os caminhos com e sem cópia de progresso. Ensaio da migração com dados fictícios e rejeição de índice alterado, cancelamento, trecho inválido e versão anterior. |
 | Gráficos | A seleção de GPU considera o adaptador físico usado na última partida. As telas do guia e de recursos foram exercitadas com RX 7600, RTX 3060, RTX 4090 e RTX 5090 simuladas, inclusive com testes de componentes ausentes. A existência da biblioteca não comprova que o recurso ficou ativo. |
+
+### Candidata 0.9.2
+
+A compilação partiu de uma cópia limpa do código base com o patch da candidata aplicado. A comparação verificou 41 arquivos do motor. A suíte do executável passou em 206 testes e manteve dois casos desativados. As seleções de GPU e de campanha passaram em 35 e 95 testes. O painel foi exercitado em Series S e X, com placas simuladas e sem vídeo de abertura. As 12 aberturas e fechamentos do F4 no ambiente descartável são testes de processo, separados das partidas de estabilidade.
+
+A leitura do [ensaio de preparação](RESULTADOS.md#preparação-repetida-na-092-rc) separa o custo da busca do total de trabalho no driver. Os testes incluem troca e regravação de arquivos do mesmo tamanho, índice corrompido, compartilhamento de escrita, candidatos duplicados, fila interrompida e leitura curta. O relatório de carga foi comparado em PowerShell e Python com dados de teste e com uma gravação de 46.376 intervalos de base.
+
+Em duas execuções de investigação o encerramento aguardou até oito segundos, uma vez durante a abertura e outra depois de jogar. A primeira rotina de suspensão continuou sem concluir. A fila de gravações aceitas terminou sem falhas. A versão distribuída mantém o prazo normal. Antes de sair, salve dentro da campanha e aguarde o término da gravação.
+
+Partindo da beta 0.9.1, a atualização incremental usou oito arquivos e cerca de 12,1 MB. A migração pelo canal principal reaproveitou 215 arquivos e precisou de aproximadamente 13,3 MB incluindo o instalador da beta. Os testes conservaram os 15 arquivos pessoais de referência e os dados das duas instalações de laboratório. Foram recusados índice inválido, conteúdo adulterado, versão anterior e destino já ocupado.
+
+No primeiro ensaio em Series X com a 0.9.2, a RTX 4090 usou DLSS Qualidade, saída 2560 × 1440, Reflex ativo e geração de quadros desligada. Entre 90 e 290 segundos, 39 janelas de carga alta tiveram mediana de 36,54 FPS de base, 1% low de 23,47 FPS e três intervalos acima de 50 ms. O registro não acusou bloqueio de compilação nesse trecho. A mediana das leituras de uso da GPU foi 93%. O teste é curto e fica fora da calibração.
+
+Em 65 janelas de campanha, o sensor interno e um segundo processo que leu os tempos do Windows estimaram médias de 47,30% e 47,27% de CPU para o jogo. Para as demais tarefas, as duas médias foram de 25,27%. As coletas começaram em instantes diferentes. Com as leituras externas ponderadas pelo tempo de sobreposição, a diferença absoluta média por janela foi de 0,87 e 0,56 ponto percentual, respectivamente.
 
 ### Tempo real de campanha na 0.9.1
 

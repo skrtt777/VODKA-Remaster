@@ -158,7 +158,9 @@ def read_runtime(upstream: Path) -> dict[str, Entry]:
                "return When::Start(", "!live && self.def.target.in_block()",
                "put(block, o.def.target, v)", "apply_draw_scale(block, &s.opts, Some(scale))"]),
         (bridge, ["parse(opt.def, &text)", "change::dispatch(", "opt.env.is_some()", "opt.def.at_launch()"]),
-        (change, ["match opt.when(s.live)", "ours(def,", "opt.queued = Some(to)", "When::Start(why)"]),
+        (change, ["let when = opt.when(s.live);", "if dimas_profile_change(def.target, when)",
+                  "DIMAS_SETTINGS_V1 live_profile_changed=1", "match when {", "ours(def,",
+                  "opt.queued = Some(to)", "When::Start(why)"]),
     ):
         for pattern in patterns:
             require(pattern in source, f"Revisar a aplicação das opções no motor com remaster.patch: {pattern}")

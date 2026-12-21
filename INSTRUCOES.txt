@@ -1,10 +1,14 @@
-Dimas Vodka 0.9.1 Beta • Windows x64
+Dimas Vodka 0.9.2 RC • Canal beta • Windows x64
 
 1. Feche o jogo. Abra Dimas-Vodka.exe e confirme a instalação.
 2. Se precisar localizar a campanha, selecione game_scarlett_master.exe na pasta Game\game da sua cópia compatível. Se mudar de pasta, use Meu PC → Localizar jogo.
 3. Se a instalação anterior for encontrada, você pode copiar os saves. A beta usa uma pasta própria. Os novos saves não são enviados à versão anterior.
 4. Abra Dimas Vodka Beta na área de trabalho. Abra Guia, confira a placa, clique em Usar recomendado e depois em Jogar campanha.
 5. Aguarde os shaders. Pode haver mais de uma etapa. Na tela do jogador, use Enter ou A no controle com os comandos padrão. Use F4 durante a partida. As opções com seta circular passam a valer na próxima abertura.
+
+Na primeira abertura, aguarde a contagem avançar. Se quiser preparar os shaders antes de jogar, use Perfis → Preparar shaders → Equilibrada. A busca pode reutilizar arquivos grandes sem shaders que continuam iguais. Marque Reler todos os arquivos para refazer a busca. Não é necessário marcar essa opção toda vez.
+
+Em Meu PC → Última partida, Carga alta mostra os FPS de base nos trechos com mais chamadas de desenho. Pior trecho é a menor média de cerca de cinco segundos. O 1% low usa os quadros mais lentos e precisa da gravação dos tempos de quadro.
 
 Para testar a RX 7600 ou GeForce RTX, faça o mesmo trajeto nas três opções de teste em Perfis. Mantenha a janela em primeiro plano, feche o F4 e saia normalmente após cada teste. Em Meu PC, confira se os três testes aparecem e clique em Exportar resumo. Nenhum relatório é enviado automaticamente. Os FPS com geração são uma estimativa até existir histórico compatível.
 

@@ -20,7 +20,19 @@ function Get-PreparationProgress([string]$text,[string]$log,[bool]$done,[int]$co
             $status.message="$count de $total shaders   ·   $($status.percent)%"
             if($count -eq $total){$status.message='Conferindo o cache…'}
         }
-    }elseif($text -match 'containers\s+scanning'){$status.message='Lendo arquivos. A primeira verificação pode demorar.'}
+    }elseif($text -match 'containers\s+scanning'){
+        $status.message='Lendo arquivos. A primeira verificação pode demorar.'
+        $read=[regex]::Matches($text,'(?m)^containers\s+scanning for shaders \(files scanned: (\d{1,9}), unique shaders: (\d{1,9}), processed: (\d{1,9})\)\s*$')
+        if($read.Count){
+            $last=$read[$read.Count-1].Groups
+            $status.files=[int]$last[1].Value
+            $status.found=[int]$last[2].Value
+            $status.processed=[int]$last[3].Value
+            if($status.processed -le $status.found){
+                $status.message=('Busca em andamento   ·   {0:N0} arquivos   ·   {1:N0} shaders encontrados   ·   {2:N0} processados' -f $status.files,$status.found,$status.processed)
+            }
+        }
+    }
     if(!$done){return $status}
     if($cancelled){$status.kind='cancelled';$status.message='Preparação interrompida. Inicie novamente para aproveitar o cache compatível.';return $status}
     if($code -ne 0 -or $text -notmatch '(?m)^prepared\s+(\d{1,9})/(\d{1,9}) shaders'){
@@ -39,6 +51,30 @@ function Get-PreparationProgress([string]$text,[string]$log,[bool]$done,[int]$co
         $status.percent=100;$status.kind='ok'
         $status.message="Preparação concluída   ·   $good shaders   ·   100%"
     }
+    if($status.kind -in 'ok','partial'){
+        $details=@()
+        if($text -match '(?m)^timing\s+wall_ms=(\d{1,10}) scan_ms=(\d{1,10})(?:\s|$)'){
+            $status.wallMs=[long]$Matches[1]
+            $status.scanMs=[long]$Matches[2]
+            $details+=('Busca em {0:N1} s' -f ($status.scanMs/1000.0))
+        }
+        if($text -match '(?m)^scan_cache\s+reused=(\d{1,9}) bytes=(\d{1,18}) indexed=\d+ refresh=(true|false) saved=(true|false)\s*$'){
+            $status.reused=[long]$Matches[1]
+            $status.readSaved=[long]$Matches[2]
+            $status.refresh=$Matches[3] -eq 'true'
+            $status.indexSaved=$Matches[4] -eq 'true'
+            if($status.reused -gt 0){$details+=('{0:N2} GiB de leitura evitada' -f ($status.readSaved/1GB))}
+            elseif($status.refresh){$details+='Releitura solicitada'}
+            if(!$status.indexSaved){$details+='Índice não salvo'}
+        }
+        if($text -match '(?m)^prepared\s+\d+/\d+ shaders \((\d{1,9}) cached, (\d{1,9}) newly translated,'){
+            $status.cached=[long]$Matches[1]
+            $status.newShaders=[long]$Matches[2]
+            $details+=('{0:N0} em cache' -f $status.cached)
+            if($status.newShaders){$details+=('{0:N0} novos' -f $status.newShaders)}
+        }
+        if($details.Count){$status.message+=[Environment]::NewLine+($details -join '   ·   ')}
+    }
     return $status
 }
 function Get-PreparationArguments([string]$path,[string]$model,[string]$mode,[int]$jobs){
@@ -47,7 +83,7 @@ function Get-PreparationArguments([string]$path,[string]$model,[string]$mode,[in
     $folder=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($path))
     return 'prepare-shaders "'+$folder+'" --console '+$model+' --prepare-mode '+$mode+' --jobs '+$jobs
 }
-function Start-ShaderJob($o,[string]$mode){
+function Start-ShaderJob($o,[string]$mode,[bool]$recheck=$false){
     $lock=Lock-Local $PSScriptRoot update
     $saveLock=$null
     try{
@@ -61,6 +97,7 @@ function Start-ShaderJob($o,[string]$mode){
         foreach($k in 'LARP_FRAME_GENERATION','LARP_FRAME_GENERATOR','LARP_DISPLAY_MODE','LARP_UPSCALER_SCALE','LARP_UPSCALER','REMASTER_PANEL_DIR','REMASTER_FRAME_CSV','LARP_MODS_DIR','LARP_MODS'){$settings[$k]=$null}
         if($settings.LARP_FRAME_RATE -ne '1000'){$settings.LARP_FRAME_RATE=$null}
         $settings.LARP_NO_MODS='1'
+        $settings.REMASTER_SCAN_RECHECK=if($recheck){'1'}else{$null}
         $outFile=Get-LocalPath $PSScriptRoot 'resultados/preparo.txt'
         $logFile=Get-LocalPath $PSScriptRoot 'resultados/preparo.log'
         $before=@{}
@@ -87,6 +124,7 @@ function Initialize-ShaderControls {
     $script:prepNote=$win.FindName('PrepareNote')
     $script:prepBar=$win.FindName('PrepareBar')
     $script:prepMode=$win.FindName('PrepareMode')
+    $script:prepRecheck=$win.FindName('PrepareRecheck')
     $script:prepTimer=[Windows.Threading.DispatcherTimer]::new()
     $prepTimer.Interval=[timespan]::FromMilliseconds(850)
     $prepMode.ItemsSource=@('Rápida','Equilibrada','Completa')
@@ -116,10 +154,13 @@ function Initialize-ShaderControls {
                 $prepButton.Content='Salvar e preparar'
                 $prepButton.IsEnabled=$true
                 $prepMode.IsEnabled=$true
+                $prepRecheck.IsEnabled=$true
                 foreach($id in 'Play','Save','OnceClean','BrowseGame'){$win.FindName($id).IsEnabled=$true}
                 $win.FindName('Play').Content='Jogar campanha   ›'
                 if($info.kind -eq 'failed'){$prepNote.Foreground='#FFBA8D'}else{$prepNote.Foreground='#B8F0EE'}
-            }else{$win.FindName('Play').Content="Shaders   $($info.percent)%"}
+            }elseif($info.percent){
+                $win.FindName('Play').Content="Shaders   $($info.percent)%"
+            }else{$win.FindName('Play').Content='Buscando shaders…'}
         }catch{$prepNote.Text="Preparando. Não foi possível ler o andamento. $($_.Exception.Message)"}
     })
     $prepButton.Add_Click({
@@ -142,10 +183,11 @@ function Initialize-ShaderControls {
             if([Windows.MessageBox]::Show($win,$text,'Dimas Vodka','YesNo','Question') -ne 'Yes'){return}
             Invoke-Options $true
             if(!$script:saveSucceeded){return}
-            $script:prep=Start-ShaderJob (Get-FormProfile) $mode
+            $script:prep=Start-ShaderJob (Get-FormProfile) $mode ([bool]$prepRecheck.IsChecked)
             $prepTimer.Start()
             $prepButton.Content='Interromper'
             $prepMode.IsEnabled=$false
+            $prepRecheck.IsEnabled=$false
             $prepNote.Foreground='#B8F0EE'
             $prepNote.Text='Iniciando a preparação…'
             $prepBar.IsIndeterminate=$true

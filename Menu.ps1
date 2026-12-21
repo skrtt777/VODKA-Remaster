@@ -29,7 +29,7 @@ $script:settingsStamp=Get-SettingsStamp
 $script:restoreDefaults=$false
 $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
 [xml]$layout=@"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka $appVersion · Beta" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka $appVersion RC · Canal beta" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
 <Window.Resources>
  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#F2F5FC"/></Style>
  <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#D4CFE6"/><Setter Property="Margin" Value="0,0,0,7"/></Style>
@@ -141,7 +141,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
    <StackPanel VerticalAlignment="Center" Margin="159,0,0,0">
     <TextBlock FontFamily="Segoe UI Black" FontSize="34" Text="DIMAS VODKA"/>
     <StackPanel Orientation="Horizontal" Margin="2,6,0,0">
-     <TextBlock Text="BETA  $appVersion" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+     <TextBlock Text="RC  $appVersion" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
      <Button Name="UpdateButton" Content="Verificar atualização" FontSize="12" Padding="13,0" Margin="16,0,0,0" Height="30" Foreground="#6EFAFA" Background="#241937"/>
     </StackPanel>
    </StackPanel>
@@ -258,11 +258,12 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
       <Border Background="#142333" CornerRadius="10" Padding="14,12" Margin="0,12,0,2">
        <StackPanel>
         <TextBlock Text="Preparar shaders   ·   Opcional" FontWeight="SemiBold" FontSize="15" Foreground="#6BEDE8"/>
-        <TextBlock Text="Antes de jogar ou após trocar o driver, você pode preparar o cache. A opção rápida traduz os shaders. A completa também testa as etapas gráficas e pode levar bastante tempo." Foreground="#CCC5DB" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,4,0,8"/>
+        <TextBlock Text="Rápida traduz os shaders. Equilibrada também prepara cálculos e efeitos usados em partidas anteriores. Completa testa todas as etapas compatíveis e pode demorar." Foreground="#CCC5DB" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,4,0,8"/>
         <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
          <ComboBox Name="PrepareMode" AutomationProperties.Name="Modo de preparação"/>
          <Button Name="Prepare" Grid.Column="2" Background="#205261" Foreground="#AEFFFD" Content="Salvar e preparar" Height="42"/>
         </Grid>
+        <CheckBox Name="PrepareRecheck" Foreground="#E2E1F8" FontSize="13" Margin="0,11,0,0" Content="Reler todos os arquivos" ToolTip="Refaz a busca de shaders em todos os arquivos elegíveis. O cache de shaders compatíveis é preservado."/>
         <ProgressBar Height="5" Foreground="#56EAF6" Background="#27364A" BorderThickness="0" Name="PrepareBar" Margin="0,12,0,6" Minimum="0" Maximum="100"/>
         <TextBlock Name="PrepareNote" Text="Use o mesmo perfil de console da partida." Foreground="#B8F0EE" TextWrapping="Wrap" FontSize="13" LineHeight="19"/>
         <TextBlock Style="{StaticResource Label}" Text="Carregamento ao iniciar a partida" Margin="0,12,0,7"/>
@@ -363,6 +364,55 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
        <Button Name="ShowSession" Content="Detalhes   ▾" DockPanel.Dock="Right" FontSize="13" Background="#3D2A4C" Padding="13,0" Height="32" Margin="8,0,0,0"/>
        <TextBlock Name="SessionLine" Foreground="#DAD7E9" TextWrapping="Wrap" FontSize="13" LineHeight="19" VerticalAlignment="Center"/>
       </DockPanel>
+      <StackPanel Name="CpuLoad" Visibility="Collapsed" Margin="0,10,0,2" ToolTip="Tempo médio de processador em jogo. Outros inclui o Windows e os demais aplicativos. Não identificamos esses programas.">
+       <Grid Margin="0,0,0,5">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock Name="CpuTotal" FontWeight="SemiBold" TextWrapping="Wrap" Foreground="#F0ECFC" FontSize="13"/>
+        <TextBlock Name="CpuGame" Grid.Column="1" Margin="10,0" Foreground="#65F2F0" FontSize="13"/>
+        <TextBlock Name="CpuOther" Grid.Column="2" Foreground="#D3AEFF" FontSize="13"/>
+       </Grid>
+       <Border Background="#433553" Height="5" CornerRadius="2.5" ClipToBounds="True">
+        <Grid>
+         <Grid.ColumnDefinitions>
+          <ColumnDefinition Name="GameTime" Width="0*"/>
+          <ColumnDefinition Name="OtherTime" Width="0*"/>
+          <ColumnDefinition Name="FreeTime" Width="100*"/>
+         </Grid.ColumnDefinitions>
+         <Border Grid.Column="0" Background="#65F2F0" CornerRadius="2.5,0,0,2.5"/>
+         <Border Grid.Column="1" Background="#D3AEFF" CornerRadius="0,2.5,2.5,0"/>
+        </Grid>
+       </Border>
+      </StackPanel>
+      <StackPanel Name="VideoMemory" Visibility="Collapsed" Margin="0,11,0,1" ToolTip="O orçamento de memória varia durante o jogo. A barra mostra a maior proporção usada em uma mesma leitura da campanha em primeiro plano. Veja os valores em Detalhes.">
+       <Grid Margin="0,0,0,6">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <TextBlock Name="VideoPeak" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="13" Foreground="#F0ECFC"/>
+        <TextBlock Grid.Column="1" Name="VideoFraction" VerticalAlignment="Center" Margin="8,0,0,0" FontWeight="SemiBold" FontSize="13" Foreground="#65F2F0"/>
+       </Grid>
+       <Border Background="#433553" Height="5" CornerRadius="2.5">
+        <Border Name="VideoGauge" Background="#65F2F0" CornerRadius="2.5" RenderTransformOrigin="0,0.5"><Border.RenderTransform><ScaleTransform ScaleX="0"/></Border.RenderTransform></Border>
+       </Border>
+       <TextBlock Name="VideoTip" TextWrapping="Wrap" FontSize="12" LineHeight="18" Margin="0,5,0,0" Foreground="#C8C1D8"/>
+      </StackPanel>
+      <StackPanel Name="HeavyView" Visibility="Collapsed" Margin="0,10,0,0">
+       <Border Background="#423555" Height="1" Margin="0,0,0,8"/>
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <StackPanel ToolTip="Mediana dos FPS de base nos 20% dos trechos com mais chamadas de desenho. Inclui momentos com pipelines em construção.">
+         <TextBlock Text="CARGA ALTA" FontSize="11" FontWeight="SemiBold" Foreground="#CBC5DB"/>
+         <TextBlock Name="HeavyDense" FontSize="16" FontWeight="SemiBold" Foreground="#76ECE5" Margin="0,2,0,0"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" ToolTip="Menor média de FPS de base em um trecho de aproximadamente cinco segundos.">
+         <TextBlock Text="PIOR TRECHO" FontSize="11" FontWeight="SemiBold" Foreground="#CBC5DB"/>
+         <TextBlock Name="HeavyWorst" FontSize="16" FontWeight="SemiBold" Foreground="#F1EAFF" Margin="0,2,0,0"/>
+        </StackPanel>
+        <StackPanel Grid.Column="2" ToolTip="FPS calculado pela duração média do 1% de quadros de base mais lentos. Requer a gravação dos intervalos.">
+         <TextBlock Text="1% LOW" FontSize="11" FontWeight="SemiBold" Foreground="#CBC5DB"/>
+         <TextBlock Name="HeavySlow" FontSize="16" FontWeight="SemiBold" Foreground="#FFC899" Margin="0,2,0,0"/>
+        </StackPanel>
+       </Grid>
+       <TextBlock Name="HeavyHint" TextWrapping="Wrap" FontSize="12" LineHeight="18" Foreground="#D4CDE4" Margin="0,4,0,0"/>
+      </StackPanel>
       <TextBlock Name="SessionNotice" Foreground="#FFCC93" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,7,0,0" Visibility="Collapsed"/>
      </StackPanel>
      <TextBlock Name="SessionReport" Foreground="#BFF4F2" TextWrapping="Wrap" FontSize="13" LineHeight="21" Text="Procurando registros locais…"/>

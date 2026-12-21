@@ -1,6 +1,6 @@
-# Dimas Vodka 0.9.1 Beta
+# Dimas Vodka 0.9.2 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v0.9.1-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v0.9.2-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e clique em **Verificar atualização** no painel. Salve as opções antes de confirmar. O programa busca apenas o que mudou.
 
@@ -42,6 +42,27 @@ O instalador não tem certificado Authenticode. Baixe pela página desta versão
 Em **Guia → Recursos da placa**, veja as opções para AMD e NVIDIA. O painel confere a GPU e os componentes locais. Confira em **Meu PC → Última partida → Detalhes** o que o motor conseguiu aplicar. Se usar uma RTX 30, experimente **Personalizado**, escolha **DLSS Qualidade** e teste **AMD FSR 2×**. Essa combinação funcionou na RTX 4090 do teste, com [48,18 FPS de base e 91,88 FPS de saída do motor](RESULTADOS.md#comparação-em-1080p). Na RTX 30 o resultado ainda precisa de confirmação.
 
 **Quadros gerados dependem da GPU, do driver e da ativação durante a partida.** O painel mostra a estimativa separada dos FPS renderizados. O histórico só usa amostras compatíveis. A saída do motor pode diferir do que apareceu no monitor. O modo de renderização neural DLSS 5 é experimental e depende de RTX 50 e biblioteca verificada, ausente no pacote. Confira a [matriz de validação](VALIDACAO.md).
+
+### Se o jogo demorar ou der travadas
+
+1. Em **Perfis**, role até **Preparar shaders**. Para antecipar parte do trabalho, escolha **Equilibrada** e clique em **Salvar e preparar**. O painel mostra o tempo de busca e o que já estava em cache. Deixe **Reler todos os arquivos** desmarcado nas próximas vezes, salvo se quiser conferir a busca.
+2. Entre na campanha, mantenha o jogo em primeiro plano e passe por uma área movimentada. Se quiser ver o **1% low**, mantenha a gravação dos intervalos ligada.
+3. Depois de sair, abra **Meu PC → Última partida**. Compare **Carga alta**, **Pior trecho** e **1% low**. Use **Detalhes** para conferir pausas, memória de vídeo e compilação durante o trajeto. [Entenda os números](VALIDACAO.md#cpu-e-carga-alta).
+
+<details>
+<summary>Ver onde ficam a busca de shaders e os resultados da partida</summary>
+
+**Perfis → Preparar shaders**
+
+![Opção Reler todos os arquivos e resumo do cache](docs/preparo.png)
+
+**Meu PC → Última partida**
+
+![Barras de CPU e de memória de vídeo com os FPS dos momentos mais pesados](docs/carga.png)
+
+*Exemplos da interface com dados simulados. Consulte os [ensaios na RTX 4090](RESULTADOS.md) para ver as medições reais.*
+
+</details>
 
 ### Como ajudar nos testes
 

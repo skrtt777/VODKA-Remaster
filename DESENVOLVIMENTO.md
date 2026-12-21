@@ -4,7 +4,7 @@ O projeto deriva do [VODKA de skuza e colaboradores](https://github.com/skuza-os
 
 ## Reproduzir a compilação
 
-Use Windows x64, Git, Python 3, Rust MSVC, Visual Studio Build Tools com C++, Windows SDK, Windows PowerShell 5.1 e .NET Framework 4.8. A compilação Rust usa o arquivo de dependências travado. Faça tudo em uma pasta de desenvolvimento separada da instalação que usa para jogar.
+Use Windows x64, Git, Python 3.11 ou mais recente, Rust MSVC, Visual Studio Build Tools com C++, Windows SDK, Windows PowerShell 5.1 e .NET Framework 4.8. A compilação Rust usa o arquivo de dependências travado. Faça tudo em uma pasta de desenvolvimento separada da instalação que usa para jogar.
 
 ~~~powershell
 git clone --branch beta https://github.com/skrtt777/VODKA-Remaster.git
@@ -33,6 +33,8 @@ python -B -X utf8 teste_metricas.py
 .\tests\inicio.ps1
 .\tests\graficos.ps1
 .\tests\desempenho.ps1
+.\tests\memoria.ps1
+.\tests\carga.ps1
 .\tests\estabilidade.ps1
 .\tests\transacao.ps1
 .\tests\mods.ps1
@@ -55,8 +57,8 @@ Use `Arquivos/runtime` do ZIP obtido com `--fontes` como origem de `runtime`. Co
 
 ~~~powershell
 python -X utf8 Empacotar.py
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.9.1.zip -Teste
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.9.1.zip
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.9.2.zip -Teste
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.9.2.zip
 ~~~
 
 O instalador de teste usa um arquivo de marcação local no lugar do jogo. A abertura do F4 tem um ensaio com processos descartáveis e sem janela. Para a partida, o F4 confirma que o processo corresponde ao motor da sua própria instalação com [QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew). Isso evita depender de [MainModule](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.mainmodule?view=netframework-4.8.1) durante o carregamento.
@@ -65,7 +67,7 @@ Se o motor, `runtime` e `motores` estiverem em outra raiz, defina `REMASTER_BUIL
 
 ## Atualização incremental
 
-A versão publicada é numérica dentro do aplicativo. A beta usa a tag `v0.9.1-beta`, com o arquivo `Dimas-Vodka.exe`. O índice da ramificação `beta` contém os intervalos comprimidos e hashes dos arquivos de programa e de `Instalar.ps1`. A 0.5.7 valida o índice, reaproveita arquivos idênticos e baixa as diferenças. O instalador verificado recebe `-SomenteNova` e não altera uma beta já instalada. O canal `main` continua separado. Os perfis, mods locais, controles, saves e caches não entram no índice.
+A versão publicada é numérica dentro do aplicativo. A beta usa a tag `v0.9.2-beta`, com o arquivo `Dimas-Vodka.exe`. O índice da ramificação `beta` contém os intervalos comprimidos e hashes dos arquivos de programa e de `Instalar.ps1`. A 0.5.7 valida o índice, reaproveita arquivos idênticos e baixa as diferenças. O instalador verificado recebe `-SomenteNova` e não altera uma beta já instalada. O canal `main` continua separado. Os perfis, mods locais, controles, saves e caches não entram no índice.
 
 O mantenedor gera o índice com `Assinar-Versao.ps1 -Pacote` usando a chave não exportável instalada. Confira a identidade pública e o arquivo da versão antes de publicar o índice. Para a simulação de atualização, mantenha o EXE, o índice e o código da mesma compilação no diretório de trabalho. Use `.\tests\atualizacao.ps1 -Anterior CAMINHO` com o pacote anterior extraído e `-Online` após publicar. O teste usa arquivos pessoais fictícios.
 
@@ -97,3 +99,11 @@ O [SDL 3.4.20](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.20) é
 O código do motor segue [GPL-3.0-or-later](LICENSE). O cabeçalho do [AMD Anti-Lag 2 SDK](https://github.com/GPUOpen-LibrariesAndSDKs/AntiLag2-SDK/tree/390aa4a8c8655d0ae6e90079db2c85e103a96da3) acompanha a licença do fornecedor. Confira a cópia em `runtime/licenses/AMD-AntiLag2-LICENSE.txt`. Os componentes AMD, NVIDIA, Direct3D e os demais recursos têm suas próprias licenças e avisos incluídos no pacote. A distribuição não inclui os componentes opcionais de renderização neural, Ray Reconstruction ou Frame Warp.
 
 [Voltar ao painel](README.md) · [Formato de mods](MODS.md)
+
+Se compilar o motor em um segundo checkout limpo, confirme que os arquivos coincidem com a base e o patch. Defina `REMASTER_COMPILATION_ROOT` com a pasta real que contém `.larp-root` antes de executar `Empacotar.py`. O empacotador normaliza o caminho de compilação do Cargo na cópia de distribuição e recusa caminhos locais residuais em UTF-8 ou UTF-16.
+
+## Conferir a busca de shaders
+
+Mantenha console, driver e modo de preparação iguais. Faça uma passagem com **Reler todos os arquivos** ativado, repita com a caixa desmarcada e faça uma terceira conferência com a releitura ativada. Copie o arquivo `resultados/preparo.txt` para outro nome entre as passagens. Compare `prepared`, `canaries`, `pipelines`, `scan_cache` e `timing`. A versão de linha de comando usa `REMASTER_SCAN_RECHECK=1` para ignorar o índice de busca. Os milissegundos de `shader_worker_ms` e `pipeline_worker_ms` são somas de tempos em tarefas paralelas. Use `wall_ms` para a duração dessa etapa do motor e o relógio do painel para o tempo total.
+
+O índice `runtime/cache/dimas-empty-files-v1.bin` só afeta a descoberta local. A seleção de arquivos respeita o limite do leitor. O mecanismo exige uma leitura completa e estável sem emitir nenhum candidato. O teste de arquivo substituído inclui uma regravação do mesmo tamanho com restauração da última data de escrita.
