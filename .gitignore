@@ -28,3 +28,6 @@ __pycache__/
 !Pacotes/**/dados.json
 !Catalogo/indice.json
 !Catalogo/*.zip
+!docs/guia-rx7600.png
+!docs/f4-mods.png
+!docs/f4-diagnostico.png

@@ -51,6 +51,12 @@ Fora dos três trechos, a captura da janela pelo Windows com FFmpeg coletou uma 
 | FSR Qualidade + FSR 2× | 75,71 | 76,60 |
 | FSR Qualidade sem geração | 46,92 | 44,07 |
 
+### Foco da janela
+
+Na primeira execução em Series X, 1440p, DLSS Qualidade e Reflex, a janela perdeu o foco no terceiro trecho. Os dois primeiros acumularam 293,43 e 293,30 segundos aceitos. O último reteve 192,05 segundos. Para aceitar a medição completa, exigimos ao menos 240 segundos em cada trecho de cinco minutos. A execução ficou fora da comparação.
+
+Na abertura seguinte, a janela permaneceu em segundo plano. O painel preservou a leitura mais recente para diagnóstico e mostrou um aviso. As oito janelas de jogo em segundo plano ficaram fora da calibração e dos testes comparáveis. Ambas as sessões responderam ao fechamento normal.
+
 ### Incidente de abertura do F4
 
 Na partida com FSR sem geração, o processo do painel saiu uma vez antes de registrar os atalhos. Reabri o painel durante o aquecimento. A campanha continuou respondendo. A correção posterior confirma o executável da própria instalação sem depender da lista de módulos em carregamento. A causa da exceção inicial não tinha registro de pilha. As verificações da nova versão incluem o início com o motor ainda indisponível, a saída antecipada, o limite de espera e a rejeição de outra instalação. Na partida seguinte com DLSS sem geração, o painel atualizado iniciou junto com o jogo e registrou F4 e Insert. As partidas anteriores à correção usaram o mesmo executável do motor.

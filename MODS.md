@@ -11,6 +11,18 @@
 
 O catálogo em **Ver novidades** consulta o GitHub quando solicitado. A assinatura do índice é verificada antes de aceitar as descrições de download. O tamanho e o SHA-256 do ZIP são conferidos antes da extração. **Instalar ZIP** aceita dados de terceiros sem depender desse catálogo. A verificação do conteúdo local não identifica o autor.
 
+## Conferir os mods na partida
+
+1. Aperte **F4** e escolha **Mods**. No fim da lista, procure **Ativo na sessão** ao lado do tema e do diagnóstico. Use as setas para navegar.
+2. Abra **Otimizar**. No rodapé, confira o ampliador, o gerador de quadros, P50, P95, P99 e as resoluções. A barra superior mostra **FPS base** e **FPS saída · motor**. O painel só confirma quadros extras quando o motor os registra.
+3. Para fechar, pressione **Esc**. Se o painel indicar reinício, salve o progresso e abra a campanha novamente para conferir.
+
+| Mods ativos | Diagnóstico em Otimizar |
+|---|---|
+| ![F4 com Tema Ciano e Diagnóstico de quadros ativos](docs/f4-mods.png) | ![F4 com a tecnologia FSR, tempo dos quadros, resolução e Reflex](docs/f4-diagnostico.png) |
+
+Imagens do teste de integração do F4, desenhadas fora da tela com uma campanha local em execução. A máquina tinha RTX 4090 e usava FSR 3.1.6, Series S, 1080p e limite de 40 FPS. Os valores são leituras de um instante. Confira [a metodologia e as limitações dos testes](RESULTADOS.md).
+
 ## Criar e compartilhar um tema sem programar
 
 Abra **Mods → Criar tema**, escolha uma cor e salve o ZIP. O painel oferece instalá-lo. Para mudar de tema, primeiro desmarque o tema atual e clique em **Salvar**. No outro computador, use **Instalar ZIP** e escolha o arquivo. O F4 combina a cor escolhida com tons claros e escuros para preservar a leitura do texto.

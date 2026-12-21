@@ -35,7 +35,7 @@ O instalador não tem certificado Authenticode. Baixe pela página desta versão
 | Começar na RTX 4090 | Experimente DLSS Qualidade primeiro. Depois compare DLSS 2×, DLAA e Series X, mudando uma opção por vez. |
 | Comparar S e X | No [teste em 1080p na RTX 4090](RESULTADOS.md#series-s-ou-series-x), o S atingiu 49,32 FPS e o X, 44,72 FPS. A diferença depende da placa e da cena. |
 | Recuperar após uma falha | Escolha **Perfis → Modo seguro**. A janela abre em 1080p, com limite de 30 FPS, sem FG e sem mods. |
-| Testar os mods | Abra **Mods**. Marque **Ciano noturno** e **Diagnóstico de quadros**, desmarque **Sem mods** e clique em **Salvar**. Entre no jogo e aperte **F4**. |
+| Testar os mods | Abra **Mods**. Marque **Ciano noturno** e **Diagnóstico de quadros**, desmarque **Sem mods** e clique em **Salvar**. Entre no jogo e aperte **F4**. [Veja os dois mods no painel](MODS.md#conferir-os-mods-na-partida). |
 
 Em **Guia → Recursos da placa**, veja as opções para AMD e NVIDIA. O painel confere a GPU e os componentes locais. Confira em **Meu PC → Última partida → Detalhes** o que o motor conseguiu aplicar. Se usar uma RTX 30, experimente **Personalizado**, escolha **DLSS Qualidade** e teste **AMD FSR 2×**. O resultado depende dos componentes e do driver.
 

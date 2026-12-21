@@ -75,6 +75,12 @@ O painel inclui bibliotecas para AMD FSR e NVIDIA DLSS. A [AMD descreve o FSR Up
 
 A [NVIDIA descreve o DLSS 5](https://developer.nvidia.com/blog/whats-new-for-game-developers-dlss-5-with-3d-guided-neural-rendering-nvidia-ace-updates-and-new-rtx-kit-capabilities/) para a família RTX 50. Renderização neural, Ray Reconstruction e Frame Warp dependem de componentes opcionais ausentes. Anti-Lag 2 requer validação em uma Radeon. O painel trata esses estados separadamente.
 
+### Conferência dos dois mods no F4
+
+A partida usou os pacotes `dimas-ciano` e `dimas-telemetria` 1.0.0, sem módulos nativos. Um teste de integração leu a seleção gravada, conferiu os hashes e reproduziu a abertura e o fechamento do painel em memória por dez ciclos, incluindo as nove abas. A comunicação usou o motor da partida. O F4 confirmou o tema e o diagnóstico ativos. O ajuste de opacidade foi aplicado na hora. A vinheta entrou como pendente de reinício. Ambos foram restaurados e o arquivo de configurações manteve o mesmo SHA-256.
+
+As [imagens dos dois mods](MODS.md#conferir-os-mods-na-partida) foram desenhadas pelo próprio painel durante esse teste. Os atalhos F4 e Insert foram registrados pelo programa instalado no ambiente de teste. A sequência automatizada não comprova a recepção de dez pressionamentos físicos.
+
 ### Antes da 1.0
 
 Aprovar cada placa exige dez inicializações, duas sessões de duas horas, três passagens por cena, controles físicos e testes com e sem mods. Registre travamentos, perda de dispositivo, pausas, integridade do progresso e comportamento após a atualização. Confira a apresentação em uma captura independente. Um teste de abertura, um trecho parado ou uma única medição não satisfazem o conjunto. Consulte o [protocolo completo](ROADMAP.md#protocolo-de-teste).
