@@ -39,8 +39,16 @@ Para quem vai receber os resultados, há um [comparador local para um ou dois re
 | Controles | Mapeamento de touchpad, gatilhos e alternativa XInput testados com perfis. SDL3 3.4.20 carregado pelo motor na máquina de referência. Ainda falta testar um controle físico com reconexão. |
 | Perfis e recuperação | Testes de arquivo travado, concorrência, gravação interrompida, preferência inválida, restauração, falta de espaço e reinício. As cópias de saves foram testadas em cinco pontos de interrupção da troca, com verificação de conteúdo e retorno à versão anterior. |
 | Mods | Instalação, ativação combinada, seleção de versões, dependências, conflito, assinatura, caminhos inválidos e geração de tema RGB. Dois pacotes de dados de exemplo. Mods nativos desconhecidos requerem revisão própria. |
-| Instalação e atualização | Ensaio local 0.5.6 → 0.5.7 com sete arquivos, 202.818 bytes. Para entrar na beta, a instalação de teste reaproveitou 215 arquivos e transferiu 32 mais o script de instalação, 13.277.061 bytes. Os tamanhos dependem dos arquivos existentes. Foram validados os caminhos com e sem cópia de progresso. Ensaio da migração com dados fictícios e rejeição de índice alterado, cancelamento, trecho inválido e versão anterior. |
+| Instalação e atualização | Ensaios local e online com os arquivos públicos. Migração 0.5.6 → 0.5.7 com sete arquivos, 202.818 bytes. Para entrar na beta, a instalação de teste reaproveitou 215 arquivos e transferiu 32 mais o script de instalação, 13.277.061 bytes. Os tamanhos dependem dos arquivos existentes. Foram validados os caminhos com e sem cópia de progresso. Ensaio da migração com dados fictícios e rejeição de índice alterado, cancelamento, trecho inválido e versão anterior. |
 | Gráficos | A seleção de GPU considera o adaptador físico usado na última partida. As telas do guia e de recursos foram exercitadas com RX 7600, RTX 3060, RTX 4090 e RTX 5090 simuladas, inclusive com testes de componentes ausentes. A existência da biblioteca não comprova que o recurso ficou ativo. |
+
+### Verificação da publicação
+
+Os downloads públicos dos dois instaladores conferiram com o SHA-256 das compilações. O link [principal](https://github.com/skrtt777/VODKA-Remaster/releases/latest/download/Dimas-Vodka.exe) entregou a manutenção 0.5.7 e a [prévia 0.9.0](https://github.com/skrtt777/VODKA-Remaster/releases/download/v0.9.0-beta/Dimas-Vodka.exe) ficou separada. O catálogo online passou pela validação de assinatura, download, instalação e combinação dos dois exemplos na pasta de teste.
+
+A instalação real da 0.5.6 foi conferida antes de mudar de versão. O atualizador distribuído na 0.5.6 baixou sete arquivos. O atualizador da 0.5.7 montou a beta no segundo diretório. Ao final, o conteúdo de 229 arquivos da principal e 247 da beta coincidiu com os índices de cada versão. Os arquivos de progresso foram conferidos um por um após a importação. Os atalhos apontaram para os canais correspondentes e os dois menus passaram no autoteste. A verificação executou os comandos dos atualizadores. Também houve um ensaio em pastas temporárias pela mesma chamada assíncrona usada pelos botões do painel.
+
+O código da ramificação beta passou pelo teste de métricas usando os fontes do motor extraídos do instalador público. A conferência com a árvore limpa do motor e o patch reproduziu a mesma matriz de opções.
 
 ### Preparação do cache
 

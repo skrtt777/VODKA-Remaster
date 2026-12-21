@@ -20,6 +20,7 @@ Perfil Series S com cache aquecido, sem limite de FPS e sem mods. Em Qualidade, 
 
 | Imagem e geração | FPS base | FPS de saída do motor | P99 (ms) | Segundos válidos | Quadros extras | Pausas > 50 ms |
 |---|---:|---:|---:|---:|---:|---:|
+| DLSS Qualidade sem geração | 47,98 | 47,98 | 29,20 | 874,35 | 0 | 0 |
 | DLSS Qualidade + DLSS 2× | 49,19 | 98,38 | 29,14 | 858,64 | 42.234 | 0 |
 | FSR Qualidade sem geração | 48,36 | 48,36 | 29,59 | 879,22 | 0 | 0 |
 | FSR Qualidade + FSR 2× | 48,33 | 91,35 | 29,63 | 874,02 | 37.214 | 0 |
@@ -32,13 +33,14 @@ Fora dos três trechos, a captura da janela pelo Windows com FFmpeg coletou uma 
 
 | Perfil | Mudanças/s na primeira amostra | Mudanças/s na segunda amostra |
 |---|---:|---:|
+| DLSS Qualidade sem geração | 48,16 | 44,50 |
 | DLSS Qualidade + DLSS 2× | 71,16 | 76,40 |
 | FSR Qualidade + FSR 2× | 75,71 | 76,60 |
 | FSR Qualidade sem geração | 46,92 | 44,07 |
 
 ### Incidente de abertura do F4
 
-Na partida com FSR sem geração, o processo do painel saiu uma vez antes de registrar os atalhos. Reabri o painel durante o aquecimento. A campanha continuou respondendo. A correção posterior confirma o executável da própria instalação sem depender da lista de módulos em carregamento. A causa da exceção inicial não tinha registro de pilha. As verificações da nova versão incluem o início com o motor ainda indisponível, a saída antecipada, o limite de espera e a rejeição de outra instalação.
+Na partida com FSR sem geração, o processo do painel saiu uma vez antes de registrar os atalhos. Reabri o painel durante o aquecimento. A campanha continuou respondendo. A correção posterior confirma o executável da própria instalação sem depender da lista de módulos em carregamento. A causa da exceção inicial não tinha registro de pilha. As verificações da nova versão incluem o início com o motor ainda indisponível, a saída antecipada, o limite de espera e a rejeição de outra instalação. Na partida seguinte com DLSS sem geração, o painel atualizado iniciou junto com o jogo e registrou F4 e Insert. As partidas anteriores à correção usaram o mesmo executável do motor.
 
 ### Encerramento
 
