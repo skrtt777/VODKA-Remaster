@@ -18,3 +18,6 @@ __pycache__/
 *.txt
 !versao.txt
 !INSTRUCOES.txt
+!Padrao/*.ini
+!logo.png
+!tema.png

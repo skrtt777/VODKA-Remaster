@@ -159,7 +159,7 @@ sealed class Painel : Form {
     if(samples<20){Status("Teste incompleto","Poucas leituras de FPS. Repita com o jogo em foco.","FFD790");return;}
     previous=latest;latest=(sum/samples).ToString("0.0")+" / "+low.ToString("0")+" FPS";
     Log("Teste 30 s: "+latest+" / "+samples+" amostras / "+Priority());
-    if(Changes().Count==0&&!needsRestart&&!unconfirmed)Status("Teste concluído","Média e mínima na aba Otimizar.","81E9DA");
+    if(Changes().Count==0&&!needsRestart&&!unconfirmed)Status("Teste concluído","Média e mínima na aba Otimizar.","56EAF6");
  }
 
  const int modsTab=8;
@@ -273,7 +273,7 @@ sealed class Painel : Form {
        desc=n+"  •  Próxima abertura: "+(values[k]=="off"?"desativado":"ativado")+". Use apenas arquivos confiáveis.";
     }else if(k=="disable")desc="Desmarca os arquivos externos para o próximo início. Clique em Aplicar para salvar. Os arquivos serão preservados.";
     Box(g,"1C2538",10,655,472,78);
-    TextAt(g,titleText,21,660,14,"81E9DA",true);
+    TextAt(g,titleText,21,660,14,"56EAF6",true);
     using(var f=new Font("Segoe UI",12,FontStyle.Regular,GraphicsUnit.Pixel))
     using(var brush=new SolidBrush(C("E1E8FA")))
     using(var fmt=new StringFormat(){Trimming=StringTrimming.EllipsisCharacter})
@@ -446,7 +446,7 @@ sealed class Painel : Form {
  }
  readonly Dictionary<string,string> initial=new Dictionary<string,string>();
  string backupDraft;
- string title="Tudo pronto",detail="Altere uma opção e clique em Aplicar.",accent="81E9DA";
+ string title="Tudo pronto",detail="Altere uma opção e clique em Aplicar.",accent="56EAF6";
  bool needsRestart,unconfirmed;
  readonly Dictionary<string,string> sessionStart=new Dictionary<string,string>();
  List<string> Changes(){
@@ -475,7 +475,7 @@ sealed class Painel : Form {
  void Result(){
     if(needsRestart)Status("Reinício necessário","Os ajustes pendentes serão usados na próxima abertura.","FFD790");
     else if(unconfirmed)Status("Salvo · efeito não confirmado","Se nada mudar no jogo, reinicie a campanha.","FFD790");
-    else Status("Tudo pronto","Nenhuma alteração pendente.","81E9DA");
+    else Status("Tudo pronto","Nenhuma alteração pendente.","56EAF6");
  }
  void Discard(){
     backupDraft=null;ReadValues();Result();
@@ -496,7 +496,7 @@ sealed class Painel : Form {
        }
        cursor=-1;
        if(Changes().Count==0&&!needsRestart&&!unconfirmed)
-          Status("Controles recarregados","O VODKA confirmou a leitura dos controles.","81E9DA");
+          Status("Controles recarregados","O VODKA confirmou a leitura dos controles.","56EAF6");
     }catch(IOException){}
  }
  readonly string bridge=Environment.GetEnvironmentVariable("REMASTER_PANEL_DIR");
@@ -606,7 +606,7 @@ sealed class Painel : Form {
        unconfirmed=bad+queued>0;
        if(needsRestart||later>0)Status("Reinicie o jogo",summary,"FFD790");
        else if(unconfirmed)Status("Confira o estado de cada opção",summary,"FFD790");
-       else Status("Valores recebidos pelo motor",summary,"81E9DA");
+       else Status("Valores recebidos pelo motor",summary,"56EAF6");
     }catch(IOException){}catch(UnauthorizedAccessException){}
  }
  void DrawEngine(Graphics g){
@@ -623,7 +623,7 @@ sealed class Painel : Form {
        else if(r[3]=="fallback")b="O modo nativo foi substituído por Qualidade.";
        else if(r[4]!="")b=r[4];
        else b=tab==6&&sel>=4?"Experimental. Efeito visual não verificado.":"Valor registrado pelo motor.";
-       color=r[3]=="running"&&!Problem(b)?"81E9DA":"FFD790";
+       color=r[3]=="running"&&!Problem(b)?"56EAF6":"FFD790";
     }else if(!HasBridge())b="Versão sem comunicação direta. Reinicie para conferir.";
     else if(waiting)b="Consultando o motor…";
     string missing=Missing(k);
@@ -716,7 +716,7 @@ sealed class Painel : Form {
     if(controls&&!needsRestart&&!unconfirmed){
        cursor=offset;deadline=DateTime.UtcNow.AddSeconds(8);
        Status("Controles salvos","Sem confirmação do jogo. Reinicie se necessário.","FFD790");
-    }else if(!needsRestart&&!unconfirmed)Status("Aplicado agora",priorityChanged?"O Windows confirmou a prioridade do jogo.":"O painel foi atualizado.","81E9DA");
+    }else if(!needsRestart&&!unconfirmed)Status("Aplicado agora",priorityChanged?"O Windows confirmou a prioridade do jogo.":"O painel foi atualizado.","56EAF6");
     if(waiting&&requestedValues.Count==0)waiting=false;
     SendEngine(keys);
     Log("Aplicar: "+string.Join(", ",keys.ToArray())+" / "+title);
@@ -791,7 +791,14 @@ sealed class Painel : Form {
  static Color C(string hex){return ColorTranslator.FromHtml("#"+hex);}
  static void Log(string line){try{File.AppendAllText(Path.Combine(home,"painel.log"),DateTime.Now.ToString("s")+" "+line+Environment.NewLine);}catch{}}
  protected override bool ShowWithoutActivation{get{return true;}}
+ readonly Bitmap logoRemaster;
+ protected override void Dispose(bool disposing){
+    if(disposing && logoRemaster!=null)logoRemaster.Dispose();
+    base.Dispose(disposing);
+ }
  public Painel(Process proc,string bindings,string dir,string settings){
+    string logoPath=Path.Combine(dir,"logo.png");
+    if(File.Exists(logoPath))using(var art=new Bitmap(logoPath))using(var square=art.Clone(new Rectangle(335,34,866,866),art.PixelFormat))logoRemaster=new Bitmap(square,64,64);
     game=proc;statsProcess=proc??Process.GetCurrentProcess();file=bindings;
     FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;
     DoubleBuffered=true;BackColor=C("111420");KeyPreview=true;StartPosition=FormStartPosition.Manual;
@@ -929,7 +936,7 @@ sealed class Painel : Form {
     return value;
  }
  void DrawRates(Graphics g,bool compact){
-    string mint="81E9DA",warm="FFD790",sub="B7C5DC";
+    string mint="56EAF6",warm="FFD790",sub="B7C5DC";
     int y=compact?3:67;
     TextAt(g,fps,14,y,23,mint,true);TextAt(g,"FPS BASE",15,y+30,10,sub,true);
     TextAt(g,FgReading(),99,y,23,warm,true);TextAt(g,"FPS COM FG · EST.",100,y+30,10,sub,true);
@@ -937,7 +944,7 @@ sealed class Painel : Form {
  }
 
  void Plot(Graphics g,float right,float bottom){
-   using(var pen=new Pen(C("81E9DA"),1.8f))for(int i=1;i<count;i++){
+   using(var pen=new Pen(C("56EAF6"),1.8f))for(int i=1;i<count;i++){
     int a=(head+64-count+i)%64;float x=right-(count-i)*2.9f;
     g.DrawLine(pen,x,bottom-Math.Min(graph[(a+63)%64],120)*.31f,x+2.9f,bottom-Math.Min(graph[a],120)*.31f);
    }
@@ -945,13 +952,13 @@ sealed class Painel : Form {
  void PaintPanel(Graphics g){
     g.ResetTransform();g.Clear(BackColor);g.ScaleTransform(scale,scale);g.TextRenderingHint=TextRenderingHint.ClearTypeGridFit;
     g.SmoothingMode=SmoothingMode.AntiAlias;
-    string mint="81E9DA",light="F2F5FF",sub="ADB8D1";
+    string mint="56EAF6",light="F2F5FF",sub="ADB8D1";
     if(!opened){
       Box(g,mint,0,0,4,hud==2?98:54);DrawRates(g,true);
       if(hud==2){TextAt(g,"BASE",15,61,11,mint,true);Plot(g,284,89);}return;
     }
-    using(var b=new LinearGradientBrush(new Rectangle(0,0,width,64),C("272F54"),C("914570"),8f))g.FillRectangle(b,0,0,width,64);
-    TextAt(g,"GTA VI",15,9,31,light,true);TextAt(g,"SOLO",134,24,13,light,true);
+    using(var b=new LinearGradientBrush(new Rectangle(0,0,width,64),C("100C20"),C("9F115F"),8f))g.FillRectangle(b,0,0,width,64);
+    if(logoRemaster!=null)g.DrawImage(logoRemaster,10,7,50,50);TextAt(g,"VODKA",68,7,22,light,true);TextAt(g,"REMASTER",69,36,11,mint,true);
     Box(g,tab==modsTab?mint:"302A49",221,12,89,40);
     TextAt(g,"Mods",244,21,15,tab==modsTab?"101B28":light,true);
     Box(g,tab==perfTab?mint:"302A49",317,12,115,40);
@@ -1026,7 +1033,7 @@ sealed class Painel : Form {
         t.SetTab(0);t.sel=6;t.Edit(1);t.Commit();
         if(t.title!="Aplicado agora")throw new Exception("Monitor");
         t.Edit(-1);t.Commit();
-        t.SetTab(2);t.Edit(1);t.Commit();if(!t.needsRestart)throw new Exception("Escala gráfica");
+        t.SetTab(t.values["upscaler"]=="fsr"?3:2);t.Edit(1);t.Commit();if(!t.needsRestart)throw new Exception("Escala gráfica");
         t.Edit(-1);t.Commit();if(t.needsRestart)throw new Exception("Restaurar escala");
         t.SetTab(2);t.sel=2;t.Edit(1);t.Commit();if(!t.unconfirmed)throw new Exception("Sem confirmação");
         t.Edit(-1);t.Commit();t.SetTab(1);t.Edit(1);t.Commit();
@@ -1044,11 +1051,11 @@ sealed class Painel : Form {
         t.SetTab(4);
         var originals=new Dictionary<string,string>();
         foreach(var k in new[]{"texture_detail","first_person","taa"})originals[k]=t.values[k];
-        t.values["texture_detail"]="full";t.values["first_person"]="off";t.values["taa"]="default";
+        t.values["texture_detail"]="full";t.values["first_person"]="off";string testTaa=originals["taa"]=="default"?"0":"default";t.values["taa"]=testTaa;
         t.Pending();
         if(t.Changes().Count!=3||!t.detail.StartsWith("2 para"))throw new Exception("Alteração mista: "+t.detail);
         t.Commit();t.ReadValues();
-        if(!t.needsRestart||t.values["taa"]!="default"||t.values["texture_detail"]!="full"||t.values["first_person"]!="off")throw new Exception("Lote incompleto");
+        if(!t.needsRestart||t.values["taa"]!=testTaa||t.values["texture_detail"]!="full"||t.values["first_person"]!="off")throw new Exception("Lote incompleto");
         foreach(var p in originals)t.values[p.Key]=p.Value;
         t.Pending();t.Commit();t.ReadValues();
         if(t.needsRestart)throw new Exception("Restaurar lote");
@@ -1103,8 +1110,8 @@ sealed class Painel : Form {
               if(v==t.values[k]||t.values["upscaler"]!=(pg==2?"dlss":"fsr"))throw new Exception("Marca "+k);
               File.WriteAllText(t.video,backup);t.ReadValues();continue;
             }
-            t.Edit(1);t.Commit();t.ReadValues();if(v==t.values[k])throw new Exception("Gravar "+k);
-            t.Edit(-1);t.Commit();t.ReadValues();if(v!=t.values[k])throw new Exception("Restaurar "+k);
+            int delta=k=="Sensitivity"&&v=="1"?-1:1;t.Edit(delta);t.Commit();t.ReadValues();if(v==t.values[k])throw new Exception("Gravar "+k);
+            t.Edit(-delta);t.Commit();t.ReadValues();if(v!=t.values[k])throw new Exception("Restaurar "+k);
           }
         }
         Log("Teste OK: "+all.Count+" ajustes em arquivos isolados");
@@ -1122,15 +1129,3 @@ sealed class Painel : Form {
    }catch(Exception e){Log(e.Message);Environment.ExitCode=1;}
  }
 }
-
-
-
-
-
-
-
-
-
-
-
-

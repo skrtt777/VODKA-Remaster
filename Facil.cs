@@ -9,7 +9,7 @@ class Instalador {
   Application.EnableVisualStyles();
   const string title="VODKA Remaster  |  RX 7600";
 #if !TESTE
-  if(MessageBox.Show("Instalar ou atualizar o Remaster para a RX 7600?\n\nVocê precisa do jogo e do VODKA 0.8.1 funcionando neste PC. Feche o jogo antes de continuar.\n\nO instalador cria o atalho Jogar RX 7600. A campanha original fica separada.",""+title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
+  if(MessageBox.Show("Instalar ou atualizar o Remaster para a RX 7600?\n\nVocê só precisa ter o jogo neste PC. O motor Remaster 0.5.0 já está incluído. Feche o jogo antes de continuar.\n\nO instalador cria o atalho Jogar RX 7600. A campanha original fica separada.",title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
 #endif
   string temp=Path.Combine(Path.GetTempPath(),"Remaster-"+Guid.NewGuid().ToString("N"));
   try {

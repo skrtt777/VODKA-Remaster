@@ -3,18 +3,6 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Windows.Forms
 [Windows.Forms.Application]::EnableVisualStyles()
 $title='VODKA Remaster | RX 7600'
-function Find-Vodka {
-    $roots=@("$env:USERPROFILE\Downloads",[Environment]::GetFolderPath('Desktop'),[Environment]::GetFolderPath('MyDocuments'))
-    foreach($drive in Get-PSDrive -PSProvider FileSystem){$roots+=$drive.Root}
-    $found=@(foreach($root in $roots){
-        if(!$root){continue}
-        foreach($sub in 'VODKA-0.8.1','VODKA-0.8.1-win64','VODKA-0.8.1-win64\VODKA-0.8.1','VODKA','GTAVI\VODKA','GTAVI\VODKA-0.8.1'){
-            $dir=Join-Path $root $sub
-            if([IO.File]::Exists("$dir\vodka.exe") -and [IO.File]::Exists("$dir\data\7952987A\settings.ini") -and [IO.File]::Exists("$dir\bindings.ini") -and [IO.File]::Exists("$dir\D3D12\D3D12Core.dll") -and [IO.Directory]::Exists("$dir\shader-replace")){"$dir\vodka.exe"}
-        }
-    })
-    if($found.Count -eq 1){return $found[0]}
-}
 function Select-Program($name,$hint){
     if($Teste){throw "Não localizado automaticamente: $name"}
     [void][Windows.Forms.MessageBox]::Show($hint,$title)
@@ -31,11 +19,8 @@ try{
         $dest="$PSScriptRoot\Teste local"
         $desktop=$PSScriptRoot
     }
-    $vodkaPath=$null
     $gamePath=$null
     if(![IO.File]::Exists("$dest\versao.txt")){
-        $vodkaPath=Find-Vodka
-        if(!$vodkaPath){$vodkaPath=Select-Program 'vodka.exe' 'Abra a pasta do VODKA 0.8.1 que você já usa. Selecione vodka.exe e clique em Abrir.'}
         foreach($drive in Get-PSDrive -PSProvider FileSystem){
             $candidate=Join-Path $drive.Root 'GTAVI\Game\game\game_scarlett_master.exe'
             if([IO.File]::Exists($candidate)){$gamePath=$candidate;break}
@@ -55,7 +40,7 @@ try{
     $status.Controls.Add($msg)
     if(!$Teste){$status.Show();$status.Refresh()}
     try{
-        & "$PSScriptRoot\Instalar.ps1" -Destino $dest -Vodka $vodkaPath -Jogo $gamePath -Teste
+        & "$PSScriptRoot\Instalar.ps1" -Destino $dest -Jogo $gamePath -Teste
         if($Teste){& "$PSScriptRoot\Instalar.ps1" -Destino $dest -Teste}
     }finally{$status.Close()}
     $ps="$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe"
@@ -65,7 +50,7 @@ try{
     $link.Arguments='-NoProfile -STA -ExecutionPolicy RemoteSigned -File "'+$dest+'\Menu.ps1" -RX7600'
     $link.WorkingDirectory=$dest
     $link.WindowStyle=7
-    $link.IconLocation="$dest\Painel.exe,0"
+    $link.IconLocation="$dest\logo.ico,0"
     $link.Save()
     if($Teste){
         $check=$shell.CreateShortcut("$desktop\Jogar RX 7600.lnk")

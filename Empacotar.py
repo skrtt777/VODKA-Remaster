@@ -1,34 +1,53 @@
 from pathlib import Path
 import hashlib, subprocess, json, zipfile, datetime, os
 os.chdir(Path(__file__).resolve().parent)
+srcroot=Path(os.environ.get("REMASTER_BUILD",".")).resolve()
 version=Path("versao.txt").read_text().strip()
-engine=Path("motores/remaster.exe")
+engine=Path(os.environ.get("REMASTER_ENGINE",srcroot/"motores/remaster.exe")).resolve()
+assert version in subprocess.check_output([engine,"--version"],text=True)
 assert "f7ddeb45223fe888" in subprocess.check_output([engine,"shader-key"],text=True)
-def git(*args): return subprocess.check_output(["git",*args],cwd="upstream")
+def git(*args): return subprocess.check_output(["git",*args],cwd=srcroot/"upstream")
 git("diff","--check")
 changes=git("diff","--binary")
 newpaths=['crates/larp-hle/src/settings/menu/remaster.rs','crates/larp-hle/src/vehicle_meter.rs','crates/larp-overlay/src/dial.rs']
 extra=b''
 for newpath in newpaths:
-    new=subprocess.run(["git","diff","--no-index","--","/dev/null",newpath],cwd="upstream",capture_output=True)
+    new=subprocess.run(["git","diff","--no-index","--","/dev/null",newpath],cwd=srcroot/"upstream",capture_output=True)
     assert new.returncode==1 and b"new file mode" in new.stdout
     extra+=new.stdout
 Path("remaster.patch").write_bytes(changes+extra)
-git("apply","--reverse","--check","../remaster.patch")
-out=Path("Enviar")
+git("apply","--reverse","--check",str(Path("remaster.patch").resolve()))
+out=srcroot/"Enviar"
 out.mkdir(exist_ok=True)
 dest=out/("Remaster-"+version+".zip")
 temp=dest.with_suffix(".tmp")
 with zipfile.ZipFile(temp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5) as z:
     manifest={}
-    for name in ["Campanha.ps1","Menu.ps1","Painel.exe","VODKA Remaster.cmd","motores/remaster.exe","versao.txt","LICENSE",'RX 7600 - AMD FG 2x.cmd','RX 7600 - Sem FG.cmd','Teste de estabilidade.cmd','Resumo RX.cmd','Resumo.ps1','AMD/amd_fidelityfx_framegeneration_dx12.dll','AMD/amd_fidelityfx_loader_dx12.dll','AMD/amd_fidelityfx_upscaler_dx12.dll','AMD/LICENSE.md']:
-        src=Path(name) if name!="LICENSE" else Path("upstream/LICENSE")
-        if name.startswith("AMD/"):src=Path("runtime/fsr")/src.name
+    payload={name:Path(name) for name in ['logo.png','logo.ico','tema.png','Campanha.ps1','Menu.ps1','VODKA Remaster.cmd','versao.txt','RX 7600 - AMD FG 2x.cmd','RX 7600 - Sem FG.cmd','Resumo RX.cmd','Resumo.ps1','Padrao/settings.ini','Padrao/bindings.ini']}
+    payload['LICENSE']=srcroot/'upstream/LICENSE'
+    payload['Painel.exe']=Path('Painel.exe')
+    payload['motores/remaster.exe']=engine
+    runtime=srcroot/'runtime'
+    for n in ('amd_fidelityfx_framegeneration_dx12.dll','amd_fidelityfx_loader_dx12.dll','amd_fidelityfx_upscaler_dx12.dll','LICENSE.md'):
+        payload['AMD/'+n]=runtime/'fsr'/n
+    for n in ('Archivo-OFL.txt','D3D12MA-LICENSE.txt','D3D12MA-NOTICES.txt','NIS-LICENSE.txt','VI-Ultrawide-CREDITS.txt'):
+        payload['runtime/licenses/'+n]=runtime/'licenses'/n
+    for n,expected in [('D3D12Core.dll','70a6d47d335b4a15180544c01a35b84474522a369dc582d85fe057313a3aeaa0'),('LICENSE.txt','c30b054818f141f016901bbb6260069bed3bdb0ee30bbad52f389258ec1a50af')]:
+        f=runtime/'D3D12'/n
+        assert hashlib.sha256(f.read_bytes()).hexdigest()==expected
+        payload['runtime/D3D12/'+n]=f
+    shaders=runtime/'shader-replace'
+    h=hashlib.sha256()
+    for n in sorted(f.relative_to(shaders).as_posix() for f in shaders.rglob('*') if f.is_file()):
+        h.update(n.encode()+bytes(1)+hashlib.sha256((shaders/n).read_bytes()).digest())
+        payload['runtime/shader-replace/'+n]=shaders/n
+    assert h.hexdigest()=='07c01fdb1554eda6d3cd1116d094bc9f6fa619722bcd6c1bfff40d2850d57ebf'
+    for name,src in payload.items():
         data=src.read_bytes()
         if name=="Campanha.ps1":assert b"G:\\" not in data
         if name=="motores/remaster.exe":
             # Normalize Cargo's absolute source directory in the unsigned distribution copy.
-            local=str(Path("upstream/crates/larp-core").resolve()).encode()
+            local=str((srcroot/"upstream/crates/larp-core").resolve()).encode()
             if local in data:
                 base=b"C:\\Build\\"
                 tail=b"\\upstream\\crates\\larp-core"
@@ -40,12 +59,12 @@ with zipfile.ZipFile(temp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5) 
     z.writestr("manifesto.json",json.dumps(manifest,indent=2))
     for name in ["Instalar.ps1","Instalar ou atualizar.cmd","INSTRUCOES.txt"]:
         z.write(name)
-    for name in ["Recompilar.ps1","Painel.cs","remaster.patch","Empacotar.py"]:
+    for name in ["Recompilar.ps1","Painel.cs","remaster.patch","Empacotar.py","Facil.cs","Facil.ps1","Criar-Facil.ps1"]:
         z.write(name,"Fontes/"+name)
     z.writestr("Fontes/ORIGEM.txt","VODKA 0.8.1 + Remaster "+version+" / "+datetime.date.today().isoformat()+"\n"+git("rev-parse","HEAD").decode()+"\nGPL-3.0-or-later. Alterações incluídas em remaster.patch e já aplicadas na pasta upstream.\nCrie motores e rode Recompilar.ps1 com Rust MSVC. Painel com csc /target:winexe Painel.cs.\n")
     names=git("ls-files","-z").decode().strip("\0").split("\0")+newpaths
     for name in names:
-        src=Path("upstream")/name
+        src=srcroot/"upstream"/name
         assert src.is_file() and not src.is_symlink(),name
         z.write(src,"Fontes/upstream/"+name)
 with zipfile.ZipFile(temp) as ziptest: assert ziptest.testzip() is None

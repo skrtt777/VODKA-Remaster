@@ -1,18 +1,6 @@
-﻿RX 7600 | Teste 0.4.1
-Siga a instalação abaixo. Use o atalho RX 7600 - AMD FG 2x. Confira 1080p, AMD FSR Qualidade, limite de 40 FPS base, FSR 2x e sem mods. Texturas ficam dois níveis abaixo durante os dois testes RX. As escolhas de vídeo são salvas no Remaster ao jogar.
-Depois do carregamento, percorra o mesmo trajeto por 15 min. Feche o jogo e abra Resumo RX antes de iniciar outra sessão. Repita com RX 7600 - Sem FG. Envie apenas os dois Resumo-*.txt de %LOCALAPPDATA%\VODKA-Remaster e descreva travadas, atraso no controle ou imagem duplicada. Não envie a pasta inteira.
-O perfil é experimental. O limite não garante 40 FPS nem 80 com geração. A instalação inclui os componentes AMD FidelityFX e a licença em AMD\LICENSE.md.
-
-Remaster experimental • campanha solo • Windows x64
-
-Use apenas pacotes recebidos de uma fonte confiável. O manifesto verifica integridade, sem autenticar o remetente.
-Feche o jogo. Extraia o ZIP em uma pasta curta. Se o Windows bloquear os scripts, confira a procedência e desbloqueie o ZIP nas Propriedades antes de extrair novamente.
-Execute Instalar ou atualizar.cmd. Na primeira vez, escolha o vodka.exe do VODKA 0.8.1 completo já utilizado com o jogo 1.0.2.1. Se solicitado, selecione game_scarlett_master.exe.
-A instalação em %LOCALAPPDATA%\VODKA-Remaster usa seus próprios componentes e ajustes locais. A campanha começa com uma pasta de saves vazia. O VODKA original permanece intacto.
-Abra VODKA Remaster na Área de Trabalho. No modo Remaster, pressione F4 e escolha Mods > Velocímetro e medidores > Aplicar. O velocímetro é desenhado pelo motor em D3D12. O painel F4 continua externo e serve para configurar a exibição. A velocidade vem da física do veículo. Quando ela está indisponível, o motor usa o deslocamento do veículo no mapa. Ambas as leituras independem da câmera. Mantenha a detecção de veículos pelos controles de teclado habilitada.
-Para atualizar, feche o jogo e execute o mesmo instalador do ZIP novo. Os arquivos substituídos ficam em Backups. Saves, ajustes e mods pessoais permanecem na instalação. Se o jogo mudar de pasta, atualize jogo.txt.
-
-
-Medidores de veículo
-Gasolina mostra a soma dos níveis dividida pela capacidade total dos tanques. Motor estima a saúde a partir dos danos nas peças do motor. O alerta vermelho aparece com 15% ou menos de combustível e 25% ou menos de saúde. Dois traços indicam que o dado está indisponível. O mod apenas lê o estado do veículo e não altera consumo, dano ou reparos.
-
+VODKA Remaster 0.5.0 | Windows x64
+Feche o jogo e o painel. Extraia o ZIP e abra Instalar ou atualizar.cmd.
+Escolha game_scarlett_master.exe se solicitado. Não precisa instalar o VODKA original.
+Para a RX 7600 use RX 7600 - AMD FG 2x. Clique em Jogar campanha. F4 abre o painel durante a partida.
+A primeira instalação usa uma pasta de saves vazia. A atualização preserva os saves e as opções do Remaster.
+FSR está incluído. DLSS e Streamline dependem dos componentes NVIDIA opcionais já instalados.

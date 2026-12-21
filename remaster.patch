@@ -1,13 +1,51 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 0ad2988..5c41c54 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -241,7 +241,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+ 
+ [[package]]
+ name = "larp"
+-version = "0.8.1"
++version = "0.5.0"
+ dependencies = [
+  "anyhow",
+  "blake3",
+diff --git a/apps/larp/Cargo.toml b/apps/larp/Cargo.toml
+index 842a2e9..21d691e 100644
+--- a/apps/larp/Cargo.toml
++++ b/apps/larp/Cargo.toml
+@@ -1,7 +1,7 @@
+ [package]
+ name = "larp"
+ description = "Command-line front end: inspect, census, convert, run."
+-version = "0.8.1"
++version = "0.5.0"
+ edition.workspace = true
+ rust-version.workspace = true
+ license.workspace = true
 diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
-index 4651ce1..da19995 100644
+index 4651ce1..00c07fa 100644
 --- a/apps/larp/src/main.rs
 +++ b/apps/larp/src/main.rs
+@@ -81,9 +81,9 @@ static BUILD_ID: &str = concat!("VODKA-BUILD-ID:", env!("VODKA_BUILD_ID"), ";");
+ 
+ #[derive(Parser)]
+ #[command(
+-    name = "vodka",
++    name = "VODKA Remaster",
+     version,
+-    about = "VODKA - Run an Xbox Series title natively on Windows"
++    about = "VODKA Remaster - Run an Xbox Series title natively on Windows"
+ )]
+ struct Cli {
+     #[command(subcommand)]
 @@ -319,7 +319,7 @@ fn main() -> Result<()> {
      tracing::info!(
          version = env!("CARGO_PKG_VERSION"),
          build = std::hint::black_box(BUILD_ID),
 -        "vodka build"
-+        "vodka build - Remaster 0.4.0"
++        "VODKA Remaster 0.5.0"
      );
      larp_tracy::thread_name("larp-main");
      larp_tracy::wait_for_profiler();

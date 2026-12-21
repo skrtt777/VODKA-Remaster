@@ -34,8 +34,8 @@ function Set-NativeModSelection($settings,[string]$base,[string]$runtimeDir,[str
 $script:mode=1
 $script:record=$false
 function Select-Engine {
-    $model=if($script:mode -eq 0){'referencia'}else{'remaster'}
-    $source=Join-Path $PSScriptRoot "motores\$model.exe"
+    if($script:mode -notin 1,2,3){throw 'Selecione um perfil do Remaster.'}
+    $source=Join-Path $PSScriptRoot 'motores\remaster.exe'
     if(!(Test-Path $source)){throw "Motor ausente: $source"}
     if(!(Test-Path $exe) -or (Get-FileHash $exe).Hash -ne (Get-FileHash $source).Hash){Copy-Item $source $exe -Force}
     $stamp=Get-Date -Format yyyyMMdd-HHmmss-fff
@@ -174,6 +174,8 @@ function Set-VideoOptions($settings){
 }
 function Start-Campaign($o){
     if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'O VODKA já está aberto. Feche o jogo antes de iniciar outra sessão.'}
+    if($o.Scale -in 0,1,2,3 -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){throw 'DLSS não está instalado. Selecione AMD FSR em Tecnologia gráfica.'}
+    if($o.Generation -eq 0 -and !(Test-Path "$runner\streamline\nvngx_dlssg.dll")){throw 'DLSS Frame Generation ausente. Desligue a geração ou escolha AMD FSR.'}
     Select-Engine
     $settings=Get-LaunchSettings $o
     if($settings.LARP_IN_WORLD_PIPELINE_WORKERS -eq 'auto'){$settings.Remove('LARP_IN_WORLD_PIPELINE_WORKERS')}
