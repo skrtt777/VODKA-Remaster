@@ -5,7 +5,7 @@ $updateTimer.Interval=[timespan]::FromMilliseconds(200)
 function Set-UpdateLock([bool]$locked){
     $win.FindName('General').IsEnabled=!$locked
     $win.FindName('Advanced').IsEnabled=!$locked
-    foreach($name in 'Play','Reset','SkipMods','Save','GeneralTab','AdvancedTab','PcTab'){
+    foreach($name in 'Replay','Play','Reset','SkipMods','Save','GeneralTab','AdvancedTab','PcTab'){
         $win.FindName($name).IsEnabled=!$locked -and (!$inGame -or $name -notin 'Play','Save')
     }
 }
@@ -18,6 +18,7 @@ function Start-UpdateCheck([bool]$install){
         }
         $notice="Instalar a versão $($updateState.next) agora? O painel vai reiniciar. Salve antes se tiver ajustes pendentes. Seus saves, mods e configurações salvas serão mantidos."
         if([Windows.MessageBox]::Show($win,$notice,'Dimas Vodka','YesNo','Question') -ne 'Yes'){return}
+        if($driveState.playing){Close-Drive}
         Set-UpdateLock $true
     }
     $updateState.install=$install

@@ -1,8 +1,10 @@
-﻿# Dimas Vodka 0.5.5
+# Dimas Vodka 0.5.6
 
 ## [Baixar Dimas-Vodka.exe para Windows](https://github.com/skrtt777/VODKA-Remaster/releases/latest/download/Dimas-Vodka.exe)
 
 **Um único instalador para AMD e NVIDIA.** Baixe apenas o arquivo acima. A mesma versão inclui AMD FSR, NVIDIA DLSS e geração de quadros para placas compatíveis. Não precisa baixar ZIP, escolher outra edição ou instalar o VODKA 0.8.1.
+
+A abertura Night Drive dura 12 segundos e pode ser pulada ou revista. A barra do vídeo é ilustrativa. Você já pode configurar e jogar durante a cena.
 
 ### Como abrir o jogo
 
@@ -41,7 +43,7 @@ New-Item -ItemType Directory -Force motores
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /win32icon:logo.ico /out:Painel.exe Painel.cs
 ~~~
 
-Para empacotar, use os diretórios D3D12, licenses, dlss, streamline e shader-replace de Arquivos/runtime do ZIP e copie Arquivos/AMD para runtime/fsr. Execute python Empacotar.py e depois .\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.5.zip. O teste com -Teste procura o jogo em GTAVI\Game\game e usa uma pasta temporária.
+Para empacotar, use os diretórios D3D12, licenses, dlss, streamline e shader-replace de Arquivos/runtime do ZIP e copie Arquivos/AMD para runtime/fsr. Execute python Empacotar.py e depois .\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.6.zip. O teste com -Teste procura o jogo em GTAVI\Game\game e usa uma pasta temporária.
 
 ## Publicar uma atualização
 

@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework
 . "$PSScriptRoot\Campanha.ps1"
 [xml]$layout=@"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.5" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.6" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
 <Window.Resources>
  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#F2F5FC"/></Style>
  <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#D4CFE6"/><Setter Property="Margin" Value="0,0,0,7"/></Style>
@@ -100,6 +100,13 @@ Add-Type -AssemblyName PresentationFramework
     <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#27FAED"/><GradientStop Offset=".5" Color="#9A70FF"/><GradientStop Offset="1" Color="#FF1584"/></LinearGradientBrush></Border.Background>
    </Border>
   </Grid>
+  <Grid Name="DriveLayer" Height="370" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" Background="#090815">
+   <MediaElement Name="Drive" LoadedBehavior="Manual" UnloadedBehavior="Close" IsMuted="True" Stretch="Uniform" Width="518" Height="370"/>
+   <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+    <GradientStop Color="#00090815" Offset=".87"/><GradientStop Color="#FF090815" Offset="1"/>
+   </LinearGradientBrush></Rectangle.Fill></Rectangle>
+  </Grid>
+  <Button Name="Replay" Content="▶  Rever abertura" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,14,15,0" Background="#CE110F21" Foreground="#F8FAFF" FontSize="12" Padding="12,0" Height="29" ToolTip="Night Drive · 12 segundos. A barra faz parte da cena."/>
   <Grid Height="132" VerticalAlignment="Top" Margin="21,339,0,0">
    <Image Name="Logo" RenderOptions.BitmapScalingMode="HighQuality" Width="146" Height="100" HorizontalAlignment="Left" Stretch="UniformToFill">
     <Image.OpacityMask><RadialGradientBrush RadiusX=".5" RadiusY=".52"><GradientStop Color="#FF000000" Offset=".53"/><GradientStop Color="#00000000" Offset="1"/></RadialGradientBrush></Image.OpacityMask>
@@ -107,7 +114,7 @@ Add-Type -AssemblyName PresentationFramework
    <StackPanel VerticalAlignment="Center" Margin="159,0,0,0">
     <TextBlock FontFamily="Segoe UI Black" FontSize="34" Text="DIMAS VODKA"/>
     <StackPanel Orientation="Horizontal" Margin="2,6,0,0">
-     <TextBlock Text="VERSÃO  0.5.5" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+     <TextBlock Text="VERSÃO  0.5.6" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
      <Button Name="UpdateButton" Content="Verificar atualização" FontSize="12" Padding="13,0" Margin="16,0,0,0" Height="30" Foreground="#6EFAFA" Background="#241937"/>
     </StackPanel>
    </StackPanel>
@@ -416,6 +423,7 @@ function Show-Intro([bool]$animate){
     $fillScale.BeginAnimation($scaleProperty,$bar)
 }
 function Set-Motion([bool]$on){
+    if(!$on -and $driveState -and $driveState.playing){Close-Drive}
     $motionState.Active=$on
     $dust=$win.FindName('Dust')
     $dust.Children.Clear()
@@ -531,5 +539,75 @@ if($Teste){
     $win.Close()
     return
 }
-$win.Add_ContentRendered({Set-Motion $motionState.Enabled})
+$drive=$win.FindName('Drive')
+$driveLayer=$win.FindName('DriveLayer')
+$replay=$win.FindName('Replay')
+$drivePath=Join-Path $PSScriptRoot 'NightDrive.mp4'
+$driveState=@{playing=$false;ending=$false;started=$false}
+$watchDrive=[Windows.Threading.DispatcherTimer]::new()
+$watchDrive.Interval=[timespan]::FromSeconds(16)
+$fadeDrive=[Windows.Threading.DispatcherTimer]::new()
+$fadeDrive.Interval=[timespan]::FromMilliseconds(430)
+function Set-DriveOpacity([double]$from,[double]$to){
+    $anim=[Windows.Media.Animation.DoubleAnimation]::new($from,$to,[Windows.Duration]::new([timespan]::FromMilliseconds(400)))
+    $driveLayer.BeginAnimation($opacityProperty,$anim)
+}
+function Close-Drive {
+    $watchDrive.Stop()
+    $fadeDrive.Stop()
+    $driveState.playing=$false
+    $driveState.ending=$false
+    $driveLayer.Visibility='Collapsed'
+    $driveLayer.BeginAnimation($opacityProperty,$null)
+    $drive.Close()
+    $replay.Content='▶  Rever abertura'
+}
+function Finish-Drive {
+    if(!$driveState.playing -or $driveState.ending){return}
+    $driveState.ending=$true
+    $watchDrive.Stop()
+    Show-Intro $false
+    Set-DriveOpacity 1 0
+    $fadeDrive.Start()
+}
+function Start-Drive {
+    if($driveState.playing -or !(Test-Path -LiteralPath $drivePath)){return}
+    $driveState.playing=$true
+    $replay.Content='Pular  ›'
+    $driveLayer.Opacity=0
+    $driveLayer.Visibility='Visible'
+    try{
+        $drive.Source=[uri]::new($drivePath)
+        $drive.Position=[timespan]::Zero
+        $drive.Play()
+        $watchDrive.Start()
+    }catch{Close-Drive}
+}
+$drive.Add_MediaOpened({
+    if($driveState.playing){Set-DriveOpacity 0 1}
+})
+$drive.Add_MediaEnded({Finish-Drive})
+$drive.Add_MediaFailed({
+    Close-Drive
+    $replay.Visibility='Collapsed'
+})
+$watchDrive.Add_Tick({Close-Drive})
+$fadeDrive.Add_Tick({Close-Drive})
+$replay.Add_Click({
+    if($driveState.playing){Finish-Drive}
+    else{
+        if(!$motionState.Enabled){$motionState.Enabled=$true;Set-Motion $true}
+        Start-Drive
+    }
+})
+if(!(Test-Path -LiteralPath $drivePath)){$replay.Visibility='Collapsed'}
+$win.Add_Closed({Close-Drive})
+$win.Add_ContentRendered({
+    if(!$driveState.started){
+        $driveState.started=$true
+        Set-Motion $motionState.Enabled
+        if($motionState.Enabled){Start-Drive}
+    }
+})
+
 [void]$win.ShowDialog()

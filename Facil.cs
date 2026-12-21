@@ -20,7 +20,7 @@ class Instalador {
   string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VODKA-Remaster");
   string version=Path.Combine(dir,"versao.txt");
   string menu=Path.Combine(dir,"Menu.ps1");
-  if(argv.Length==0 && File.Exists(version) && File.Exists(menu) && new Version(File.ReadAllText(version).Trim())>=new Version("0.5.5")
+  if(argv.Length==0 && File.Exists(version) && File.Exists(menu) && new Version(File.ReadAllText(version).Trim())>=new Version("0.5.6")
      && File.Exists(Path.Combine(dir,@"runtime\dlss\nvngx_dlss.dll")) && File.Exists(Path.Combine(dir,@"AMD\amd_fidelityfx_upscaler_dx12.dll"))){
     var open=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),
         "-NoProfile -STA -ExecutionPolicy RemoteSigned -File \""+menu+"\"");
