@@ -33,7 +33,7 @@ O instalador não tem certificado Authenticode. Baixe pela página desta versão
 | Começar na RX 7600 | Series S em 1080p, AMD FSR Qualidade e 40 FPS de limite. Primeiro teste sem geração. |
 | Testar quadros gerados na RX 7600 | Em **Geral**, escolha **AMD · FSR**, qualidade **FSR Qualidade** e geração **AMD FSR · 2×**. Confira o resultado em **Meu PC** após sair. |
 | Começar na RTX 4090 | Experimente DLSS Qualidade primeiro. Depois compare DLSS 2×, DLAA e Series X, mudando uma opção por vez. |
-| Comparar S e X | S e X são perfis de console no mesmo motor. X tende a exigir mais. A carga depende da cena e dos ajustes. |
+| Comparar S e X | No [teste em 1080p na RTX 4090](RESULTADOS.md#series-s-ou-series-x), o S atingiu 49,32 FPS e o X, 44,72 FPS. A diferença depende da placa e da cena. |
 | Recuperar após uma falha | Escolha **Perfis → Modo seguro**. A janela abre em 1080p, com limite de 30 FPS, sem FG e sem mods. |
 | Testar os mods | Abra **Mods**. Marque **Ciano noturno** e **Diagnóstico de quadros**, desmarque **Sem mods** e clique em **Salvar**. Entre no jogo e aperte **F4**. |
 

@@ -14,6 +14,17 @@ A referência é o início do registro da sessão. Os primeiros 210 segundos fic
 
 Cada janela deve ter 4 a 6,5 segundos, registro de foco em primeiro plano, pelo menos 3.000 chamadas de desenho por quadro, fila de preparação vazia, nenhum descarte por falta de pipeline e contagens compatíveis com o CSV. O tempo válido pode ficar abaixo dos 900 segundos. O P99 resume os intervalos do motor, em milissegundos. Valores menores são melhores. Para cada indicador usamos a mediana das janelas de cada trecho e depois a mediana dos três resultados.
 
+## Series S ou Series X
+
+No teste comum em 1080p, **o Series X foi mais pesado**. A mediana de FPS de base caiu 9,3% em relação ao S. O P99 subiu 4,0% e o pico de memória de vídeo registrado pelo motor aumentou 712 MiB. A escolha padrão para começar na RX 7600 continua sendo o **Series S**. O tamanho dessa diferença precisa ser medido na própria Radeon.
+
+| Perfil | FPS base | P99 (ms) | Segundos válidos | Pico de vídeo (MiB) | Pico de RAM (MiB) | Pausas > 50 ms |
+|---|---:|---:|---:|---:|---:|---:|
+| S | 49,32 | 29,16 | 868,67 | 6.603 | 10.456 | 0 |
+| X | 44,72 | 30,33 | 874,66 | 7.315 | 10.718 | 0 |
+
+O arquivo de configurações tinha o mesmo SHA-256 nas duas execuções. O modelo de console é passado na abertura do motor. A janela DirectX apresentou em 1920 × 1080 nas duas partidas. Com o ampliador externo desligado, a resolução de renderização interna ficou sem informação. Não é possível afirmar que o jogo desenhou cada quadro na resolução de saída. A geração de quadros, os mods e o limite de FPS estavam desligados. Os picos de memória abrangem toda a execução, inclusive o carregamento. Os valores são contadores do motor e não representam o consumo total do PC.
+
 ## Comparação em 1080p
 
 Perfil Series S com cache aquecido, sem limite de FPS e sem mods. Em Qualidade, o motor informou **1280 × 720 → 1920 × 1080**. O FSR utilizado nesta GeForce foi o 3.1.6, inclusive na geração. Com DLSS 2× o motor ativou o Reflex automaticamente. Os testes de DLSS não incluem renderização neural DLSS 5.
@@ -33,6 +44,8 @@ Fora dos três trechos, a captura da janela pelo Windows com FFmpeg coletou uma 
 
 | Perfil | Mudanças/s na primeira amostra | Mudanças/s na segunda amostra |
 |---|---:|---:|
+| S sem ampliador externo e sem geração | 48,11 | 47,21 |
+| X sem ampliador externo e sem geração | 43,96 | 43,34 |
 | DLSS Qualidade sem geração | 48,16 | 44,50 |
 | DLSS Qualidade + DLSS 2× | 71,16 | 76,40 |
 | FSR Qualidade + FSR 2× | 75,71 | 76,60 |
