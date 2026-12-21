@@ -23,6 +23,9 @@ try{
     Check (!(Get-GraphicsIssue $fg $nv @{} $root)) 'DLSS FG'
     Check (Get-GraphicsIssue $fg $amd @{} $root) 'DLSS em Radeon'
     Check (Get-GraphicsIssue $fg 'NVIDIA GeForce RTX 3060' @{} $root) 'FG em RTX 3060'
+    $fg.Generation=5
+    Check (Get-GraphicsIssue $fg $nv @{} $root) '4× em RTX 40'
+    Check (!(Get-GraphicsIssue $fg 'NVIDIA GeForce RTX 5090' @{} $root)) '4× em RTX 50'
     $o=Get-SessionPlan fg $amd $root
     Check ($o.Scale -eq 6 -and $o.Generation -eq 3 -and !(Get-GraphicsIssue $o $amd @{} $root)) 'FSR FG'
     [IO.File]::Delete("$root\AMD\amd_fidelityfx_framegeneration_dx12.dll")

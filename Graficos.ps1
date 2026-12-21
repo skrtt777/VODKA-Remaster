@@ -56,8 +56,8 @@ function Get-OptionalGraphics([string]$name,[string]$base=$PSScriptRoot) {
     return $ready
 }
 function Get-GraphicsIssue($o,[string]$gpu,$ini,[string]$base=$PSScriptRoot) {
-    $scale=if($o.Scale -eq 5){$ini.upscaler}elseif($o.Scale -eq 4){'off'}elseif($o.Scale -ge 6){'fsr'}else{'dlss'}
-    $fgOn=if($o.Generation -eq 2){$ini.frame_generation -in '2x','3x','4x'}else{$o.Generation -in 0,3}
+    $scale=if($o.Scale -eq 5){$ini.upscaler}elseif($o.Scale -eq 4){'off'}elseif($o.Scale -in 6,7,8,9,12,13){'fsr'}else{'dlss'}
+    $fgOn=if($o.Generation -eq 2){$ini.frame_generation -in '2x','3x','4x'}else{$o.Generation -in 0,3,4,5}
     $fgType=if($o.Generation -eq 2){$ini.frame_generator}elseif($o.Generation -eq 3){'fsr'}else{'dlss'}
     if($fgOn -and $scale -eq 'off'){return 'Escolha uma qualidade de imagem ou desligue a geração de quadros.'}
     if($scale -eq 'dlss'){
@@ -66,7 +66,7 @@ function Get-GraphicsIssue($o,[string]$gpu,$ini,[string]$base=$PSScriptRoot) {
     }
     if($fgOn -and $fgType -eq 'dlss'){
         if($gpu -and $gpu -notmatch 'RTX\s*(40|50)\d{2}'){return 'Este perfil de geração DLSS requer RTX 40 ou 50. Use FSR 2× ou desligue a geração.'}
-        if($o.Generation -eq 2 -and $ini.frame_generation -in '3x','4x' -and $gpu -notmatch 'RTX\s*50\d\d'){return 'Este multiplicador exige uma RTX 50. Escolha 2× ou desligue a geração.'}
+        if(($o.Generation -in 4,5 -or ($o.Generation -eq 2 -and $ini.frame_generation -in '3x','4x')) -and $gpu -notmatch 'RTX\s*50\d\d'){return 'Este multiplicador exige uma RTX 50. Escolha 2× ou desligue a geração.'}
         foreach($dll in 'nvngx_dlssg.dll','sl.interposer.dll','sl.dlss_g.dll','sl.common.dll'){
             if(![IO.File]::Exists("$base\runtime\streamline\$dll")){return "Falta $dll. Desligue a geração DLSS ou reinstale."}
         }

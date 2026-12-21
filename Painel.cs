@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -10,6 +10,7 @@ using System.Text.RegularExpressions;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Web.Script.Serialization;
 using System.Threading;
 
 sealed class Painel : Form {
@@ -21,13 +22,126 @@ sealed class Painel : Form {
  [DllImport("user32.dll")] static extern bool RegisterHotKey(IntPtr h,int id,uint mods,uint vk);
  [DllImport("user32.dll")] static extern bool UnregisterHotKey(IntPtr h,int id);
  [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+ [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr value);
+ static void UsePerMonitorPixels(){
+    try{if(SetProcessDpiAwarenessContext(new IntPtr(-4)))return;}
+    catch(EntryPointNotFoundException){}
+    SetProcessDPIAware();
+ }
  [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h,int command);
  readonly Process game;
  readonly string file;
  readonly System.Windows.Forms.Timer timer=new System.Windows.Forms.Timer();
  static readonly string home=AppDomain.CurrentDomain.BaseDirectory;
  static readonly CultureInfo inv=CultureInfo.InvariantCulture;
- static readonly Regex sample=new Regex(@"(\d+) fps\s+([\d.]+) ms/frame",RegexOptions.Compiled);
+ static readonly Regex resolutionIndex=new Regex(@"""Resolution""\s*:\s*(\d{1,2})(?=\s*[,}])",RegexOptions.Compiled|RegexOptions.IgnoreCase);
+ static readonly string[] outputs={"3840 × 2160","2560 × 1440","1920 × 1080","1280 × 720","1280 × 800","1664 × 936","1680 × 1050","1920 × 1200","2560 × 1600","3440 × 1440","3840 × 2400"};
+ static readonly Regex sample=new Regex(@"\b(\d+) fps\s+([0-9]+(?:\.[0-9]+)?) ms/frame",RegexOptions.Compiled);
+ // The title reports base FPS only. Driver presentation counters use the same
+ // time window on both providers; a recent DLSS multiplier is an estimate.
+ sealed class GpuWindow {
+    public DateTime stamp;
+    public double baseRate,outRate;
+    public string scale,scaleVersion,generator,fgVersion,reflex,vram,budget,fallback;
+    public string scaleRequested,fgRequested,p50,p95,p99,render,output,neuralFrames,generated;
+    public bool Fresh(DateTime now){return now>=stamp&&(now-stamp).TotalSeconds<=9;}
+    static string Token(Dictionary<string,string> fields,string key,string allowed){
+       string v;
+       return fields.TryGetValue(key,out v)&&Regex.IsMatch(v,"^(?:"+allowed+")\\z",RegexOptions.CultureInvariant)?v:"unknown";
+    }
+    public static GpuWindow Parse(string raw,DateTime time){
+       const string marker="DIMAS_GPU_V1 ";
+       int i=raw.IndexOf(marker,StringComparison.Ordinal);
+       if(i<0||raw.Length>2048)return null;
+       var fields=new Dictionary<string,string>();
+       foreach(string part in raw.Substring(i+marker.Length).Trim().Split(' ')){
+          int j=part.IndexOf('=');
+          if(j<1)continue;
+          string k=part.Substring(0,j);
+          if(fields.ContainsKey(k))return null;
+          fields[k]=part.Substring(j+1);
+       }
+       const string rate=@"[0-9]{1,4}(?:\.[0-9]{1,6})?";
+       const string backend="dlss|fsr|xess|mixed|off";
+       const string ver=@"[0-9]{1,5}(?:\.[0-9]{1,5}){1,3}";
+       double rendered,shown;
+       if(!double.TryParse(Token(fields,"base_fps",rate),NumberStyles.Float,inv,out rendered)||rendered<=0)return null;
+       if(!double.TryParse(Token(fields,"present_fps",rate),NumberStyles.Float,inv,out shown)||shown<=0)shown=0;
+       return new GpuWindow{
+          stamp=time,baseRate=rendered,outRate=shown,
+          scale=Token(fields,"scale",backend),scaleVersion=Token(fields,"scale_ver",ver),
+          generator=Token(fields,"fg",backend),fgVersion=Token(fields,"fg_ver",ver),
+          reflex=Token(fields,"reflex","off|on|boost"),
+          vram=Token(fields,"vram_mib","[0-9]{1,7}"),budget=Token(fields,"budget_mib","[0-9]{1,7}"),
+          fallback=Token(fields,"fallback","yes|no"),
+          scaleRequested=Token(fields,"scale_req",backend+"|auto"),fgRequested=Token(fields,"fg_req",backend+"|auto"),
+          p50=Milliseconds(fields,"p50_ms"),p95=Milliseconds(fields,"p95_ms"),p99=Milliseconds(fields,"p99_ms"),
+          render=Token(fields,"render",@"\d{2,5}x\d{2,5}"),output=Token(fields,"output",@"\d{2,5}x\d{2,5}"),
+          neuralFrames=Token(fields,"nr_frames",@"\d{1,6}"),generated=Token(fields,"generated",@"\d{1,6}")
+       };
+    }
+    static string Milliseconds(Dictionary<string,string> fields,string key){
+       double t;
+       return double.TryParse(Token(fields,key,@"\d{1,6}(?:\.\d{1,6})?"),NumberStyles.Float,inv,out t)?t.ToString("0.0",CultureInfo.GetCultureInfo("pt-BR")):"—";
+    }
+    public static string Label(string val){
+       if(val=="unknown")return "—";
+       if(val=="off")return "Desl.";
+       if(val=="mixed")return "Misto";
+       return val.ToUpperInvariant();
+    }
+    public string ScaleText(){
+       return Label(scale)+(scaleVersion=="unknown"?"":" "+scaleVersion);
+    }
+    public string FgText(){
+       return Label(generator)+(fgVersion=="unknown"?"":" "+fgVersion);
+    }
+ }
+ volatile GpuWindow latestGpu;
+ long logOffset=-1,lastGpuCheck=-2000;
+ int checkingGpu;
+ GpuWindow CurrentGpu(){
+    var window=latestGpu;
+    return window!=null&&window.Fresh(DateTime.UtcNow)?window:null;
+ }
+ void ReadGpuLog(){
+    // Bound the read cost independently of session length. Only complete new
+    // lines can refresh the timestamps so unrelated log writes stay harmless.
+    using(var stream=new FileStream(logPath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
+       long end=stream.Length;
+       if(logOffset>end){latestGpu=null;logOffset=-1;}
+       if(logOffset==end)return;
+       long start=Math.Max(Math.Max(0,end-65536),logOffset);
+       bool clipped=start>0&&start!=logOffset;
+       stream.Position=start;
+       byte[] bytes=new byte[(int)(end-start)];int n=0,count;
+       while(n<bytes.Length&&(count=stream.Read(bytes,n,bytes.Length-n))>0)n+=count;
+       if(n==0)return;
+       int complete=Array.LastIndexOf(bytes,(byte)'\n',n-1,n);
+       if(complete<0)return;
+       logOffset=start+complete+1;
+       var text=Encoding.UTF8.GetString(bytes,0,complete+1);
+       string[] lines=text.Split('\n');
+       for(int i=lines.Length-2;i>=(clipped?1:0);i--){
+          if(!lines[i].Contains("DIMAS_GPU_V1 "))continue;
+          DateTime observed=File.GetLastWriteTimeUtc(logPath),stamp;
+          int sep=lines[i].IndexOf(' ');
+          if(sep>0&&DateTime.TryParse(lines[i].Substring(0,sep),inv,DateTimeStyles.AdjustToUniversal|DateTimeStyles.AssumeUniversal,out stamp))observed=stamp;
+          latestGpu=GpuWindow.Parse(lines[i],observed);
+          return;
+       }
+    }
+ }
+ void RequestGpu(){
+    long now=clock.ElapsedMilliseconds;
+    if(now-lastGpuCheck<1400||Interlocked.CompareExchange(ref checkingGpu,1,0)!=0)return;
+    lastGpuCheck=now;
+    ThreadPool.QueueUserWorkItem(delegate{
+       try{ReadGpuLog();}
+       catch(IOException){}catch(UnauthorizedAccessException){}
+       finally{Interlocked.Exchange(ref checkingGpu,0);}
+    });
+ }
 
  const int width=492,top=175,row=40,height=744,visibleRows=8;
  readonly string[] tabs={"Câmera","Vídeo","NVIDIA","AMD","Mundo","Ajustes","Avançado","Otimizar","Mods"};
@@ -37,10 +151,174 @@ sealed class Painel : Form {
 "amdQuality:FSR · Qualidade|amdFG:FSR · Geração de quadros|gpu:Perfil Radeon",
 "draw_scale:Distância de desenho|crowd_density:Pedestres|traffic_density:Trânsito|texture_detail:Detalhe das texturas|motion_blur:Desfoque de movimento|motion_blur_limit:Limite de desfoque|motion_blur_scale:Intensidade do desfoque|depth_of_field:Profundidade de campo|vignette:Vinheta|aim_vignette:Vinheta de mira|dark_edges:Bordas escuras|heat_haze:Ondulação de calor|scaling_mode:Escala interna|taa:Antisserrilhamento TAA|rain_fix:Correção da chuva",
 "gamma:Gama|hdr:HDR|hdr_peak_brightness:Pico de brilho HDR|hdr_black_level:Nível de preto HDR|hdr_brightness:Brilho HDR|hdr_paper_white:Branco do HUD|left_stick_sensitivity:Sensibilidade esquerda|left_stick_curve:Curva esquerda|right_stick_sensitivity:Sensibilidade direita|right_stick_curve:Curva direita|panel_scale:Escala do monitor nativo|perf_alerts:Alertas de desempenho|panel_position:Posição do monitor nativo|menu_scale:Escala do menu nativo|overlay_opacity:Opacidade do menu nativo",
-"upscaler:Técnica de imagem|upscaler_mode:Qualidade da imagem|frame_generator:Técnica de geração|frame_generation:Geração de quadros|desired_fps:Meta de FPS|directional_shadow_quality:Sombras direcionais|global_illumination_quality:Iluminação global|graphics_quality_preset:Perfil gráfico|lighting_quality:Iluminação|local_shadow_quality:Sombras locais|mirror_quality:Espelhos|particle_quality:Partículas|reflection_quality:Reflexos|subsurface_scatter_quality:Dispersão subsuperficial|tessellation:Tesselação|texture_quality:Texturas|volumetrics_quality:Volumetria|water_quality:Água|async_compute_enabled:Computação assíncrona|alpha_transmission:Transmissão alfa|bvh_quality:Qualidade BVH|damage_models_enabled:Modelos de dano|decal_quality:Decalques|decoration_resolution_shift:Resolução de detalhes|deepsurface_quality:Superfícies profundas|directional_screen_space_shadow_quality:Sombras em tela|fur_display_quality:Pelagem|grass_lod:Detalhe da grama|hair_gpu_memory_budget:Memória de cabelo|hair_simulation_quality:Simulação de cabelo|lod_scale:Distância de detalhe|tex_lod_scale_global:Texturas globais|tex_lod_scale_mat_high:Materiais altos|tex_lod_scale_mat_med:Materiais médios|tex_lod_scale_mat_low:Materiais baixos|tex_lod_scale_buildings:Texturas de prédios|tex_lod_scale_objects:Texturas de objetos|tex_lod_scale_hd:Texturas HD|tex_lod_scale_orphan_hd:Texturas HD isoladas|tex_lod_scale_lod:Texturas LOD|tex_lod_scale_slod1:Texturas SLOD 1|tex_lod_scale_slod2:Texturas SLOD 2|tex_lod_scale_slod3:Texturas SLOD 3|tex_lod_scale_slod4:Texturas SLOD 4|small_cull_threshold:Corte de objetos pequenos|max_tex_upgrades_per_frame:Texturas por quadro|texture_streaming_quality:Streaming de texturas|lens_flares_screen_res_div_exponent:Resolução dos reflexos de lente|ped_max_texture_quality:Texturas de pedestres|ped_prop_max_texture_quality:Acessórios de pedestres|pom_quality:Mapeamento de relevo|rt_directional_shadows:RT direcional|rt_local_shadows:RT local|rt_lod_light_shadows:RT de luzes distantes|rt_dynamic_shadows:RT dinâmico|shadow_alpha_shadow_quality:Sombras com transparência|shadow_alpha_tinted_shadows:Sombras coloridas|shadow_grass_shadows:Sombras da grama|shadow_long_shadows:Sombras longas|shadow_particle_shadows:Sombras de partículas|shadow_soft_shadows:Sombras suaves|sharpen_intensity:Intensidade de nitidez|ssro_sample_count:Amostras SSRO|transfer_queues_enabled:Filas de transferência|tree_quality:Árvores|tree_tessellation_enabled:Tesselação de árvores|imposter_quality:Objetos distantes|vehicle_lod_bias:Detalhe de veículos|vehicle_max_texture_quality:Texturas de veículos|vehicle_hd_count:Veículos em HD|volumetrics_lighting_quality:Luz volumétrica|volumetrics_raymarch_resolution_unclamped:Resolução de raios volumétricos|water_lighting_quality:Iluminação da água|water_reflection_res_x:Reflexos na água · largura|water_reflection_res_y:Reflexos na água · altura|water_reflection_ssr:Reflexos SSR na água|water_simulation_quality:Simulação da água|water_surface_wave_sim_quality:Simulação de ondas|water_tessellation_quality:Tesselação da água|weapon_max_texture_quality:Texturas de armas|world_height_shadow_quality:Sombras do terreno|map_msaa:MSAA do mapa|vrs_enabled:Sombreamento variável|timecycle_quality:Ciclo de iluminação|manual_mip_bias:Ajuste de mipmap","priority:Prioridade no Windows|refresh:Atualização do painel|plan:Perfil de mundo|bench:Teste de 30 segundos|cpu:CPU do jogo|ram:RAM do jogo|latest:Último · média / mínima|previous:Anterior · média / mínima"};
+"upscaler:Técnica de imagem|upscaler_mode:Qualidade da imagem|frame_generator:Técnica de geração|frame_generation:Geração de quadros","priority:Prioridade no Windows|refresh:Atualização do painel|plan:Perfil de mundo|bench:Teste de 30 segundos|cpu:CPU do jogo|ram:RAM do jogo|latest:Último · média / menor leitura|previous:Anterior · média / menor leitura"};
  int tab,scroll,hud,corner;
  string[] items,names;
  string video,prefs,monitor;
+ // The same declaration drives launcher and F4 labels, value order and restart flags.
+ sealed class Definition {
+    public string label {get;set;}
+    public string group {get;set;}
+    public string[] items {get;set;}
+    public bool restart {get;set;}
+ }
+ readonly Dictionary<string,Definition> catalog=new Dictionary<string,Definition>(StringComparer.Ordinal);
+ readonly HashSet<string> experimental=new HashSet<string>();
+ readonly List<string> advanced=new List<string>();
+ readonly string settingsLock;
+ readonly Dictionary<string,string> snapshots=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+ string Snapshot(string path,bool required){
+    if(File.Exists(path))CheckPath(path);
+    string text=required||File.Exists(path)?File.ReadAllText(path):"";
+    snapshots[path]=text;return text;
+ }
+ string Original(string path){
+    string read;
+    if(!snapshots.TryGetValue(path,out read))throw new IOException("Perfil não lido");
+    if(File.Exists(path)){CheckPath(path);if(File.ReadAllText(path)!=read)throw new IOException("Edição simultânea");}
+    else if(read!="")throw new IOException("Arquivo removido");
+    return read;
+ }
+ bool ready,legacyCatalog;
+ static readonly bool cyan=Environment.GetEnvironmentVariable("REMASTER_HUD_THEME")=="cyan";
+ static readonly bool diagnostics=Environment.GetEnvironmentVariable("REMASTER_DIAGNOSTICS")=="1";
+ static readonly bool nrReady=Environment.GetEnvironmentVariable("REMASTER_NR_READY")=="1";
+ static readonly bool rrReady=Environment.GetEnvironmentVariable("REMASTER_RR_READY")=="1";
+ static readonly bool warpReady=Environment.GetEnvironmentVariable("REMASTER_WARP_READY")=="1";
+ static readonly bool antiLag=Environment.GetEnvironmentVariable("REMASTER_ANTILAG2")=="1";
+ string adapter="";
+ readonly Dictionary<string,string> unsupported=new Dictionary<string,string>();
+ static string ActiveAdapter(string line){
+    if(!line.Contains("usage=Gameplay"))return null;
+    var m=Regex.Match(line,@"host device: selected hardware adapter name=(.{1,200}?) luid=");
+    return m.Success?m.Groups[1].Value.Trim():null;
+ }
+ static bool IsRtx(string model,string series){
+    return Regex.IsMatch(model,@"\bNVIDIA\b.*\bRTX\s*"+series,RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+ }
+ static string GpuBlock(string model,string key,bool anti,bool nr,bool rr,bool warp){
+    if(key=="reflex"&&anti)return "Anti-Lag 2 está selecionado. Mantenha Reflex desligado.";
+    if(key=="neural_rendering"||key=="neural_rendering_scale"){
+       if(!nr||!IsRtx(model,@"50\d\d"))return "DLSS 5 requer RTX 50 e componente verificado no painel.";
+    }
+    if(key=="ray_reconstruction"&&!rr)return "Reconstrução de raios requer componente NVIDIA verificado.";
+    if((key=="frame_warp"||key=="frame_warp_reach")&&!warp)return "Frame Warp requer componente NVIDIA verificado.";
+    if(key=="nvQuality"||key=="nvFG"||key=="reflex"||key=="ray_reconstruction"||key=="frame_warp"||key=="frame_warp_reach"){
+       if(model.Length==0)return "GPU ainda sem confirmação. Reabra o F4 após o carregamento.";
+       if(key=="reflex"&&model.IndexOf("NVIDIA",StringComparison.OrdinalIgnoreCase)>=0)return null;
+       if(!IsRtx(model,""))return "Este recurso requer uma placa NVIDIA compatível.";
+       if(key=="nvFG"&&!IsRtx(model,@"(?:40|50)\d\d"))return "Esta geração DLSS exige RTX 40 ou RTX 50. Confira FSR 2×.";
+    }
+    return null;
+ }
+ void QueryGraphics(){
+    unsupported.Clear();
+    if(game==null){
+       if(!nrReady)unsupported["neural_rendering"]=unsupported["neural_rendering_scale"]="DLSS 5 sem confirmação.";
+       return;
+    }
+    foreach(string key in new[]{"nvQuality","nvFG","reflex","ray_reconstruction","frame_warp","frame_warp_reach","neural_rendering","neural_rendering_scale"}){
+       string reason=GpuBlock(adapter,key,antiLag,nrReady,rrReady,warpReady);
+       if(reason!=null)unsupported[key]=reason;
+    }
+    string root=Path.GetDirectoryName(file);
+    if(!File.Exists(Path.Combine(root,@"dlss\nvngx_dlss.dll")))unsupported["nvQuality"]="DLSS ausente. Reinstale o pacote ou use FSR.";
+    foreach(string n in new[]{"nvngx_dlssg.dll","sl.interposer.dll","sl.dlss_g.dll","sl.common.dll"}){
+       if(!File.Exists(Path.Combine(root,"streamline",n)))unsupported["nvFG"]="Componente de geração DLSS ausente. Reinstale o pacote.";
+    }
+    string amd=Path.Combine(Path.GetDirectoryName(prefs),"AMD");
+    if(!File.Exists(Path.Combine(amd,"amd_fidelityfx_loader_dx12.dll")))amd=Path.Combine(root,"fsr");
+    foreach(string n in new[]{"loader","upscaler","framegeneration"}){
+       if(File.Exists(Path.Combine(amd,"amd_fidelityfx_"+n+"_dx12.dll")))continue;
+       unsupported["amdFG"]="Componente FSR ausente. Reinstale o pacote.";
+       if(n!="framegeneration")unsupported["amdQuality"]=unsupported["gpu"]=unsupported["amdFG"];
+    }
+    if(!File.Exists(Path.Combine(root,@"xess\libxess.dll")))unsupported["xessQuality"]="Componentes XeSS ausentes neste perfil.";
+    if(!File.Exists(Path.Combine(root,@"xess\libxess_fg.dll"))||!File.Exists(Path.Combine(root,@"xess\libxell.dll")))
+       unsupported["xessFG"]="Geração XeSS indisponível neste perfil.";
+ }
+ void ReadCatalog(string dir){
+    try{
+       string path=Path.Combine(dir,"opcoes.json");
+       if(new FileInfo(path).Length>1024*1024)throw new InvalidDataException("Catálogo extenso");
+       string json=File.ReadAllText(path);
+       var parsed=new JavaScriptSerializer{MaxJsonLength=1024*1024,RecursionLimit=8}.Deserialize<Dictionary<string,Definition>>(json);
+       if(parsed==null||parsed.Count==0||parsed.Count>512)throw new InvalidDataException("Catálogo vazio");
+       foreach(var p in parsed){
+          var d=p.Value;
+          if(!Regex.IsMatch(p.Key,@"^[a-z][a-z0-9_]{0,95}\z")||d==null||string.IsNullOrWhiteSpace(d.label)||
+             d.label.Length>128||string.IsNullOrEmpty(d.group)||d.items==null||d.items.Length==0||d.items.Length>512)
+             throw new InvalidDataException("Opção incorreta");
+          // Legacy 0.5.6 catalogs use "70 to 120" for three integer ranges.
+          var expanded=new List<string>();
+          foreach(string option in d.items){
+             var range=Regex.Match(option??"",@"^(\d{1,5}) to (\d{1,5})$");
+             if(!range.Success)expanded.Add(option);
+             else{
+                int first=int.Parse(range.Groups[1].Value),last=int.Parse(range.Groups[2].Value);
+                if(last<first||last-first>511)throw new InvalidDataException("Faixa inválida");
+                for(int i=first;i<=last;i++)expanded.Add(i.ToString(inv));
+             }
+             if(expanded.Count>512)throw new InvalidDataException("Faixa extensa");
+          }
+          d.items=expanded.ToArray();
+          var unique=new HashSet<string>();
+          foreach(string v in d.items)
+             if(string.IsNullOrEmpty(v)||v.Length>96||v.IndexOfAny(new[]{'\n','\r','\0',';','#','\t','='})>=0||!unique.Add(v))
+                throw new InvalidDataException("Item incorreto");
+       }
+       foreach(var p in parsed)catalog[p.Key]=p.Value;
+    }catch(Exception e){
+       legacyCatalog=true;
+       Log("Catálogo indisponível, usando descrições do INI. "+e.GetType().Name);
+    }
+ }
+ string Caption(string k,string fallback){
+    Definition def;
+    return catalog.TryGetValue(k,out def)?def.label:fallback;
+ }
+ bool IsExperimental(string k){return experimental.Contains(RealKey(k));}
+ void ReadVideo(string data){
+    var known=new HashSet<string>();
+    for(int page=0;page<=6;page++)
+       foreach(string entry in menuData[page].Split('|'))known.Add(entry.Split(':')[0]);
+    var content=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+    foreach(Match m in Regex.Matches(data,@"(?m)^[ \t]*([a-zA-Z][a-zA-Z0-9_]*)[ \t]*=[ \t]*([^;\r\n#]+)")){
+       string key=m.Groups[1].Value;
+       if(content.ContainsKey(key))throw new InvalidDataException("Chave repetida em settings.ini");
+       content.Add(key,m.Groups[2].Value.Trim());
+    }
+    choices.Clear();values.Clear();restart.Clear();advanced.Clear();experimental.Clear();
+    foreach(var p in catalog){
+       string raw;
+       if(!content.TryGetValue(p.Key,out raw))continue;
+       var def=p.Value;
+       values[p.Key]=raw;choices[p.Key]=def.items;
+       if(def.restart)restart.Add(p.Key);
+       if(def.group=="Experimentais")experimental.Add(p.Key);
+       if(!known.Contains(p.Key))advanced.Add(p.Key);
+    }
+    // Only general launcher fields and legacy installations rely on INI descriptors.
+    foreach(Match m in Regex.Matches(data,@"(?m)^; Values: (.+?)\. Takes effect ([^\r\n]*)\r?\n[ \t]*([a-z0-9_]+)[ \t]*=")){
+       string k=m.Groups[3].Value;
+       if(catalog.ContainsKey(k)||!content.ContainsKey(k))continue;
+       var vals=new List<string>();
+       foreach(string part in m.Groups[1].Value.Split(',')){
+          var v=part.Trim();var range=Regex.Match(v,@"^(\d+) to (\d+)$");
+          if(range.Success){
+             int end=int.Parse(range.Groups[2].Value);
+             for(int n=int.Parse(range.Groups[1].Value);n<=end&&vals.Count<200;n++)vals.Add(n.ToString());
+          }else vals.Add(v);
+       }
+       if(k=="frame_generation" && !IsRtx(adapter,@"50\d\d")){vals.Remove("3x");vals.Remove("4x");}
+       choices[k]=vals.ToArray();values[k]=content[k];
+       if(!known.Contains(k)){experimental.Add(k);advanced.Add(k);}
+       if(k=="texture_detail"||m.Groups[2].Value.Contains("next start")||m.Groups[2].Value.Contains("renderer's resources again"))restart.Add(k);
+    }
+    foreach(var k in gpuKeys)if(!choices.ContainsKey(k))throw new InvalidDataException(k);
+    foreach(var k in worldKeys)if(!choices.ContainsKey(k))throw new InvalidDataException(k);
+    foreach(var k in new[]{"first_person","rain_fix","display_mode","frame_rate"})if(!choices.ContainsKey(k))throw new InvalidDataException(k);
+ }
  readonly Dictionary<string,string[]> choices=new Dictionary<string,string[]>();
  readonly Dictionary<string,string> values=new Dictionary<string,string>();
  readonly HashSet<string> restart=new HashSet<string>();
@@ -98,7 +376,7 @@ sealed class Painel : Form {
     }
     if(k=="bench")return "Feche o painel e repita o trajeto. Alt+Tab cancela o teste.";
     if(k=="cpu"||k=="ram")return "Uso do processo do jogo no Windows, atualizado a cada segundo.";
-    return "Média e menor leitura de FPS renderizados, sem quadros gerados.";
+    return "Amostras de FPS base · média e menor leitura do teste.";
  }
  Process statsProcess;
  readonly Stopwatch clock=Stopwatch.StartNew();
@@ -159,22 +437,57 @@ sealed class Painel : Form {
     if(samples<20){Status("Teste incompleto","Poucas leituras de FPS. Repita com o jogo em foco.","FFD790");return;}
     previous=latest;latest=(sum/samples).ToString("0.0")+" / "+low.ToString("0")+" FPS";
     Log("Teste 30 s: "+latest+" / "+samples+" amostras / "+Priority());
-    if(Changes().Count==0&&!needsRestart&&!unconfirmed)Status("Teste concluído","Média e mínima na aba Otimizar.","56EAF6");
+    if(Changes().Count==0&&!needsRestart&&!unconfirmed)Status("Teste concluído","Média e menor leitura da amostra na aba Otimizar.","56EAF6");
  }
 
  const int modsTab=8;
  string modFolder,modList,modSnapshot="";
+ string trustKey,trustHash;
+ bool badList,clearList,modsUnavailable;
+ const string themeKey="data:theme",diagKey="data:diagnostics";
+ static bool IsPackage(string key){return key==themeKey||key==diagKey;}
+ void CancelTrust(){
+    trustKey=null;trustHash=null;Invalidate();
+ }
+ void ConfirmTrust(){
+    if(trustKey==null)return;
+    string key=trustKey,digest=trustHash;
+    CancelTrust();
+    try{
+       if(!ready||ModHash(key.Substring(4))!=digest){Feedback("O arquivo mudou. Confira antes de confiar.");return;}
+       values[key]=digest;Pending();
+    }catch(IOException){Feedback("Arquivo alterado ou ausente. Atualize a lista.");}
+     catch(UnauthorizedAccessException){Feedback("Sem autorização para ler esse arquivo.");}
+ }
+ void TrustCard(Graphics g){
+    Box(g,"332437",10,500,472,233);Box(g,"FFD790",10,500,4,233);
+    TextAt(g,"Confiar neste mod nativo?",24,510,17,"FFD790",true);
+    Fitted(g,trustKey.Substring(4),24,540,444,14,"FFFFFF",true);
+    TextAt(g,"O arquivo pode executar código no seu PC. Confira a origem.",24,568,13,"E1E8FA");
+    TextAt(g,"SHA-256",24,593,11,"FFD790",true);
+    using(var f=new Font("Consolas",13,FontStyle.Regular,GraphicsUnit.Pixel))
+    using(var b=new SolidBrush(C("E1E8FA")))
+       g.DrawString(trustHash.Substring(0,32)+"\n"+trustHash.Substring(32),f,b,24,610);
+    Box(g,"3D425C",24,667,170,46);Box(g,"FFD790",206,667,260,46);
+    TextAt(g,"Esc   Cancelar",54,679,15,"FFFFFF",true);
+    TextAt(g,"Ctrl + T   Confiar e selecionar",221,679,15,"191829",true);
+ }
+ static void CheckPath(string path){
+    if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new IOException("Link inesperado");
+ }
+
  readonly SortedSet<string> modNames=new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
  readonly Dictionary<string,string> loadedMods=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
  static bool IsMod(string k){return k.StartsWith("mod:",StringComparison.Ordinal);}
  static bool ModName(string n){
-    return n.Length>4&&Path.GetFileName(n)==n&&n.IndexOfAny(Path.GetInvalidFileNameChars())<0&&
+    return n.Length>4&&n.Length<=255&&n.IndexOfAny(Path.GetInvalidFileNameChars())<0&&Path.GetFileName(n)==n&&
+        !Regex.IsMatch(n,@"^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])\.",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant)&&
         (n.EndsWith(".dll",StringComparison.OrdinalIgnoreCase)||n.EndsWith(".asi",StringComparison.OrdinalIgnoreCase));
  }
  string ModHash(string name){
     if(!ModName(name))throw new InvalidDataException();
     string path=Path.Combine(modFolder,name);
-    if((File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)throw new IOException("Atalho");
+    CheckPath(modFolder);CheckPath(path);
     using(var sha=System.Security.Cryptography.SHA256.Create())
     using(var input=File.OpenRead(path))return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","");
  }
@@ -185,9 +498,10 @@ sealed class Painel : Form {
        using(var reader=new StreamReader(stream)){
           for(int i=0;i<5000;i++){
              string line=reader.ReadLine();if(line==null||line.Contains("draws/frame"))break;
-             if(line.Contains("mods: off"))break;
-             if(!line.Contains("::mods:"))continue;
-             var m=Regex.Match(line,@"\bMod (.+?) (loaded \(|did not load \()"); 
+             string label=ActiveAdapter(line);
+             if(label!=null){adapter=label;continue;}
+             if(!line.Contains("::mods:")&&!line.StartsWith("Mod ",StringComparison.Ordinal))continue;
+             var m=Regex.Match(line,@"\bMod (.+?) (loaded \(|did not load \()");
              if(m.Success)loadedMods[m.Groups[1].Value]=m.Groups[2].Value.StartsWith("loaded")?"Carregado":"Falhou";
              var eventPath=Regex.Match(line,@"path=(.+?\.(?:dll|asi))(?=\s|$)",RegexOptions.IgnoreCase);
              if(eventPath.Success){
@@ -196,25 +510,38 @@ sealed class Painel : Form {
              }
           }
        }
-    }catch(IOException){}
+    }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
  }
  void ScanMods(){
-    Directory.CreateDirectory(modFolder);
+    ReadLoaded();modsUnavailable=false;
+    try{ScanFiles();}
+    catch(IOException){modsUnavailable=true;}
+    catch(UnauthorizedAccessException){modsUnavailable=true;}
+    if(modsUnavailable){
+       modNames.Clear();badList=clearList=false;
+       Log("Pasta de mods inacessível. Os ajustes de vídeo continuam disponíveis.");
+       if(tab==modsTab)ModRows();
+    }
+ }
+ void ScanFiles(){
+    Directory.CreateDirectory(modFolder);CheckPath(modFolder);
+    if(File.Exists(modList))CheckPath(modList);
+    badList=false;clearList=false;CancelTrust();
     foreach(string n in modNames){values.Remove("mod:"+n);restart.Remove("mod:"+n);}
     modNames.Clear();
     foreach(string path in Directory.GetFiles(modFolder)){
        var name=Path.GetFileName(path);
        if(ModName(name)&&(File.GetAttributes(path)&FileAttributes.ReparsePoint)==0)modNames.Add(name);
     }
-    modSnapshot=File.Exists(modList)?File.ReadAllText(modList):"";
+    modSnapshot=Snapshot(modList,false);
     var selected=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
     foreach(string line in modSnapshot.Split('\n')){
        var pair=line.TrimEnd('\r').Split('\t');
-       if(pair.Length==2&&Regex.IsMatch(pair[0],"^[A-F0-9]{64}$")&&ModName(pair[1])){
-          modNames.Add(pair[1]);selected[pair[1]]=pair[0];
-       }
+       if(line.TrimEnd('\r').Length==0)continue;
+       if(pair.Length==2&&Regex.IsMatch(pair[0],"^[A-Fa-f0-9]{64}$")&&ModName(pair[1])&&!selected.ContainsKey(pair[1])){
+          modNames.Add(pair[1]);selected[pair[1]]=pair[0].ToUpperInvariant();
+       }else badList=true;
     }
-    ReadLoaded();
     foreach(string n in loadedMods.Keys)if(ModName(n))modNames.Add(n);
     foreach(string n in modNames){
        string key="mod:"+n;
@@ -224,16 +551,20 @@ sealed class Painel : Form {
     if(tab==modsTab)ModRows();
  }
  void ModRows(){
-    var captions=new List<string>{"Primeira pessoa","Correção da chuva","Velocímetro e medidores","Pasta de mods","Verificar arquivos","Desativar mods externos"};
+    var captions=new List<string>{Caption("first_person","Primeira pessoa"),Caption("rain_fix","Correção da chuva"),"Velocímetro e medidores","Pasta de mods","Verificar arquivos","Desativar mods nativos"};
     var keys=new List<string>{"first_person","rain_fix","speed","folder","scan","disable"};
     foreach(var n in modNames){captions.Add(n.Length>29?n.Substring(0,23)+"…"+Path.GetExtension(n):n);keys.Add("mod:"+n);}
+    captions.Add("Tema Ciano");keys.Add(themeKey);
+    captions.Add("Diagnóstico de quadros");keys.Add(diagKey);
     names=keys.ToArray();items=captions.ToArray();sel=Math.Min(sel,names.Length-1);scroll=Math.Max(0,Math.Min(scroll,names.Length-visibleRows));
  }
  string ModText(string k){
     if(k=="speed")return values[k]=="on"?"Ativado":"Desativado";
+    if(modsUnavailable&&(k=="folder"||k=="disable"))return "Indisponível";
     if(k=="folder")return "Abrir pasta";
     if(k=="scan")return "Atualizar";
-    if(k=="disable")return "Desativar todos";
+    if(k=="disable")return badList&&!clearList?"Limpar lista inválida":"Desativar todos";
+    if(IsPackage(k))return (k==themeKey?cyan:diagnostics)?"Ativo na sessão":"Inativo";
     if(!IsMod(k))return Pretty(k);
     if(!File.Exists(Path.Combine(modFolder,k.Substring(4))))return values[k]=="off"?"Ausente":"Remover da lista";
     return values[k]=="off"?"Desativado":"Ativado";
@@ -241,13 +572,18 @@ sealed class Painel : Form {
  void EditMod(string k){
     try{
        if(k=="speed"){values[k]=values[k]=="on"?"off":"on";Pending();return;}
-       if(k=="folder"){Directory.CreateDirectory(modFolder);Process.Start("explorer.exe","\""+modFolder+"\"");ReturnGame();return;}
+       if(modsUnavailable&&(k=="folder"||k=="disable"||IsMod(k))){Feedback("Confira as permissões da pasta de mods.");return;}
+       if(k=="folder"){CheckPath(modFolder);Directory.CreateDirectory(modFolder);Process.Start("explorer.exe","\""+modFolder+"\"");ReturnGame();return;}
        if(k=="scan"){
           if(Changes().Count!=0){Feedback("Aplique ou descarte as alterações antes de atualizar.");return;}
-          ReadValues();Feedback(modNames.Count+" arquivo(s) na lista de mods.");return;
+          ReadValues();Feedback(modsUnavailable?"Pasta de mods indisponível.":modNames.Count+" arquivo(s) na lista de mods.");return;
        }
-       if(k=="disable"){foreach(string name in modNames)values["mod:"+name]="off";}
-       else values[k]=values[k]=="off"?ModHash(k.Substring(4)):"off";
+       if(IsPackage(k)){Feedback("Altere este pacote em Mods, antes de jogar.");return;}
+       if(k=="disable"){foreach(string name in modNames)values["mod:"+name]="off";clearList=badList;}
+       else if(badList){Feedback("Lista inválida. Use Desativar mods nativos e aplique.");return;}
+       else if(values[k]=="off"){
+          trustHash=ModHash(k.Substring(4));trustKey=k;Invalidate();return;
+       }else values[k]="off";
        Pending();
     }catch(Exception ex){Log(ex.Message);Feedback("Arquivo ausente ou inacessível. Atualize a lista.");}
  }
@@ -266,12 +602,17 @@ sealed class Painel : Form {
     if(k=="speed"){
        titleText="Velocidade · Gasolina · Motor";
        desc="Gasolina e saúde estimada do motor em %. Dois traços indicam leitura indisponível.";
+    }else if(IsPackage(k)){
+       titleText=(k==themeKey?"Tema Ciano":"Diagnóstico de quadros")+" · "+ModText(k);
+       desc=(k==themeKey?"Usa tons frios nos cartões e no cabeçalho do F4.":"Mostra o ampliador, a geração e a memória de vídeo lidos do motor.")+" Gerencie no painel de abertura, em Mods.";
     }else if(IsMod(k)){
        string n=k.Substring(4),state;
        if(!loadedMods.TryGetValue(n,out state))state="Sem carga confirmada";
        titleText="Nesta sessão · "+state;
        desc=n+"  •  Próxima abertura: "+(values[k]=="off"?"desativado":"ativado")+". Use apenas arquivos confiáveis.";
-    }else if(k=="disable")desc="Desmarca os arquivos externos para o próximo início. Clique em Aplicar para salvar. Os arquivos serão preservados.";
+    }else if(k=="disable")desc="Desmarca os arquivos nativos para o próximo início. Use Aplicar para salvar a lista vazia. Os arquivos serão preservados.";
+    if(modsUnavailable&&!IsPackage(k)&&k!="speed"){titleText="Mods nativos indisponíveis";desc="Confira a pasta Mods e as permissões. Os outros ajustes continuam disponíveis.";}
+    if(badList&&!clearList){titleText="Lista de mods inválida";desc="Confira mods-ativos.txt ou use Desativar mods nativos e aplique apenas se quiser limpar a lista."; }
     Box(g,"1C2538",10,655,472,78);
     TextAt(g,titleText,21,660,14,"56EAF6",true);
     using(var f=new Font("Segoe UI",12,FontStyle.Regular,GraphicsUnit.Pixel))
@@ -281,11 +622,14 @@ sealed class Painel : Form {
  }
 
  void SetTab(int i){
-   tab=(i+tabs.Length)%tabs.Length;sel=scroll=0;message="";
+   CancelTrust();tab=(i+tabs.Length)%tabs.Length;sel=scroll=0;message="";
    if(tab==modsTab){ModRows();Invalidate();return;}
-   string[] rows=menuData[tab].Split('|');
-   items=new string[rows.Length]; names=new string[rows.Length];
-   for(int j=0;j<rows.Length;j++){string[] p=rows[j].Split(':');items[j]=p[1];names[j]=p[0];}
+   var rows=new List<string>(menuData[tab].Split('|'));
+   if(tab==6)foreach(string key in advanced)rows.Add(key+":"+key.Replace('_',' '));
+   items=new string[rows.Count];names=new string[rows.Count];
+   for(int j=0;j<rows.Count;j++){
+      string[] p=rows[j].Split(':');items[j]=Caption(p[0],p[1]);names[j]=p[0];
+   }
    Invalidate();
  }
  void MoveSelection(int d){
@@ -301,11 +645,25 @@ sealed class Painel : Form {
  static void SaveFile(string path,string before,string after){
     if(before==after)return;
     var tmp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
-    File.WriteAllText(tmp,after,new UTF8Encoding(false));
     try{
+       if(File.Exists(path+".anterior"))CheckPath(path+".anterior");
+       using(var stream=new FileStream(tmp,FileMode.CreateNew,FileAccess.Write,FileShare.None)){
+          using(var writer=new StreamWriter(stream,new UTF8Encoding(path.EndsWith(".json",StringComparison.OrdinalIgnoreCase)),4096,true)){
+             writer.Write(after);
+          }
+          stream.Flush(true);
+       }
        if(File.Exists(path)){
+          CheckPath(path);
           if(File.ReadAllText(path)!=before)throw new IOException("Alteração simultânea");
-          File.Replace(tmp,path,path+".anterior");
+          string backup=path+".anterior";
+          File.Replace(tmp,path,backup);
+          // A writer outside the launcher lock (e.g. F10) may have saved after
+          // the last read. Preserve its version if that race is visible.
+          if(File.ReadAllText(backup)!=before){
+             if(File.ReadAllText(path)==after)File.Replace(backup,path,null);
+             throw new IOException("Outro menu alterou o perfil durante a gravação");
+          }
        }else if(before=="") File.Move(tmp,path);
        else throw new IOException("Arquivo ausente");
     }finally{if(File.Exists(tmp))File.Delete(tmp);}
@@ -360,7 +718,7 @@ sealed class Painel : Form {
     if(quality&&active){
        int ix=Array.IndexOf(levels,values["upscaler_mode"]);
        int targetLevel=(ix+levels.Length+dir)%levels.Length;
-       if(!amd&&levels[targetLevel]=="native"&&values["Resolution"]==choices["Resolution"][0])targetLevel=(targetLevel+dir+levels.Length)%levels.Length;
+       if(levels[targetLevel]=="native"&&!NativeAllowed(brand))targetLevel=(targetLevel+dir+levels.Length)%levels.Length;
        changes["upscaler_mode"]=levels[targetLevel];
     }
     if(!quality){
@@ -381,44 +739,45 @@ sealed class Painel : Form {
  }
 
  void ReadValues(){
+   ready=false;
    try{
-    string data=File.ReadAllText(video);
-    var rows=Regex.Matches(data,@"(?m)^; Values: (.+?)\. Takes effect ([^\r\n]*)\r?\n([a-z0-9_]+) = ([^\r\n;]+)");
-    foreach(Match m in rows){
-       string k=m.Groups[3].Value;
-       List<string> vals=new List<string>();
-       foreach(string part in m.Groups[1].Value.Split(',')){
-          var v=part.Trim();var range=Regex.Match(v,@"^(\d+) to (\d+)$");
-          if(range.Success){
-             int end=int.Parse(range.Groups[2].Value);
-             for(int n=int.Parse(range.Groups[1].Value);n<=end&&vals.Count<200;n++)vals.Add(n.ToString());
-          }else vals.Add(v);
-       }
-       if(k=="frame_generation"){vals.Remove("3x");vals.Remove("4x");}
-       choices[k]=vals.ToArray();values[k]=m.Groups[4].Value.Trim();
-       if(k=="texture_detail"||m.Groups[2].Value.Contains("next start")||m.Groups[2].Value.Contains("renderer's resources again"))restart.Add(k);
-    }
-    ReadBrands();values["gpu"]=CurrentPreset()==0?(values["upscaler"]=="fsr"?"Personalizado":"Inativo"):modes[CurrentPreset()];var j=File.ReadAllText(prefs);
-    choices["Resolution"]=new[]{"3840 × 2160","2560 × 1440","1920 × 1080"};
-    string ix=Regex.Match(j,"\"Resolution\"\\s*:\\s*([012])").Groups[1].Value;
-    values["Resolution"]=choices["Resolution"][ix==""?0:int.Parse(ix)];
-    string b=File.ReadAllText(file);
+    snapshots.Clear();
+    ReadVideo(Snapshot(video,true));
+    Snapshot(video+".antes-radeon",false);
+    string meter=Snapshot(monitor,false).Trim();
+    if(Regex.IsMatch(meter,@"^[0-2],[0-3]$")){hud=meter[0]-48;corner=meter[2]-48;pinned=hud!=0;}
+    ReadBrands();values["gpu"]=CurrentPreset()==0?(values["upscaler"]=="fsr"?"Personalizado":"Inativo"):modes[CurrentPreset()];var j=Snapshot(prefs,true);
+    choices["Resolution"]=outputs;
+    var matches=resolutionIndex.Matches(j);
+    int index;
+    if(matches.Count!=1||!int.TryParse(matches[0].Groups[1].Value,out index)||index<0||index>=outputs.Length)
+       throw new InvalidDataException("Resolução inválida no perfil");
+    values["Resolution"]=outputs[index];
+    string b=Snapshot(file,true);
     foreach(string k in new[]{"VehicleAutoCenter","Sensitivity","AimSensitivity","InvertY"})values[k]=Value(b,k);
     choices["VehicleAutoCenter"]=new[]{"off","on"};choices["InvertY"]=new[]{"0","1"};
     choices["counter"]=new[]{"Desligado","Compacto","Com gráfico"};
     choices["corner"]=new[]{"top-left","top-right","bottom-right","bottom-left"};
     values["counter"]=choices["counter"][hud];values["corner"]=choices["corner"][corner];
-    values["speed"]=File.Exists(speedFile)&&File.ReadAllText(speedFile).Trim()=="off"?"off":"on";
-    ScanMods();ReadExternal();initial.Clear();foreach(var pair in values)initial[pair.Key]=pair.Value;
+    values["speed"]=Snapshot(speedFile,false).Trim()=="off"?"off":"on";
+    ScanMods();QueryGraphics();ReadExternal();
+    if(game!=null&&IsRtx(adapter,@"50\d\d")&&Missing("nvFG")==null)
+       choices["frame_generation"]=new[]{"default","off","2x","3x","4x"};
+    initial.Clear();foreach(var pair in values)initial[pair.Key]=pair.Value;
     foreach(var pair in values)if(!sessionStart.ContainsKey(pair.Key))sessionStart[pair.Key]=pair.Value;
-   }catch(Exception e){Log(e.Message);Feedback("Erro de leitura. Confira os arquivos de configuração.");}
+    ready=true;RecheckRestart();
+    if(tab==6){int old=sel;SetTab(6);MoveSelection(Math.Min(old,names.Length-1));}
+   }catch(Exception e){
+      Log("Erro de leitura "+e.Message);
+      Status("Ajustes protegidos","Confira os arquivos e use Descartar para recarregar.","FF909A");
+   }
  }
  string Pretty(string k){
     string v;if(!values.TryGetValue(k,out v))return "Indisponível";
     if(k=="InvertY")return v=="1"?"Sim":"Não";
     if(k=="first_person"&&v=="default")return "Padrão";
     if(k=="first_person_fov"&&v!="default")return v+"°";
-    if(k=="frame_rate")return v=="default"?"Sem limite":v+" FPS";
+    if(k=="frame_rate")return v=="default"?(Environment.GetEnvironmentVariable("LARP_FRAME_RATE")=="1000"?"Sem limite":"Padrão"):v+" FPS";
     if(k=="Sensitivity"||k=="AimSensitivity")return v.Replace('.',',');
     return labels.ContainsKey(v)?labels[v]:v;
  }
@@ -426,22 +785,23 @@ sealed class Painel : Form {
     return k=="VehicleAutoCenter"||k=="Sensitivity"||k=="AimSensitivity"||k=="InvertY"||k=="counter"||k=="corner";
  }
  string Hint(string k){
-    if(k=="speed")return "Aplicar ativa o mostrador durante a condução.";
+    if(!ready)return "Pressione Descartar para ler os ajustes novamente.";
+    if(Missing(k)!=null)return "Recurso indisponível · confira os detalhes abaixo.";
+    if(k=="speed")return "Aplicar salva o mostrador de condução.";
+    if(IsExperimental(k))return restart.Contains(k)?"Experimental · requer reinício · efeito sem confirmação.":"Experimental · efeito visual sem confirmação.";
+    if(IsPackage(k))return "Somente leitura · escolha em Mods antes de jogar.";
     if(tab==modsTab&&IsMod(k))return "Arquivos externos só mudam ao reiniciar o jogo.";
     if(k=="plan")return PerfHint(k);
+    if(k=="amdQuality"||k=="nvQuality")return values[k]=="Inativo"?"− ou + ativa Qualidade sem gerar quadros.":"Altere a qualidade. O motor pode pedir reinício.";
     if(restart.Contains(RealKey(k))||k=="Resolution"||k=="frame_rate")return "Salvo ao aplicar. Entra em vigor ao reiniciar o jogo.";
-    if(tab==modsTab&&sel>=2)return "Mods externos   ·   Aplicar salva para a próxima abertura.";
+    if(tab==modsTab&&sel>=2)return "Mods nativos · Aplicar salva para a próxima abertura.";
     if(tab==perfTab)return PerfHint(k);
 
-    if(k=="amdQuality"||k=="nvQuality")return values[k]=="Inativo"?"− ou + ativa esta tecnologia em Qualidade, sem gerar quadros.":"Altere a qualidade da imagem. Pode exigir reinício.";
     if(k=="amdFG"||k=="nvFG")return "Ativar 2× também seleciona a tecnologia desta aba.";
     if(k=="gpu")return "Experimental   ·   Base sem FSR e FG. − volta ao anterior.";
     if(k=="Sensitivity")return "Para o mouse nativo, ajuste a sensibilidade da mira.";
     if(IsLive(k))return "Clique em Aplicar para atualizar durante a partida.";
-    if(tab==6&&sel<4)return "Manual   ·   Permite combinar tecnologias de marcas diferentes.";
-    if(tab==6)return "Experimental   ·   Efeito não confirmado no jogo.";
-
-    if(k=="Resolution"||restart.Contains(k)||k=="frame_rate")return "Aplicado na próxima inicialização da campanha.";
+    if(tab==6&&sel<4)return "Manual · use Ctrl + ↓ para avançar oito opções.";
     return "Após aplicar, pode ser necessário reiniciar o jogo.";
  }
  readonly Dictionary<string,string> initial=new Dictionary<string,string>();
@@ -451,6 +811,8 @@ sealed class Painel : Form {
  readonly Dictionary<string,string> sessionStart=new Dictionary<string,string>();
  List<string> Changes(){
     var result=new List<string>();
+    if(!ready)return result;
+    if(clearList)result.Add("mod:");
     foreach(var p in initial){
        string k=p.Key;
        if(k=="gpu"||k=="amdQuality"||k=="nvQuality"||k=="amdFG"||k=="nvFG")continue;
@@ -470,7 +832,19 @@ sealed class Painel : Form {
     int n=edits.Count;
     int later=edits.FindAll(k=>restart.Contains(k)||k=="Resolution"||k=="frame_rate").Count;
     if(n==0){backupDraft=null;Result();return;}
-    Status(n==1?"1 alteração pendente":n+" alterações pendentes",later>0?later+" para a próxima abertura · "+(n-later)+" para agora.":"Aplicar salva as mudanças de todas as abas.","FFD790");
+    Status(n==1?"1 alteração pendente":n+" alterações pendentes",later>0?later+" para a próxima abertura · "+(n-later)+" a confirmar.":"Aplicar salva as mudanças de todas as abas.","FFD790");
+ }
+ void RecheckRestart(){
+    needsRestart=false;
+    foreach(var pair in sessionStart){
+       string k=pair.Key,val;
+       if(!values.TryGetValue(k,out val)||val==pair.Value||(!restart.Contains(k)&&k!="Resolution"&&k!="frame_rate"))continue;
+       string[] at;
+       if(HasBridge()&&actual.TryGetValue(k,out at)&&(DateTime.UtcNow-reportTime).TotalSeconds<10&&
+          at[3]=="running"&&at[1]==val&&at[2]==val&&!Problem(at[4]))continue;
+       needsRestart=true;break;
+    }
+    if(HasBridge())foreach(var entry in actual.Values)if(entry[3]=="restart"){needsRestart=true;break;}
  }
  void Result(){
     if(needsRestart)Status("Reinício necessário","Os ajustes pendentes serão usados na próxima abertura.","FFD790");
@@ -478,7 +852,7 @@ sealed class Painel : Form {
     else Status("Tudo pronto","Nenhuma alteração pendente.","56EAF6");
  }
  void Discard(){
-    backupDraft=null;ReadValues();Result();
+    backupDraft=null;ReadValues();if(ready)Result();
  }
  long cursor=-1;
  DateTime deadline;
@@ -512,26 +886,35 @@ sealed class Painel : Form {
     return key;
  }
  string Missing(string key){
-    if(game==null)return null;
-    string root=Path.GetDirectoryName(file);
-    string dll=key=="frame_warp"||key=="frame_warp_reach"?"nvngx_latewarp.dll":
-      key=="neural_rendering"||key=="neural_rendering_scale"?"nvngx_dlssnr.dll":null;
-    if(dll==null)return null;
-    foreach(string d in new[]{"","dlss","streamline","nr","opennr"})
-       if(File.Exists(Path.Combine(root,d,dll)))return null;
-    return dll;
+    string reason;
+    return unsupported.TryGetValue(key,out reason)?reason:null;
+ }
+ static string ProviderKey(string provider,bool fg){
+    return (provider=="dlss"?"nv":provider=="fsr"?"amd":provider=="xess"?"xess":"auto")+(fg?"FG":"Quality");
+ }
+ bool NativeAllowed(string backend){
+    // Keep this in sync with larp_gpu::dlss::native_allowed.
+    int index=Array.IndexOf(outputs,values["Resolution"]);
+    return consoleLabel=="Xbox Series X"||(backend=="dlss"&&index>=1&&index<=7);
  }
  bool Compatible(List<string> keys){
     foreach(string k in keys){
        string missing=Missing(k);
        if(missing!=null&&values[k]!="off"&&values[k]!="default"){
-          Status("Componente ausente","Falta "+missing+". Desfaça este ajuste.","FF909A");return false;
+          Status("Recurso indisponível",missing,"FF909A");return false;
        }
     }
     string reason=null;
-    if(keys.Contains("upscaler_mode")&&values["upscaler_mode"]=="native"&&values["Resolution"]==choices["Resolution"][0]&&values["upscaler"]=="dlss")
-       reason="DLAA em 4K indisponível. Escolha DLSS Qualidade.";
-    if((keys.Contains("frame_generation")||keys.Contains("upscaler"))&&values["frame_generation"]=="2x"&&(values["upscaler"]=="off"||values["upscaler"]=="default"))
+    if(keys.Contains("upscaler")||keys.Contains("upscaler_mode"))reason=Missing(ProviderKey(values["upscaler"],false));
+    bool explicitFG=values["frame_generation"]=="2x"||values["frame_generation"]=="3x"||values["frame_generation"]=="4x";
+    bool changingFG=keys.Contains("frame_generator")||keys.Contains("frame_generation");
+    if(changingFG&&explicitFG&&values["frame_generation"]!="2x"&&(values["frame_generator"]!="dlss"||!IsRtx(adapter,@"50\d\d")))
+       reason="Selecione DLSS em uma RTX 50 ou use 2×.";
+    if(reason==null&&changingFG&&explicitFG)
+       reason=Missing(ProviderKey(values["frame_generator"],true));
+    if((keys.Contains("upscaler_mode")||keys.Contains("upscaler")||keys.Contains("Resolution"))&&values["upscaler_mode"]=="native"&&values["upscaler"]!="off"&&!NativeAllowed(values["upscaler"]))
+       reason="Nativo indisponível neste perfil S. Escolha Qualidade.";
+    if((changingFG||keys.Contains("upscaler"))&&explicitFG&&(values["upscaler"]=="off"||values["upscaler"]=="default"))
        reason="Ative DLSS, FSR ou XeSS para gerar quadros.";
     if((keys.Contains("frame_warp")||keys.Contains("frame_generator")||keys.Contains("frame_generation"))&&values["frame_warp"]=="on"&&values["frame_generation"]=="2x"&&(values["frame_generator"]=="fsr"||values["frame_generator"]=="xess"))
        reason="Desative Frame Warp para usar geração FSR ou XeSS.";
@@ -564,7 +947,7 @@ sealed class Painel : Form {
     }
  }
  static bool Problem(string s){
-    return Regex.IsMatch(s,@"unavailable|missing|not there|not found|paused|refused|failed|requires|fell back|not supported|inactive|install |disabled|not ready|waiting|waits for|next frame|next start|not active|not installed|not available|could not|unverified|invalid|^enable ",RegexOptions.IgnoreCase);
+    return Regex.IsMatch(s,@"unavailable|missing|not there|not found|paused|refused|failed|requires|needs|no effect|next present|fell back|not supported|inactive|install |disabled|not ready|waiting|waits for|next frame|next start|not active|not installed|not available|could not|unverified|invalid|^enable ",RegexOptions.IgnoreCase);
  }
  void CheckEngine(){
     if(!HasBridge()||token=="")return;
@@ -581,36 +964,61 @@ sealed class Painel : Form {
        string path=Path.Combine(bridge,"status.txt");
        var stamp=File.GetLastWriteTimeUtc(path);
        if(stamp==reportTime)return;
-       var lines=File.ReadAllLines(path);if(lines.Length<2||lines[0]!=token)return;
-       reportTime=stamp;waiting=false;actual.Clear();
+       if(!File.Exists(path)||new FileInfo(path).Length>1024*1024)return;
+       ReceiveEngine(File.ReadAllLines(path),stamp);
+    }catch(IOException){}catch(UnauthorizedAccessException){}
+ }
+ void ReceiveEngine(string[] lines,DateTime stamp){
+       if(lines.Length<2||lines[0]!=token)return;
+       var rows=new Dictionary<string,string[]>();
        for(int i=1;i<lines.Length;i++){
-          var a=lines[i].Split('\t');if(a.Length>=5)actual[a[0]]=a;
+          var a=lines[i].Split('\t');
+          if(a.Length!=5||a[0]==""||rows.ContainsKey(a[0])||!Regex.IsMatch(a[3],@"^(?:env|pending|restart|fallback|running)\z"))return;
+          rows[a[0]]=a;
        }
+       reportTime=stamp;waiting=false;actual.Clear();
+       foreach(var entry in rows)actual[entry.Key]=entry.Value;
        if(Changes().Count!=0)return;
        bool pendingRestart=false;
        foreach(var row in actual.Values)if(row[3]=="restart"){pendingRestart=true;break;}
-       if(pendingRestart)needsRestart=true;
-       if(requestedValues.Count==0){if(pendingRestart&&title=="Tudo pronto")Result();return;}
+       RecheckRestart();
+       if(requestedValues.Count==0){if(pendingRestart&&title=="Tudo pronto"||!needsRestart&&title=="Reinício necessário")Result();return;}
        int bad=0,later=0,queued=0,ok=0;
        foreach(var kv in requestedValues){
           string[] a;
           if(!actual.TryGetValue(kv.Key,out a)||a[1]!=kv.Value||a[3]=="env"||a[3]=="fallback"){bad++;continue;}
           if(a[3]=="restart"){later++;continue;}
           if(a[3]=="pending"){queued++;continue;}
-          if(a[2]!=kv.Value||Problem(a[4])){bad++;continue;}
+          if(IsExperimental(kv.Key)||a[2]!=kv.Value||Problem(a[4])){bad++;continue;}
           ok++;
        }
-       string summary=ok+" aceitos · "+later+" reinício · "+queued+" em fila · "+bad+" com ressalva";
+       string summary=ok+(ok==1?" aceito":" aceitos")+" · "+later+" reinício · "+queued+" em fila · "+bad+" com ressalva";
        if(summary==lastSummary)return;
        lastSummary=summary;Log("Motor "+token+" "+summary);
        unconfirmed=bad+queued>0;
        if(needsRestart||later>0)Status("Reinicie o jogo",summary,"FFD790");
        else if(unconfirmed)Status("Confira o estado de cada opção",summary,"FFD790");
        else Status("Valores recebidos pelo motor",summary,"56EAF6");
-    }catch(IOException){}catch(UnauthorizedAccessException){}
  }
  void DrawEngine(Graphics g){
+    if(!ready||legacyCatalog){
+       Box(g,"1C2538",10,655,472,78);
+       TextAt(g,ready?"Catálogo indisponível":"Ajustes indisponíveis",21,662,14,"FFD790",true);
+       TextAt(g,ready?"Opções lidas do INI. Confira os valores antes de salvar.":"O arquivo de ajustes está ausente ou inválido.",21,688,13,"E1E8FA");
+       return;
+    }
     if(tab==modsTab&&sel>=2){ModDetail(g,names[sel]);return;}
+    if(tab==perfTab&&diagnostics){
+       var report=CurrentGpu();
+       Box(g,"1C2538",10,655,472,78);
+       string label=report==null?"Diagnóstico · aguardando dados do motor":"Diagnóstico · "+report.ScaleText()+"  /  FG "+report.FgText();
+       Fitted(g,label,21,660,446,14,"56EAF6",true);
+       if(report!=null){
+          Fitted(g,"Tempo por quadro   ·   P50  "+report.p50+" ms    P95  "+report.p95+" ms    P99  "+report.p99+" ms",21,682,446,12,"E1E8FA",false);
+          Fitted(g,GpuWindow.Label(report.render).Replace("X","×")+" → "+GpuWindow.Label(report.output).Replace("X","×")+"    ·    Reflex "+GpuWindow.Label(report.reflex)+"    ·    Substituição "+(report.fallback=="yes"?"sim":report.fallback=="no"?"não":"—"),21,704,446,12,"E1E8FA",false);
+       }else Fitted(g,"Taxa de saída do motor. A taxa exibida no monitor pode variar.",21,688,446,12,"E1E8FA",false);
+       return;
+    }
     string k=RealKey(names[sel]),a="Motor",b="Sem leitura desta opção.",color="ADB8D1";
     string[] r;
     if(tab==perfTab||IsLive(k)||k=="Resolution"||k=="gpu"){
@@ -622,13 +1030,34 @@ sealed class Painel : Form {
        else if(r[3]=="pending")b="Aguardando o próximo quadro do jogo.";
        else if(r[3]=="fallback")b="O modo nativo foi substituído por Qualidade.";
        else if(r[4]!="")b=r[4];
-       else b=tab==6&&sel>=4?"Experimental. Efeito visual não verificado.":"Valor registrado pelo motor.";
+       else b=IsExperimental(k)?"Experimental. Efeito visual não verificado.":"Valor registrado pelo motor.";
        color=r[3]=="running"&&!Problem(b)?"56EAF6":"FFD790";
     }else if(!HasBridge())b="Versão sem comunicação direta. Reinicie para conferir.";
     else if(waiting)b="Consultando o motor…";
-    string missing=Missing(k);
-    if(missing!=null){a="Componente ausente";b=missing+" · opção indisponível";color="FF909A";}
+    string missing=Missing(names[sel]);
+    if(missing!=null){
+       a="Recurso indisponível";
+       b=missing;
+       color="FF909A";
+    }
     if(HasBridge()&&actual.ContainsKey(k)&&(DateTime.UtcNow-reportTime).TotalSeconds>16){a="Leitura antiga";color="FFD790";}
+    var sampleGpu=CurrentGpu();
+    bool available=!actual.ContainsKey(k)||(actual[k][3]=="running"&&!Problem(actual[k][4])&&values.ContainsKey(k)&&values[k]==actual[k][2]);
+    if(sampleGpu!=null&&available&&missing==null&&ready&&values.ContainsKey(k)&&values[k]==initial[k]){
+       string evidence=null;
+       if(k=="upscaler"||k=="upscaler_mode")
+          evidence="Imagem solicitada "+GpuWindow.Label(sampleGpu.scaleRequested)+" · detectada "+sampleGpu.ScaleText();
+       if(k=="frame_generator"||k=="frame_generation")
+          evidence="FG solicitado "+GpuWindow.Label(sampleGpu.fgRequested)+" · detectado "+sampleGpu.FgText()+" · gerados "+GpuWindow.Label(sampleGpu.generated);
+       if(k=="neural_rendering"||k=="neural_rendering_scale")
+          evidence="Quadros com renderização neural "+GpuWindow.Label(sampleGpu.neuralFrames);
+       if(k=="reflex")evidence="Reflex detectado "+GpuWindow.Label(sampleGpu.reflex);
+       if(evidence!=null){
+          if(actual.ContainsKey(k)&&actual[k][3]=="running")a="Motor · "+Pretty(k);
+          b=evidence+"\nÚltima amostra da sessão. Traço indica ausência de confirmação.";
+          if(sampleGpu.fallback=="yes")color="FFD790";
+       }
+    }
     Box(g,"1C2538",10,655,472,78);
     TextAt(g,a,21,660,14,color,true);
     using(var f=new Font("Segoe UI",12,FontStyle.Regular,GraphicsUnit.Pixel))
@@ -638,47 +1067,64 @@ sealed class Painel : Form {
  }
 
  void Commit(){
-    var keys=Changes();if(keys.Count==0)return;
+    if(!ready||trustKey!=null||Changes().Count==0)return;
+    try{
+       if(File.Exists(settingsLock))CheckPath(settingsLock);
+       using(var claim=File.Open(settingsLock,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+          CommitLocked();
+       }
+    }catch(IOException){
+       Status("Perfil em uso","Aguarde a gravação do painel e tente novamente.","FFD790");
+    }catch(UnauthorizedAccessException){
+       Status("Sem acesso ao perfil","Confira as permissões da pasta de instalação.","FF909A");
+    }
+ }
+ void CommitLocked(){
+    var keys=Changes();
     if(waiting&&requestedValues.Count>0){Feedback("Aguarde a resposta do motor.");return;}
     if(game!=null&&!Compatible(keys))return;
     if(started>=0){Feedback("Cancele o teste antes de aplicar alterações.");return;}
     bool priorityChanged=false;ProcessPriorityClass prior=ProcessPriorityClass.Normal;
     bool restartNow=false,unknown=false,controls=false;
     var before=new Dictionary<string,string>();var after=new Dictionary<string,string>();
-    var done=new List<string>();cursor=-1;long offset=-1;
+    var done=new List<string>();var added=new HashSet<string>();cursor=-1;long offset=-1;
     try{
        if(backupDraft!=null){
           string path=video+".antes-radeon";
-          before[path]=File.Exists(path)?File.ReadAllText(path):"";after[path]=backupDraft;
+          before[path]=Original(path);after[path]=backupDraft;
        }
        foreach(string k in keys){
           if(k=="speed"){
-             before[speedFile]=File.Exists(speedFile)?File.ReadAllText(speedFile):"";
+             before[speedFile]=Original(speedFile);
              after[speedFile]=values[k];continue;
           }
           if(IsMod(k)){
-             if(!before.ContainsKey(modList)){before[modList]=modSnapshot;after[modList]=SelectedMods();}
+             if(!before.ContainsKey(modList)){before[modList]=Original(modList);after[modList]=SelectedMods();}
              restartNow=true;continue;
           }
           if(k=="priority"||k=="refresh")continue;
           string path=k=="Resolution"?prefs:k=="counter"||k=="corner"?monitor:IsLive(k)?file:video;
-          if(!before.ContainsKey(path))after[path]=before[path]=File.Exists(path)?File.ReadAllText(path):"";
+          if(!before.ContainsKey(path))after[path]=before[path]=Original(path);
           string b=after[path],v=values[k];
           if(path==monitor){
              string expected=hud+","+corner;
-             if(before[path]!=expected&&!(before[path]==""&&expected=="0,0"))throw new IOException("monitor");
+             if(before[path].Trim()!=""&&before[path].Trim()!=expected)throw new IOException("monitor");
              after[path]=Array.IndexOf(choices["counter"],values["counter"])+","+Array.IndexOf(choices["corner"],values["corner"]);
           }else if(path==file){
              if(Value(b,k)!=initial[k])throw new IOException(k);
              after[path]=ReplaceValue(b,k,v);controls=true;
           }else if(path==prefs){
-             var m=Regex.Match(b,"\"Resolution\"\\s*:\\s*([012])");
-             if(!m.Success||choices[k][int.Parse(m.Groups[1].Value)]!=initial[k])throw new IOException(k);
-             after[path]=b.Remove(m.Groups[1].Index,1).Insert(m.Groups[1].Index,Array.IndexOf(choices[k],v).ToString());
+             var m=resolutionIndex.Match(b);
+             int index=Array.IndexOf(outputs,v);
+             if(!m.Success||index<0||outputs[int.Parse(m.Groups[1].Value)]!=initial[k])throw new IOException(k);
+             after[path]=b.Remove(m.Groups[1].Index,m.Groups[1].Length).Insert(m.Groups[1].Index,index.ToString(inv));
              restartNow=true;
           }else{
              if(Ini(b,k)!=initial[k]||Array.IndexOf(choices[k],v)<0)throw new IOException(k);
-             after[path]=Regex.Replace(b,@"(?m)^"+Regex.Escape(k)+@" = [^\r\n;]+",k+" = "+v);
+             var assignment=Regex.Match(b,@"(?m)^[ \t]*"+Regex.Escape(k)+@"[ \t]*=[ \t]*([^;\r\n#]+)");
+             if(!assignment.Success)throw new IOException(k);
+             var old=assignment.Groups[1];
+             after[path]=b.Remove(old.Index,old.Value.TrimEnd().Length).Insert(old.Index,v);
              if(Ini(after[path],k)!=v)throw new IOException(k);
              if(restart.Contains(k)||k=="frame_rate")restartNow=true;else unknown=true;
           }
@@ -693,29 +1139,39 @@ sealed class Painel : Form {
        }
        foreach(var p in after){
           if(p.Key==file&&game!=null&&File.Exists(logPath))offset=new FileInfo(logPath).Length;
+          if(!File.Exists(p.Key))added.Add(p.Key);
           SaveFile(p.Key,before[p.Key],p.Value);done.Add(p.Key);
           if(File.ReadAllText(p.Key)!=p.Value)throw new IOException(p.Key);
        }
     }catch(Exception e){
        bool partial=false;
        if(priorityChanged)try{statsProcess.PriorityClass=prior;}catch{partial=true;}
-       foreach(string path in done)try{SaveFile(path,after[path],before[path]);}catch{partial=true;}
+       done.Reverse();
+       foreach(string path in done)try{
+          if(added.Contains(path)){
+             CheckPath(path);
+             if(File.ReadAllText(path)!=after[path])throw new IOException("Edição concorrente");
+             File.Delete(path);
+          }else SaveFile(path,after[path],before[path]);
+       }catch{partial=true;}
        Log("Erro ao aplicar: "+e.Message);
        Status(partial?"Aplicação parcial":"Falha ao aplicar","Descarte as edições e confira o perfil salvo.","FF909A");return;
     }
+    foreach(var changed in after)snapshots[changed.Key]=changed.Value;
     cheap=values["refresh"]=="Econômico";timer.Interval=cheap?500:220;
     hud=Array.IndexOf(choices["counter"],values["counter"]);corner=Array.IndexOf(choices["corner"],values["corner"]);pinned=hud!=0;
-    if(after.ContainsKey(modList))modSnapshot=after[modList];
+    if(after.ContainsKey(modList)){modSnapshot=after[modList];clearList=badList=false;}
     backupDraft=null;initial.Clear();foreach(var p in values)initial[p.Key]=p.Value;
-    if(restartNow){
-       needsRestart=false;
-       foreach(var pair in sessionStart)if((restart.Contains(pair.Key)||pair.Key=="Resolution"||pair.Key=="frame_rate")&&values[pair.Key]!=pair.Value)needsRestart=true;
-    }
+    if(restartNow)RecheckRestart();
     unconfirmed=unknown;
     Result();
     if(controls&&!needsRestart&&!unconfirmed){
        cursor=offset;deadline=DateTime.UtcNow.AddSeconds(8);
        Status("Controles salvos","Sem confirmação do jogo. Reinicie se necessário.","FFD790");
+    }else if(!needsRestart&&!unconfirmed&&after.ContainsKey(modList)){
+       Status("Lista de mods salva","O jogo lê essa seleção na próxima abertura.","56EAF6");
+    }else if(!needsRestart&&!unconfirmed&&after.ContainsKey(video)){
+       Status("Ajustes salvos","Confira a confirmação do motor antes de reiniciar.","56EAF6");
     }else if(!needsRestart&&!unconfirmed)Status("Aplicado agora",priorityChanged?"O Windows confirmou a prioridade do jogo.":"O painel foi atualizado.","56EAF6");
     if(waiting&&requestedValues.Count==0)waiting=false;
     SendEngine(keys);
@@ -723,6 +1179,7 @@ sealed class Painel : Form {
  }
 
  void Edit(int dir){
+   if(!ready){Feedback("Confira os arquivos e recarregue com Descartar.");return;}
    string k=names[sel],old;
    if(tab==modsTab&&sel>=2){EditMod(k);return;}
    if(k=="bench"){StartBench(clock.ElapsedMilliseconds);return;}
@@ -730,7 +1187,13 @@ sealed class Painel : Form {
    if(k=="priority"&&Array.IndexOf(choices[k],values[k])<0){Feedback("Prioridade gerenciada externamente.");return;}
    if(!values.TryGetValue(k,out old))return;
    try{
-    if(k=="amdQuality"||k=="nvQuality"||k=="amdFG"||k=="nvFG"){BrandEdit(k,dir);return;}
+    if(k=="amdQuality"||k=="nvQuality"||k=="amdFG"||k=="nvFG"){
+       if(Missing(k)!=null){
+          if(k.EndsWith("FG")&&values[k]=="2x"){values["frame_generation"]="off";Pending();return;}
+          Feedback("Recurso indisponível. Confira os detalhes abaixo.");return;
+       }
+       BrandEdit(k,dir);return;
+    }
     if(k=="gpu"){SetPreset(dir);return;}
     int index=0;string next;
     if(k=="Sensitivity"||k=="AimSensitivity"){
@@ -742,16 +1205,27 @@ sealed class Painel : Form {
        next=vs[index];
     }
     if(next==old)return;
-    if(Missing(k)!=null&&next!="off"&&next!="default"){Feedback("Indisponível. Falta "+Missing(k));return;}
+    if(Missing(k)!=null){
+       if(old=="off"||old=="default"){Feedback("Recurso indisponível. Confira os detalhes abaixo.");return;}
+       next=Array.IndexOf(choices[k],"off")>=0?"off":"default";
+    }
     values[k]=next;Pending();
    }catch(Exception e){Log(e.Message);Feedback("Não foi possível salvar. Confira o valor e tente de novo.");}
  }
  protected override bool ProcessCmdKey(ref Message m,Keys k){
    if(!opened)return base.ProcessCmdKey(ref m,k);
+   if(trustKey!=null){
+      if(k==(Keys.Control|Keys.T))ConfirmTrust();
+      else if(k==Keys.Escape)CancelTrust();
+      return true;
+   }
    switch(k){
       case Keys.Control|Keys.Enter:Commit();break;
       case Keys.Escape:ReturnGame();break;
       case Keys.Up:MoveSelection(-1);break;case Keys.Down:MoveSelection(1);break;
+      case Keys.Home:MoveSelection(-sel);break;case Keys.End:MoveSelection(items.Length-1-sel);break;
+      case Keys.Control|Keys.Down:MoveSelection(Math.Min(visibleRows,items.Length-1-sel));break;
+      case Keys.Control|Keys.Up:MoveSelection(-Math.Min(visibleRows,sel));break;
       case Keys.Tab:case Keys.PageDown:SetTab(tab+1);break;
       case Keys.Shift|Keys.Tab:case Keys.PageUp:SetTab(tab-1);break;
       case Keys.Left:Edit(-1);break;
@@ -760,11 +1234,18 @@ sealed class Painel : Form {
    }
    return true;
  }
- protected override void OnMouseWheel(MouseEventArgs e){if(opened)MoveSelection(e.Delta>0?-1:1);}
+ protected override void OnMouseWheel(MouseEventArgs e){if(opened&&trustKey==null)MoveSelection(e.Delta>0?-1:1);}
  protected override void OnMouseDown(MouseEventArgs e){
    if(!opened){SetForegroundWindow(target);return;}
    int x=(int)(e.X/scale),y=(int)(e.Y/scale);
-   if(y>=605&&y<646&&e.Button==MouseButtons.Left){
+   if(e.Button!=MouseButtons.Left)return;
+   if(trustKey!=null){
+      if(y>=667&&y<713){
+         if(x>=206&&x<466)ConfirmTrust();else if(x>=24&&x<194)CancelTrust();
+      }
+      return;
+   }
+   if(y>=605&&y<646){
       if(x>=330&&x<482)Commit();else if(x>=10&&x<142)Discard();return;
    }
    if(y>=12&&y<52&&x>=221&&x<310){SetTab(modsTab);return;}
@@ -782,24 +1263,54 @@ sealed class Painel : Form {
  }
  bool demo=false;
  bool opened,pinned,registered,hotF,hotI;
+ long retryKeys;
  int sel,count,head;
  float scale=1;
  IntPtr target;
  string fps="--",ms="--",message="";
  DateTime resetMsg;
  float[] graph=new float[64];
- static Color C(string hex){return ColorTranslator.FromHtml("#"+hex);}
+ static Color C(string hex){
+    if(cyan){
+       switch(hex){
+          case "111420":hex="07151F";break;
+          case "100C20":hex="081828";break;
+          case "9F115F":hex="006D88";break;
+          case "302A49":hex="103B54";break;
+          case "56EAF6":hex="53FBE1";break;
+          case "293B51":hex="13515F";break;
+          case "191F31":hex="102736";break;
+          case "161B2B":hex="0B1E2B";break;
+          case "1C2538":hex="113547";break;
+          case "27394B":hex="125063";break;
+          case "1A2030":hex="10283B";break;
+       }
+    }
+    return ColorTranslator.FromHtml("#"+hex);
+ }
  static void Log(string line){try{File.AppendAllText(Path.Combine(home,"painel.log"),DateTime.Now.ToString("s")+" "+line+Environment.NewLine);}catch{}}
  protected override bool ShowWithoutActivation{get{return true;}}
  readonly string consoleLabel;
  readonly Bitmap logoRemaster;
  protected override void Dispose(bool disposing){
-    if(disposing && logoRemaster!=null)logoRemaster.Dispose();
+    if(disposing){
+       timer.Dispose();
+       if(logoRemaster!=null)logoRemaster.Dispose();
+       if(statsProcess!=null&&game==null)statsProcess.Dispose();
+    }
     base.Dispose(disposing);
  }
  public Painel(Process proc,string bindings,string dir,string settings){
+    settingsLock=Path.Combine(dir,".dimas-settings.lock");
+    ReadCatalog(dir);
     string logoPath=Path.Combine(dir,"logo.png");
-    if(File.Exists(logoPath))using(var art=new Bitmap(logoPath))using(var square=art.Clone(new Rectangle(335,34,866,866),art.PixelFormat))logoRemaster=new Bitmap(square,64,64);
+    try{
+       if(File.Exists(logoPath))using(var art=new Bitmap(logoPath)){
+          if(art.Width>=1201&&art.Height>=900){
+             using(var square=art.Clone(new Rectangle(335,34,866,866),art.PixelFormat))logoRemaster=new Bitmap(square,64,64);
+          }else logoRemaster=new Bitmap(art,64,64);
+       }
+    }catch(Exception e){Log("Logo indisponível "+e.GetType().Name);}
     game=proc;statsProcess=proc??Process.GetCurrentProcess();file=bindings;
     FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;
     DoubleBuffered=true;BackColor=C("111420");KeyPreview=true;StartPosition=FormStartPosition.Manual;
@@ -819,13 +1330,14 @@ sealed class Painel : Form {
  }
  void KeysOn(bool on){
     if(on==registered)return;
+    if(on&&clock.ElapsedMilliseconds<retryKeys)return;
     if(!on)Log("Aguardando foco");
     if(on){
       hotF=RegisterHotKey(Handle,41,0x4000,0x73);
       hotI=RegisterHotKey(Handle,42,0x4000,0x2D);
       Log("Atalhos F4="+hotF+" Insert="+hotI+" / foco jogo="+(GetForegroundWindow()==target)+" / painel="+(GetForegroundWindow()==Handle));
     }else{if(hotF)UnregisterHotKey(Handle,41);if(hotI)UnregisterHotKey(Handle,42);}
-    registered=on;
+    registered=on&&(hotF||hotI);if(on&&!registered)retryKeys=clock.ElapsedMilliseconds+5000;
  }
  readonly string speedFile;
  void Poll(){
@@ -836,9 +1348,10 @@ sealed class Painel : Form {
       if(fg==Handle&&!Visible&&target!=IntPtr.Zero&&!IsIconic(target)){SetForegroundWindow(target);fg=GetForegroundWindow();}
       bool active=target!=IntPtr.Zero&&!IsIconic(target)&&(fg==target||(fg==Handle&&Visible));
       KeysOn(active);
-      if(!active){if(started>=0){started=-1;Status("Teste cancelado","Mantenha o jogo em foco durante os 30 segundos.","FFD790");}opened=false;if(Visible)Hide();return;}
+      if(!active){if(started>=0){started=-1;Status("Teste cancelado","Mantenha o jogo em foco durante os 30 segundos.","FFD790");}if(trustKey!=null)CancelTrust();opened=false;if(Visible)Hide();return;}
       if(!opened&&!pinned&&started<0){if(Visible)Hide();return;}
       if(pinned&&token=="")SendEngine(null);
+      if(opened||pinned)RequestGpu();
       if(opened&&tab==perfTab)SampleWindows(clock.ElapsedMilliseconds);
       Match m=sample.Match(game.MainWindowTitle);
       float n;
@@ -853,13 +1366,21 @@ sealed class Painel : Form {
       Invalidate();
     }catch(InvalidOperationException){if(game.HasExited)Application.ExitThread();}
  }
+ static Rectangle FittedBounds(Rectangle area,bool expanded,int mode,int anchor,out float factor){
+    // Use the client area, including negative coordinates on secondary displays.
+    int w=expanded?width:300,h=expanded?height:mode==2?98:54;
+    int px=Math.Max(1,area.Width),py=Math.Max(1,area.Height);
+    float target=Math.Min(2.2f,py/980f+.18f);
+    factor=Math.Min(target,Math.Min(px/(w+32f),py/(h+32f)));
+    int margin=(int)(16*factor);
+    int dx=Math.Max(1,(int)Math.Ceiling(w*factor)),dy=Math.Max(1,(int)Math.Ceiling(h*factor));
+    return new Rectangle(area.X+(!expanded&&(anchor==1||anchor==2)?px-dx-margin:margin),
+                         area.Y+(!expanded&&anchor>=2?py-dy-margin:margin),dx,dy);
+ }
  void PositionPanel(){
     Rectangle rect;Point pt=Point.Empty;
-    if(!GetClientRect(target,out rect)||!ClientToScreen(target,ref pt))return;
-    scale=Math.Max(.55f,Math.Min(1.55f,Math.Min((rect.Height-36f)/height,rect.Height/1050f)));
-    int margin=(int)(22*scale);
-    int w=(int)((opened?width:300)*scale),hh=(int)((opened?height:(hud==2?98:54))*scale);
-    var next=new Rectangle(pt.X+(!opened&&(corner==1||corner==2)?rect.Width-w-margin:margin),pt.Y+(!opened&&corner>=2?rect.Height-hh-margin:margin),w,hh);
+    if(!GetClientRect(target,out rect)||!ClientToScreen(target,ref pt)||rect.Width<1||rect.Height<1)return;
+    var next=FittedBounds(new Rectangle(pt,rect.Size),opened,hud,corner,out scale);
     if(next!=Bounds)Bounds=next;
  }
  public void CheckPanel(){
@@ -882,18 +1403,23 @@ sealed class Painel : Form {
  }
  void Toggle(){
     if(opened){ReturnGame();return;}
-    if(target==IntPtr.Zero||!registered)return;
+    if(target==IntPtr.Zero||!registered||IsIconic(target)||GetForegroundWindow()!=target)return;
     opened=true;message="";if(Changes().Count==0)ReadValues();if(!waiting&&(DateTime.UtcNow-sent).TotalSeconds>12)SendEngine(null);PositionPanel();Show();if(!demo){Activate();SetForegroundWindow(Handle);}Poll();Log("Painel aberto");
  }
  void ReturnGame(){
-    opened=false;Hide();
+    CancelTrust();opened=false;Hide();
     if(target!=IntPtr.Zero){
        SetForegroundWindow(target);
     }
     Log("Painel fechado");
  }
  protected override void WndProc(ref Message m){
-    if(m.Msg==0x312){demo=false;Toggle();return;}
+    if(m.Msg==0x312){
+       demo=false;
+       IntPtr current=GetForegroundWindow();
+       if(current==target||(opened&&current==Handle))Toggle();
+       return;
+    }
     base.WndProc(ref m);
  }
  protected override void OnFormClosing(FormClosingEventArgs e){
@@ -911,6 +1437,12 @@ sealed class Painel : Form {
     if(!match.Success)throw new IOException(name);
     var g=match.Groups[1];return text.Remove(g.Index,g.Length).Insert(g.Index,value);
  }
+ static void Fitted(Graphics g,string str,int x,int y,int w,int px,string color,bool bold){
+    using(var f=new Font("Segoe UI",px,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel))
+    using(var brush=new SolidBrush(C(color)))
+    using(var fmt=new StringFormat{Trimming=StringTrimming.EllipsisCharacter,FormatFlags=StringFormatFlags.NoWrap})
+       g.DrawString(str,f,brush,new RectangleF(x,y,w,px+8),fmt);
+ }
  static void TextAt(Graphics g,string str,float x,float y,float size,string color,bool bold=false,bool right=false){
     using(var font=new Font("Segoe UI",size,bold?FontStyle.Bold:FontStyle.Regular,GraphicsUnit.Pixel))
     using(var b=new SolidBrush(C(color))){
@@ -926,7 +1458,7 @@ sealed class Painel : Form {
     int baseRate;double factor;
     var m=fgAverage.Match(status);
     if(!m.Success||!int.TryParse(raw,out baseRate)||baseRate<=0||
-       !double.TryParse(m.Groups[1].Value,NumberStyles.Float,inv,out factor)||factor<1||factor>4)return "--";
+       !double.TryParse(m.Groups[1].Value,NumberStyles.Float,inv,out factor)||factor<=1||factor>4)return "--";
     return "≈"+Math.Round(baseRate*factor,MidpointRounding.AwayFromZero).ToString(inv);
  }
  bool loggedFg;
@@ -940,9 +1472,30 @@ sealed class Painel : Form {
  void DrawRates(Graphics g,bool compact){
     string mint="56EAF6",warm="FFD790",sub="B7C5DC";
     int y=compact?3:67;
-    TextAt(g,fps,14,y,23,mint,true);TextAt(g,"FPS BASE",15,y+30,10,sub,true);
-    TextAt(g,FgReading(),99,y,23,warm,true);TextAt(g,"FPS COM FG · EST.",100,y+30,10,sub,true);
-    TextAt(g,ms+" ms",286,y+6,16,"F2F5FF",true,true);TextAt(g,"POR QUADRO",286,y+30,10,sub,true,true);
+    var report=CurrentGpu();
+    string rendered=fps,output="—",elapsed=ms,caption="SAÍDA · SEM DADOS";
+    if(report!=null){
+       rendered=report.baseRate.ToString("0",inv);
+       elapsed=(1000.0/report.baseRate).ToString("0.0",inv);
+       if(report.outRate>0){
+          output=report.outRate.ToString("0",inv);
+          caption="FPS SAÍDA · MOTOR";
+       }
+    }else{
+       string estimated=FgReading();
+       if(estimated!="--"){output=estimated;caption="FPS COM FG · EST.";}
+    }
+    TextAt(g,rendered,14,y,23,mint,true);TextAt(g,"FPS BASE",15,y+30,10,sub,true);
+    TextAt(g,output,99,y,23,warm,true);TextAt(g,caption,100,y+30,10,sub,true);
+    TextAt(g,elapsed+" ms",286,y+6,elapsed.Length>5?13:16,"F2F5FF",true,true);TextAt(g,"TEMPO BASE",286,y+30,10,sub,true,true);
+ }
+ void DiagnosticsCard(Graphics g){
+    var window=CurrentGpu();
+    Box(g,"1C2538",298,69,184,54);
+    string scale=window==null?"Diagnóstico de quadros":window.ScaleText()+"  ·  FG "+GpuWindow.Label(window.generator);
+    string memory=window==null?"Aguardando o motor":("VRAM "+GpuWindow.Label(window.vram)+" / "+GpuWindow.Label(window.budget)+" MiB");
+    Fitted(g,scale,305,75,171,12,"56EAF6",true);
+    Fitted(g,memory,305,98,171,12,"E1E8FA",false);
  }
 
  void Plot(Graphics g,float right,float bottom){
@@ -967,7 +1520,7 @@ sealed class Painel : Form {
     TextAt(g,"Otimizar",341,21,15,tab==perfTab?"101B28":light,true);
     TextAt(g,"×",474,10,28,light,false,true);
     DrawRates(g,false);
-        Plot(g,478,117);
+    if(diagnostics)DiagnosticsCard(g);else Plot(g,478,117);
     for(int i=0;i<perfTab;i++){
       int x=11+67*i;Box(g,i==tab?"27394B":"1A2030",x,132,66,34);
       if(tab==i)Box(g,mint,x,164,66,2);
@@ -977,46 +1530,196 @@ sealed class Painel : Form {
        int i=j+scroll,y=top+row*j;bool focus=sel==i;
        Box(g,focus?"293B51":(j%2==0?"191F31":"161B2B"),10,y,width-20,row-1);
        if(focus)Box(g,mint,10,y,3,row-1);
-       TextAt(g,items[i],19,y+9,items[i].Length>28?13:15,light,focus);
-       if((tab!=perfTab||i<3)&&(tab!=modsTab||i<2)){
+       Fitted(g,items[i],19,y+9,254,items[i].Length>28?13:15,light,focus);
+       if(ready&&(tab!=perfTab||i<3)&&(tab!=modsTab||i<2)&&(!unsupported.ContainsKey(names[i])||values[names[i]]=="on"||values[names[i]]=="2x")){
        TextAt(g,"−",281,y+6,18,mint,true);TextAt(g,"+",453,y+6,18,mint,true);
        }
        if(tab==perfTab&&i==3)Box(g,"215057",288,y+3,177,33);
-       if(tab==modsTab&&i>=2)Box(g,i>=3&&i<6?"215057":values[names[i]]=="off"?"353A4F":"215C50",288,y+3,177,33);
-       string value=tab==modsTab?ModText(names[i]):tab==perfTab?ReadPerf(names[i]):Pretty(names[i]);
+       if(ready&&tab==modsTab&&i>=2)Box(g,IsPackage(names[i])?"25324C":i>=3&&i<6?"215057":values[names[i]]=="off"?"353A4F":"215C50",288,y+3,177,33);
+       string value=!ready?"—":tab==modsTab?ModText(names[i]):tab==perfTab?ReadPerf(names[i]):Pretty(names[i]);
        string[] engineRow;
-       if(actual.TryGetValue(RealKey(names[i]),out engineRow)&&engineRow[3]=="restart")Box(g,"FFD790",474,y+6,4,row-12);
+       string shown=names[i],start;
+       bool dirtyRow=initial.TryGetValue(shown,out start)&&values.ContainsKey(shown)&&start!=values[shown];
+       if(dirtyRow)Box(g,mint,474,y+6,4,row-12);
+       else if(actual.TryGetValue(RealKey(shown),out engineRow)&&engineRow[3]=="restart")Box(g,"FFD790",474,y+6,4,row-12);
        bool absent=Missing(names[i])!=null;
-       if(absent&&values[names[i]]!="off"&&values[names[i]]!="default")value="Indisponível";
+       if(ready&&absent&&(!values.ContainsKey(names[i])||values[names[i]]=="off"||values[names[i]]=="default"||values[names[i]]=="Inativo"))value="Indisponível";
        using(var f=new Font("Segoe UI",value.Length>=16?12:14,FontStyle.Bold,GraphicsUnit.Pixel))
        using(var brush=new SolidBrush(C(absent?"FFBC95":mint)))
        using(var format=new StringFormat(){Alignment=StringAlignment.Center,LineAlignment=StringAlignment.Center})
           g.DrawString(value,f,brush,new RectangleF(300,y,151,38),format);
     }
     if(items.Length>8)Box(g,mint,485,top+scroll*320/items.Length,3,Math.Max(5,8*320/items.Length));
-    TextAt(g,message.Length==0?Hint(names[sel]):message,16,507,13,sub);
+    if(trustKey!=null){TrustCard(g);return;}
+    Fitted(g,message.Length==0?Hint(names[sel]):message,16,507,398,13,sub,false);
     TextAt(g,(sel+1)+" / "+items.Length,476,507,13,mint,true,true);
     bool dirty=Changes().Count>0;
     Box(g,"1C2538",10,535,472,60);Box(g,accent,10,535,4,60);
-    TextAt(g,title,22,542,16,accent,true);TextAt(g,detail,22,568,13,light);
+    Fitted(g,title,22,542,448,16,accent,true);Fitted(g,detail,22,568,448,13,light,false);
     Box(g,dirty?"303950":"1C2538",10,605,132,41);
     TextAt(g,"Descartar",40,615,15,dirty?light:sub,true);
     Box(g,dirty?mint:"293B51",330,605,152,41);
-    TextAt(g,"Aplicar",377,614,16,dirty?"111420":sub,true);
+    TextAt(g,dirty?"Aplicar  Ctrl+Enter":"Aplicar",dirty?339:377,dirty?616:614,dirty?13:16,dirty?"111420":sub,true);
     TextAt(g,"Esc   Fechar",192,616,13,sub,true);
     DrawEngine(g);
  }
  protected override void OnPaint(PaintEventArgs e){PaintPanel(e.Graphics);}
+ // Exercise real form commands on an isolated profile without registering keys or starting a game.
+ static void VerifyAdapters(){
+    const string amd="AMD Radeon RX 7600",rtx30="NVIDIA GeForce RTX 3060",rtx40="NVIDIA GeForce RTX 4090",rtx50="NVIDIA GeForce RTX 5080";
+    string line="INFO host device: selected hardware adapter name="+amd+" luid=0:2 usage=Gameplay vendor=0x1002";
+    if(ActiveAdapter(line)!=amd||ActiveAdapter(line.Replace("Gameplay","Preparation"))!=null||
+       GpuBlock(amd,"nvQuality",false,false,false,false)==null||GpuBlock(amd,"amdQuality",false,false,false,false)!=null||
+       GpuBlock(rtx30,"nvFG",false,false,false,false)==null||GpuBlock(rtx40,"nvFG",false,false,false,false)!=null||
+       GpuBlock(rtx40,"reflex",true,false,false,false)==null||GpuBlock(rtx40,"reflex",false,false,false,false)!=null||
+       GpuBlock(rtx40,"neural_rendering",false,true,false,false)==null||GpuBlock(rtx50,"neural_rendering",false,false,false,false)==null||
+       GpuBlock(rtx50,"neural_rendering",false,true,false,false)!=null||GpuBlock(rtx50,"ray_reconstruction",false,true,false,false)==null||
+       GpuBlock(rtx50,"frame_warp",false,true,true,false)==null||GpuBlock(rtx50,"frame_warp",false,false,false,true)!=null)
+       throw new Exception("Seleção de adaptador");
+    Log("Adaptadores simulados e compatibilidade de recursos verificados");
+ }
+ static void VerifyLayout(Painel t,Bitmap screen){
+    foreach(Size dim in new[]{new Size(1280,720),new Size(1920,1080),new Size(3840,2160),new Size(380,280)}){
+       var area=new Rectangle(new Point(-dim.Width,-10),dim);
+       foreach(bool full in new[]{true,false})for(int anchor=0;anchor<4;anchor++)for(int mode=1;mode<3;mode++){
+          float factor;var box=FittedBounds(area,full,mode,anchor,out factor);
+          if(!area.Contains(box)||factor<=0||factor>2.2f)throw new Exception("Painel fora da janela");
+       }
+    }
+    t.SetTab(6);
+    var m=new Message();
+    t.ProcessCmdKey(ref m,Keys.End);
+    if(t.sel!=t.names.Length-1||t.sel-t.scroll!=visibleRows-1)throw new Exception("Fim de lista");
+    t.ProcessCmdKey(ref m,Keys.Home);
+    if(t.sel!=0||t.scroll!=0)throw new Exception("Início de lista");
+    t.ProcessCmdKey(ref m,Keys.Control|Keys.Down);
+    if(t.sel!=visibleRows)throw new Exception("Navegação rápida");
+    t.ProcessCmdKey(ref m,Keys.Tab);
+    if(t.tab!=perfTab)throw new Exception("Navegação por abas");
+    t.ProcessCmdKey(ref m,Keys.Shift|Keys.Tab);
+    if(t.tab!=6)throw new Exception("Navegação reversa");
+    t.sel=4;t.scroll=0;
+    using(var g=Graphics.FromImage(screen))t.PaintPanel(g);
+    screen.Save(Path.Combine(home,"experimental.png"));
+    foreach(int size in new[]{720,1080,2160}){
+       float factor;var rect=FittedBounds(new Rectangle(-size,0,size*16/9,size),true,0,0,out factor);t.scale=factor;
+       t.OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,(int)(110*t.scale),(int)(143*t.scale),0));
+       if(t.tab!=1)throw new Exception("Clique em escala "+size);
+       t.SetTab(6);t.sel=4;
+       using(var image=new Bitmap(rect.Width,rect.Height))using(var graphics=Graphics.FromImage(image)){
+          t.PaintPanel(graphics);image.Save(Path.Combine(home,"painel-"+size+".png"));
+       }
+    }
+    t.scale=1f;
+    if(!t.IsExperimental(t.names[4])||!t.Hint(t.names[4]).Contains("Experimental"))throw new Exception("Experimental");
+    if(t.choices["first_person_fov"].Length!=52||t.choices["gamma"].Length!=32||t.choices["lens_flares_screen_res_div_exponent"].Length!=6)
+       throw new Exception("Faixas inteiras");
+    foreach(var pair in t.catalog){
+       if(!t.choices.ContainsKey(pair.Key)||t.restart.Contains(pair.Key)!=pair.Value.restart||
+          t.IsExperimental(pair.Key)!=(pair.Value.group=="Experimentais")||t.Caption(pair.Key,"")!=pair.Value.label)
+          throw new Exception("Catálogo "+pair.Key);
+    }
+    Log("Catálogo "+t.catalog.Count+" · reinício, faixas, navegação e limites verificados");
+ }
+ static void VerifyTelemetry(Painel t,Bitmap screen,string fixture){
+    const string report="DIMAS_GPU_V1 scale_req=fsr scale=fsr scale_ver=4.1.2 fg_req=fsr fg=fsr fg_ver=3.1.5 reflex_req=off reflex=off vram_mib=6217 budget_mib=8192 base_fps=39.92 present_fps=79.31 generated=197 fallback=no render=1280x720 output=1920x1080 nr_frames=0 p50_ms=24.976 p95_ms=31.001 p99_ms=42.003";
+    string old=t.logPath;
+    t.logPath=Path.Combine(fixture,"perf-"+Guid.NewGuid().ToString("N")+".log");
+    File.WriteAllText(t.logPath,new string('x',70000)+"\n"+DateTime.UtcNow.ToString("o")+" INFO "+report);
+    t.ReadGpuLog();
+    if(t.CurrentGpu()!=null)throw new Exception("Linha incompleta");
+    File.AppendAllText(t.logPath,"\n");t.ReadGpuLog();
+    var item=t.CurrentGpu();
+    if(item==null||item.baseRate!=39.92||item.outRate!=79.31||item.ScaleText()!="FSR 4.1.2"||item.FgText()!="FSR 3.1.5"||item.p99!="42,0"||item.render!="1280x720"||item.Fresh(item.stamp.AddSeconds(10)))throw new Exception("Telemetria");
+    File.AppendAllText(t.logPath,"outra linha\n");t.ReadGpuLog();
+    if(t.CurrentGpu()!=item)throw new Exception("Telemetria antiga reutilizada");
+    t.SetTab(perfTab);
+    using(var g=Graphics.FromImage(screen))t.PaintPanel(g);
+    screen.Save(Path.Combine(home,"telemetria.png"));
+    if(GpuWindow.Parse(report.Replace("79.31","unknown"),DateTime.UtcNow).outRate!=0||
+       GpuWindow.Parse(report.Replace("39.92","NaN"),DateTime.UtcNow)!=null||
+       GpuWindow.Parse(report+" fg=dlss",DateTime.UtcNow)!=null)
+       throw new Exception("Amostra inválida");
+    File.WriteAllText(t.logPath,DateTime.UtcNow.AddMinutes(-10).ToString("o")+" "+report+"\n");
+    t.ReadGpuLog();
+    if(t.CurrentGpu()!=null)throw new Exception("Amostra vencida");
+    File.Delete(t.logPath);t.logPath=old;t.latestGpu=null;t.logOffset=-1;
+    Log("Amostras sintéticas · recuperação após linha parcial, valores desconhecidos e idade verificados");
+ }
+ static void VerifyBridge(Painel t){
+    DateTime stamp=DateTime.UtcNow;
+    string id=t.token=Guid.NewGuid().ToString("N");
+    t.waiting=true;t.requestedValues["first_person"]="off";
+    const string ok="first_person\toff\toff\trunning\t";
+    t.ReceiveEngine(new[]{"different",ok},stamp);
+    t.ReceiveEngine(new[]{id,ok,ok},stamp);
+    t.ReceiveEngine(new[]{id,"first_person\toff\toff\tinvalid\t"},stamp);
+    if(!t.waiting||t.actual.Count!=0)throw new Exception("Confirmação inválida");
+    t.ReceiveEngine(new[]{id,"first_person\toff\ton\tpending\t"},stamp);
+    if(t.waiting||!t.unconfirmed||!t.detail.Contains("1 em fila"))throw new Exception("Fila ignorada");
+    t.ReceiveEngine(new[]{id,ok},stamp);
+    if(t.waiting||t.unconfirmed||!t.detail.Contains("1 aceito"))throw new Exception("Aceite divergente");
+    t.ReceiveEngine(new[]{id,"first_person\toff\toff\tenv\t"},stamp);
+    if(!t.unconfirmed)throw new Exception("Controle externo");
+    t.requestedValues.Clear();t.requestedValues["taa"]="0";
+    t.ReceiveEngine(new[]{id,"taa\t0\tdefault\trestart\t"},stamp);
+    if(!t.detail.Contains("1 reinício"))throw new Exception("Reinício omitido");
+    t.requestedValues.Clear();t.requestedValues["desired_fps"]="default";
+    t.ReceiveEngine(new[]{id,"desired_fps\tdefault\tdefault\trunning\t"},stamp);
+    if(!t.unconfirmed)throw new Exception("Efeito experimental não foi verificado");
+    t.actual.Clear();t.requestedValues.Clear();t.token=t.lastSummary="";t.unconfirmed=false;t.Result();
+    Log("Respostas simuladas do motor · identificação, fila, reinício e ressalvas verificados");
+ }
+ static void VerifyConflicts(Painel t){
+    t.SetTab(4);t.Edit(1);
+    string original=File.ReadAllText(t.video);
+    using(var competing=File.Open(t.settingsLock,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None)){
+       t.Commit();
+       if(t.title!="Perfil em uso"||File.ReadAllText(t.video)!=original)throw new Exception("Escrita concorrente");
+    }
+    File.WriteAllText(t.video,original+"\r\n; outra edição\r\n");t.Commit();
+    if(t.title!="Falha ao aplicar"||!File.ReadAllText(t.video).Contains("outra edição"))throw new Exception("Conflito de arquivo");
+    File.WriteAllText(t.video,original);t.Discard();
+    // Hold the second file without delete sharing to force the rollback path.
+    t.SetTab(0);t.Edit(1);t.sel=5;t.Edit(1);
+    using(var busy=File.Open(t.file,FileMode.Open,FileAccess.Read,FileShare.ReadWrite)){
+       t.Commit();
+       if(t.title!="Falha ao aplicar"||File.ReadAllText(t.video)!=original)throw new Exception("Reversão do lote");
+    }
+    t.Discard();
+    File.WriteAllText(t.video,original+"\r\ngamma = 5\r\n");t.ReadValues();
+    if(t.ready)throw new Exception("Chave duplicada");
+    t.Edit(1);t.Commit();
+    if(!File.ReadAllText(t.video).Contains("gamma = 5"))throw new Exception("Sobrescrita inesperada");
+    File.WriteAllText(t.video,original);t.Discard();t.message="";
+    string startResolution=t.values["Resolution"];
+    foreach(string size in outputs){
+       t.values["Resolution"]=size;t.Commit();t.ReadValues();
+       if(!t.ready||t.values["Resolution"]!=size)throw new Exception("Resolução "+size);
+    }
+    t.values["Resolution"]=startResolution;t.Commit();t.ReadValues();
+    if(!t.ready||t.values["Resolution"]!=startResolution)throw new Exception("Restaurar resolução");
+    Log("Conflitos de escrita, reversão, chaves duplicadas e 11 resoluções verificados");
+ }
  [STAThread] static void Main(string[] args){
    try{
-     SetProcessDPIAware();Application.EnableVisualStyles();
+     UsePerMonitorPixels();Application.EnableVisualStyles();
      if(args.Length==2&&args[0]=="test"){
-       var t=new Painel(null,Path.Combine(args[1],"bindings.ini"),args[1],Path.Combine(args[1],"settings.ini"));t.opened=true;t.fps="34";t.ms="29.4";t.sel=4;t.count=64;
+       string dir=Path.Combine(home,"f4-test-"+Guid.NewGuid().ToString("N"));
+       Directory.CreateDirectory(dir);
+       foreach(var name in new[]{"bindings.ini","settings.ini","opcoes.json","logo.png","preferencias.json"}){
+          string input=Path.Combine(args[1],name);
+          if(File.Exists(input))File.Copy(input,Path.Combine(dir,name));
+       }
+       if(!File.Exists(Path.Combine(dir,"preferencias.json")))File.WriteAllText(Path.Combine(dir,"preferencias.json"),"{\"Resolution\":2,\"ConsoleModel\":\"series-s\"}");
+       var t=new Painel(null,Path.Combine(dir,"bindings.ini"),dir,Path.Combine(dir,"settings.ini"));
+       if(!t.ready||!t.legacyCatalog&&t.catalog.Count<122||t.legacyCatalog&&File.Exists(Path.Combine(dir,"opcoes.json")))throw new Exception("Carga do catálogo");
+       t.opened=true;t.fps="34";t.ms="29.4";t.sel=4;t.count=64;
        for(int i=0;i<64;i++)t.graph[i]=(float)(34+Math.Sin(i*.5)*5+(i%5));
        const string pair="DLSS 2x configured, recent average 2.0x.";
        if(OutputFps("32",pair,1)!="≈64"||OutputFps("32",pair,4)!="--"||
           OutputFps("32",pair.Replace("2.0x","1.5x"),1)!="≈48"||
-          OutputFps("32",pair.Replace("2.0x","1.0x"),1)!="≈32"||
+          OutputFps("32",pair.Replace("2.0x","1.0x"),1)!="--"||
           OutputFps("32","DLSS 2x configured, waiting for samples.",1)!="--"||
           OutputFps("--",pair,1)!="--")throw new Exception("Teste de FPS");
        t.actual["frame_generation"]=new[]{"frame_generation","2x","2x","running",pair};
@@ -1027,6 +1730,7 @@ sealed class Painel : Form {
        t.opened=true;t.hud=0;t.actual.Clear();
        using(var bmp=new Bitmap(width,height))using(var g=Graphics.FromImage(bmp)){
         g.Clear(t.BackColor);t.PaintPanel(g);bmp.Save(Path.Combine(home,"painel.png"));
+        VerifyAdapters();VerifyLayout(t,bmp);VerifyTelemetry(t,bmp,dir);VerifyBridge(t);VerifyConflicts(t);
         string ini0=File.ReadAllText(t.video),pref0=File.ReadAllText(t.prefs);
         t.SetTab(3);t.Edit(1);t.SetTab(1);t.Edit(1);
         if(t.Changes().Count<2||File.ReadAllText(t.video)!=ini0||File.ReadAllText(t.prefs)!=pref0)throw new Exception("Rascunho");
@@ -1074,13 +1778,35 @@ sealed class Painel : Form {
 
              Log("Velocímetro OK");t.sel=6;
              if(t.names[6]!="mod:Exemplo.asi")throw new Exception("Lista");
-             t.Edit(1);t.Discard();if(t.values[t.names[6]]!="off")throw new Exception("Descartar mod");
-             t.Edit(1);t.Commit();t.ReadValues();
+             t.MoveSelection(0);t.Edit(1);
+             if(t.trustKey==null||t.Changes().Count!=0)throw new Exception("Ativação sem confiança");
+             t.PaintPanel(g);bmp.Save(Path.Combine(home,"confianca.png"));
+             var msg=new Message();t.ProcessCmdKey(ref msg,Keys.Control|Keys.Enter);
+             if(File.Exists(t.modList))throw new Exception("Atalho ativou mod sem confirmação");
+             t.ProcessCmdKey(ref msg,Keys.Escape);
+             if(t.trustKey!=null||t.values[t.names[6]]!="off")throw new Exception("Cancelar confiança");
+             t.Edit(1);File.WriteAllText(mock,"changed");t.ProcessCmdKey(ref msg,Keys.Control|Keys.T);
+             if(t.values[t.names[6]]!="off")throw new Exception("Arquivo alterado durante confirmação");
+             t.Edit(1);t.ProcessCmdKey(ref msg,Keys.Control|Keys.T);t.Discard();
+             if(t.values[t.names[6]]!="off")throw new Exception("Descartar mod");
+             t.Edit(1);t.ConfirmTrust();File.WriteAllText(mock,"changed again");t.Commit();
+             if(t.title!="Falha ao aplicar"||File.Exists(t.modList))throw new Exception("Arquivo alterado antes de aplicar");
+             t.Discard();t.Edit(1);t.ConfirmTrust();t.Commit();t.ReadValues();
              if(!t.needsRestart||!File.ReadAllText(t.modList).Contains("Exemplo.asi"))throw new Exception("Salvar mod");
              t.PaintPanel(g);bmp.Save(Path.Combine(home,"mods.png"));
              t.sel=5;t.Edit(1);t.Commit();t.ReadValues();
              if(File.ReadAllText(t.modList)!=""||!File.Exists(mock))throw new Exception("Desativar todos");
-             Log("Mods OK: selecionar, descartar, aplicar, desativar.");continue;
+             File.WriteAllText(t.modList,"invalido\n");t.ReadValues();
+             if(!t.badList)throw new Exception("Lista inválida não reconhecida");
+             t.sel=5;t.Edit(1);t.Commit();t.ReadValues();
+             if(t.badList||File.ReadAllText(t.modList)!="")throw new Exception("Redefinir lista inválida");
+             int theme=Array.IndexOf(t.names,themeKey),diag=Array.IndexOf(t.names,diagKey);
+             if(theme<0||diag<0||t.ModText(themeKey)!=(cyan?"Ativo na sessão":"Inativo")||
+                t.ModText(diagKey)!=(diagnostics?"Ativo na sessão":"Inativo"))throw new Exception("Pacotes");
+             t.MoveSelection(diag-t.sel);t.Edit(1);
+             if(t.Changes().Count!=0)throw new Exception("Pacote alterado durante sessão");
+             t.PaintPanel(g);bmp.Save(Path.Combine(home,"pacotes.png"));
+             Log("Mods OK: seleção, confirmação, alteração de hash, descarte, desativação e pacotes.");continue;
           }
           if(pg==perfTab){
              t.SampleWindows(0);t.SampleWindows(1001);
@@ -1112,11 +1838,19 @@ sealed class Painel : Form {
               if(v==t.values[k]||t.values["upscaler"]!=(pg==2?"dlss":"fsr"))throw new Exception("Marca "+k);
               File.WriteAllText(t.video,backup);t.ReadValues();continue;
             }
+            if((k=="neural_rendering"||k=="neural_rendering_scale")&&!nrReady){
+               if(t.Missing(k)==null)throw new Exception("Ativação sem runtime NR");
+               t.Edit(1);
+               if(t.values[k]!=v)throw new Exception("Opção NR habilitada sem suporte");
+               continue;
+            }
             int delta=k=="Sensitivity"&&v=="1"?-1:1;t.Edit(delta);t.Commit();t.ReadValues();if(v==t.values[k])throw new Exception("Gravar "+k);
             t.Edit(-delta);t.Commit();t.ReadValues();if(v!=t.values[k])throw new Exception("Restaurar "+k);
           }
         }
+        foreach(var key in t.catalog.Keys)if(!all.Contains(key))throw new Exception("Opção fora do F4 "+key);
         Log("Teste OK: "+all.Count+" ajustes em arquivos isolados");
+        t.Dispose();
        }
        if(ReplaceValue("AimSensitivity = 3\r\nSensitivity = 1 # abc","Sensitivity","2")!="AimSensitivity = 3\r\nSensitivity = 2 # abc")throw new Exception("teste");
        return;
