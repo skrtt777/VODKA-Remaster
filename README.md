@@ -1,5 +1,7 @@
 # Dimas Vodka 0.5.6
 
+[Roteiro da 0.5.6 à 1.0](ROADMAP.md) · [Validação das opções](OPCOES.md)
+
 ## [Baixar Dimas-Vodka.exe para Windows](https://github.com/skrtt777/VODKA-Remaster/releases/latest/download/Dimas-Vodka.exe)
 
 **Um único instalador para AMD e NVIDIA.** Baixe apenas o arquivo acima. A mesma versão inclui AMD FSR, NVIDIA DLSS e geração de quadros para placas compatíveis. Não precisa baixar ZIP, escolher outra edição ou instalar o VODKA 0.8.1.
