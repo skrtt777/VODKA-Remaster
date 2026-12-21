@@ -16,7 +16,18 @@ function New-BadOrUpdated([string]$path,[string]$kind){
     $m.version='1.0.1'
     $m.name='Teste de atualização'
     if($kind -eq 'invalid'){$m.files[0].sha256='0'*64}
-    if($kind -eq 'incompatible'){$m.panel.min='1.0.0'}
+    if($kind -in 'incompatible','engine-later'){
+        $current=[version]$version
+        $next='{0}.{1}.{2}' -f $current.Major,$current.Minor,($current.Build+1)
+        $range=if($kind -eq 'incompatible'){$m.panel}else{$m.engine}
+        $range.min=$next
+        $range.max=$next
+    }
+    if($kind -eq 'panel-earlier'){$m.panel.min='0.8.0';$m.panel.max='0.8.99'}
+    if($kind -eq 'engine-earlier'){$m.engine.min='0.8.0';$m.engine.max='0.8.99'}
+    if($kind -eq 'ok'){
+        foreach($range in $m.panel,$m.engine){$range.min=$version;$range.max=$version}
+    }
     if($kind -eq 'dependencies'){$m.dependencies=@('dimas-ausente')}
     if($kind -eq 'conflicts'){$m.conflicts=@('dimas-telemetria')}
     $z=[IO.Compression.ZipFile]::Open($path,[IO.Compression.ZipArchiveMode]::Create)
@@ -59,7 +70,7 @@ try{
         Write-LocalText "$base\Mods\selecionados.json" (@{schema=1;items=$list}|ConvertTo-Json -Depth 5)
     }
     Select-TestMods $c $d $true
-    foreach($mode in 'traversal','duplicate','binary','invalid','incompatible','dependencies','conflicts'){
+    foreach($mode in 'traversal','duplicate','binary','invalid','incompatible','engine-later','panel-earlier','engine-earlier','dependencies','conflicts'){
         New-BadOrUpdated "$base\$mode.zip" $mode
         Reject {Install-DataPackages $base $version @() "$base\$mode.zip"} $mode
     }

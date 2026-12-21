@@ -50,3 +50,14 @@ $reading="containers   scanning for shaders (files scanned: 14, unique shaders: 
 $scan=Get-PreparationProgress $reading '' $false
 Check ($scan.kind -eq 'running' -and $scan.files -eq 18 -and $scan.found -eq 31 -and $scan.processed -eq 30 -and $scan.percent -eq 0 -and $scan.message -match '18 arquivos') 'Busca atual sem inventar porcentagem'
 Check ((Get-PreparationProgress "$reading`nPROGRESS 50/200" '' $false).percent -eq 25) 'Contagem de shaders depois da busca'
+$mixed="pipeline_reuse same_run=80 previous=20 state=warm`npipelines    100 reused, 199 created`n$sample"
+$report=Get-PreparationProgress $mixed '' $true 0
+Check ($report.kind -eq 'partial' -and $report.duplicates -eq 80 -and $report.previous -eq 20 -and $report.created -eq 199 -and $report.message -match '100 verificações no driver evitadas') 'Repetições e acertos de outra preparação'
+foreach($bad in @($mixed.Replace('80 previous','81 previous'),$mixed.Replace('state=warm','state=cold'),$mixed.Replace('199 created','899 created'),$mixed.Replace('state=warm','state=forced'))){
+    Check (!$((Get-PreparationProgress $bad '' $true).ContainsKey('duplicates'))) 'Total de verificações divergente'
+}
+$forced="pipeline_reuse same_run=0 previous=0 state=forced`npipelines    0 reused, 299 created`n$sample"
+Check ((Get-PreparationProgress $forced '' $true).message -match 'sem reaproveitamento') 'Verificação completa no driver'
+$local=$mixed.Replace('80 previous=20 state=warm','100 previous=0 state=cold')
+Check ((Get-PreparationProgress $local '' $true).duplicates -eq 100) 'Reaproveitamento na mesma preparação com driver frio'
+'Driver • repetições na sessão, histórico, contadores inválidos e diagnóstico OK'

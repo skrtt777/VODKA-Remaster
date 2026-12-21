@@ -221,7 +221,7 @@ function Lock-ModUI([bool]$on) {
     }
 }
 function Start-ModTask([string]$kind,[string]$createdFile=''){
-    if($modTask.busy -or $updateState.install){return}
+    if($modTask.busy -or $updateState.install -or $script:rtxTask.job){return}
     try{
         $local=''
         $selected=@()

@@ -2,7 +2,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import subprocess, os
 from relatorio import analyze_csv,batches,timed_sections
-host=Path('upstream/crates/larp-gpu/src/host.rs').read_text()
+root=Path(os.environ.get('REMASTER_COMPILATION_ROOT',Path(__file__).resolve().parent/'upstream')).resolve(strict=True)
+host=(root/'crates/larp-gpu/src/host.rs').read_text(encoding='utf-8')
 fn=host[host.index('fn remaster_capture()'):host.index("/// The frame rate, shown in the window")]
 with TemporaryDirectory() as d:
  p=Path(d)
@@ -20,7 +21,7 @@ fn main(){
  }
  panic!("timeout");
 }""")
- subprocess.run([str(Path.home()/'.cargo/bin/rustc.exe'),'--edition=2024',str(p/'test.rs'),'-o',str(p/'test.exe')],check=True,cwd='upstream')
+ subprocess.run([str(Path.home()/'.cargo/bin/rustc.exe'),'--edition=2024',str(p/'test.rs'),'-o',str(p/'test.exe')],check=True,cwd=root)
  trace=p/'test.csv'
  subprocess.run([str(p/'test.exe')],env=dict(os.environ,REMASTER_FRAME_CSV=str(trace)),check=True)
  report=analyze_csv(trace)
@@ -116,9 +117,16 @@ fn main(){
                     desenhosMinimos=6000,desenhosNoPico=7000,fpsBaseDensos=25,fpsBaseMinimo=15,
                     loteMaisLento=4,segundosDoLote=5,fpsUmPorCento=22.22,maiorIntervaloMs=100,
                     acimaDe50ms=1,acimaDe100ms=0,janelasEmCompilacao=1,janelasComDescartes=1,
-                    picoEmCompilacao=2,desenhosDescartados=1)
+                    picoEmCompilacao=2,desenhosDescartados=1,pipelines=None)
  assert 4 not in [r['batch'] for r in batches(log,trace,True)]
  assert heavy_report(log,None,required=False)['fpsUmPorCento'] is None
+ extended=[line+f" indirect_drops={int(i==4)} early_pso=3 unfinished_pso={int(i==4)}" for i,line in enumerate(samples,1)]
+ log.write_text('\n'.join(extended),encoding='utf8')
+ assert heavy_report(log,trace)['pipelines']==dict(descartesDiretos=0,descartesIndiretos=1,pedidosAntecipados=18,pedidosSemRespostaImediata=1)
+ for bad in ['indirect_drops=5','indirect_drops=bad','indirect_drops=0.1','unknown=0']:
+    log.write_text('\n'.join(extended).replace('indirect_drops=1',bad),encoding='utf8')
+    assert heavy_report(log,trace)['pipelines'] is None
+ log.write_text('\n'.join(samples),encoding='utf8')
  raw.pop(601)
  trace.write_text('\n'.join(raw),encoding='utf8')
  assert heavy_report(log,trace)['janelas']==5

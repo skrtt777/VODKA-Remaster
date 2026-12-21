@@ -9,7 +9,7 @@ function Set-UpdateLock([bool]$locked){
     }
 }
 function Start-UpdateCheck([bool]$install){
-    if($updateState.busy -or $modTask.busy){return}
+    if($updateState.busy -or $modTask.busy -or $script:rtxTask.job){return}
     if($install){
         if(Get-Process vodka,Painel -ErrorAction SilentlyContinue){
             [void][Windows.MessageBox]::Show('Feche o jogo e o painel F4 antes de atualizar.','Dimas Vodka')
@@ -68,7 +68,7 @@ $updateTimer.Add_Tick({
     }finally{
         $updateState.job.Dispose()
         $updateState.busy=$false
-        $updateButton.IsEnabled=!$modTask.busy
+        $updateButton.IsEnabled=!$modTask.busy -and !$script:rtxTask.job
         if($updateState.install){Set-UpdateLock $false}
         $updateState.install=$false
     }

@@ -73,6 +73,21 @@ function Get-PreparationProgress([string]$text,[string]$log,[bool]$done,[int]$co
             $details+=('{0:N0} em cache' -f $status.cached)
             if($status.newShaders){$details+=('{0:N0} novos' -f $status.newShaders)}
         }
+        if($text -match '(?m)^pipeline_reuse\s+same_run=(\d{1,9}) previous=(\d{1,9}) state=(forced|empty|warm|sampling|cold|unavailable)\s*$'){
+            $same=[long]$Matches[1]
+            $previous=[long]$Matches[2]
+            $state=$Matches[3]
+            if($text -match '(?m)^pipelines\s+(\d{1,9}) reused, (\d{1,9}) created\s*$' -and
+               [long]$Matches[1] -eq ($same+$previous) -and ($same+$previous+[long]$Matches[2]) -le $total -and
+               (!$previous -or $state -eq 'warm') -and (!$same -or $state -notin 'forced','unavailable')){
+                $status.duplicates=$same
+                $status.previous=$previous
+                $status.created=[long]$Matches[2]
+                $status.driverState=$state
+                if($same+$previous){$details+=('{0:N0} verificações no driver evitadas' -f ($same+$previous))}
+                elseif($state -eq 'forced'){$details+='Driver verificado sem reaproveitamento'}
+            }
+        }
         if($details.Count){$status.message+=[Environment]::NewLine+($details -join '   ·   ')}
     }
     return $status
@@ -83,7 +98,7 @@ function Get-PreparationArguments([string]$path,[string]$model,[string]$mode,[in
     $folder=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($path))
     return 'prepare-shaders "'+$folder+'" --console '+$model+' --prepare-mode '+$mode+' --jobs '+$jobs
 }
-function Start-ShaderJob($o,[string]$mode,[bool]$recheck=$false){
+function Start-ShaderJob($o,[string]$mode,[bool]$recheck=$false,[bool]$verifyDriver=$false){
     $lock=Lock-Local $PSScriptRoot update
     $saveLock=$null
     try{
@@ -98,6 +113,7 @@ function Start-ShaderJob($o,[string]$mode,[bool]$recheck=$false){
         if($settings.LARP_FRAME_RATE -ne '1000'){$settings.LARP_FRAME_RATE=$null}
         $settings.LARP_NO_MODS='1'
         $settings.REMASTER_SCAN_RECHECK=if($recheck){'1'}else{$null}
+        if($verifyDriver -and $mode -ne 'fast'){$settings.LARP_PREPARE_FORCE_PIPELINES='1'}
         $outFile=Get-LocalPath $PSScriptRoot 'resultados/preparo.txt'
         $logFile=Get-LocalPath $PSScriptRoot 'resultados/preparo.log'
         $before=@{}
@@ -125,6 +141,11 @@ function Initialize-ShaderControls {
     $script:prepBar=$win.FindName('PrepareBar')
     $script:prepMode=$win.FindName('PrepareMode')
     $script:prepRecheck=$win.FindName('PrepareRecheck')
+    $script:prepDriver=$win.FindName('PrepareDriver')
+    $prepMode.Add_SelectionChanged({
+        $prepDriver.IsEnabled=(!$script:prep -and $prepMode.SelectedIndex -gt 0)
+        if($prepMode.SelectedIndex -le 0){$prepDriver.IsChecked=$false}
+    })
     $script:prepTimer=[Windows.Threading.DispatcherTimer]::new()
     $prepTimer.Interval=[timespan]::FromMilliseconds(850)
     $prepMode.ItemsSource=@('Rápida','Equilibrada','Completa')
@@ -155,6 +176,7 @@ function Initialize-ShaderControls {
                 $prepButton.IsEnabled=$true
                 $prepMode.IsEnabled=$true
                 $prepRecheck.IsEnabled=$true
+                $prepDriver.IsEnabled=($prepMode.SelectedIndex -gt 0)
                 foreach($id in 'Play','Save','OnceClean','BrowseGame'){$win.FindName($id).IsEnabled=$true}
                 $win.FindName('Play').Content='Jogar campanha   ›'
                 if($info.kind -eq 'failed'){$prepNote.Foreground='#FFBA8D'}else{$prepNote.Foreground='#B8F0EE'}
@@ -176,18 +198,19 @@ function Initialize-ShaderControls {
                 }
                 return
             }
-            if($modTask.busy -or $updateState.install){throw 'Aguarde a verificação de arquivos.'}
+            if($modTask.busy -or $updateState.install -or $script:rtxTask.job){throw 'Aguarde a verificação de arquivos.'}
             if(![IO.File]::Exists((Read-GamePath)) -and !(Select-GameFile)){return}
             $mode=@('fast','balanced','full')[$prepMode.SelectedIndex]
             $text='Salvar os ajustes atuais e preparar os shaders deste perfil? A preparação pode demorar e usar bastante CPU e disco. É possível minimizar o painel. O jogo ficará indisponível até o fim ou a interrupção.'
             if([Windows.MessageBox]::Show($win,$text,'Dimas Vodka','YesNo','Question') -ne 'Yes'){return}
             Invoke-Options $true
             if(!$script:saveSucceeded){return}
-            $script:prep=Start-ShaderJob (Get-FormProfile) $mode ([bool]$prepRecheck.IsChecked)
+            $script:prep=Start-ShaderJob (Get-FormProfile) $mode ([bool]$prepRecheck.IsChecked) ([bool]$prepDriver.IsChecked)
             $prepTimer.Start()
             $prepButton.Content='Interromper'
             $prepMode.IsEnabled=$false
             $prepRecheck.IsEnabled=$false
+            $prepDriver.IsEnabled=$false
             $prepNote.Foreground='#B8F0EE'
             $prepNote.Text='Iniciando a preparação…'
             $prepBar.IsIndeterminate=$true

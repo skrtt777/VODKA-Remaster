@@ -1,14 +1,33 @@
-Dimas Vodka 0.9.2 RC • Canal beta • Windows x64
+Dimas Vodka 1.0.0 RC • Canal beta • Windows x64
 
-1. Feche o jogo. Abra Dimas-Vodka.exe e confirme a instalação.
+Para olhar para cima ao mover o mouse para cima, deixe Inverter eixo vertical do mouse desmarcado em Geral. Durante a partida, use F4 → Câmera → Inverter eixo vertical → Não e aplique.
+
+Antes de instalar, leia o aviso de coleta de dados de diagnóstico.
+O painel grava dados de hardware, ajustes, desempenho e erros neste PC.
+Atualizações, mods e o componente RTX opcional usam o GitHub, que recebe o IP da conexão.
+O painel não envia os diagnósticos automaticamente.
+Em Meu PC → Privacidade você pode ler o aviso de novo.
+Para compartilhar, confira Ver prévia e use Exportar resumo. O envio é sua escolha.
+
+1. Feche o jogo. Abra Dimas-Vodka.exe, leia o aviso e clique em Instalar ou atualizar.
 2. Se precisar localizar a campanha, selecione game_scarlett_master.exe na pasta Game\game da sua cópia compatível. Se mudar de pasta, use Meu PC → Localizar jogo.
 3. Se a instalação anterior for encontrada, você pode copiar os saves. A beta usa uma pasta própria. Os novos saves não são enviados à versão anterior.
 4. Abra Dimas Vodka Beta na área de trabalho. Abra Guia, confira a placa, clique em Usar recomendado e depois em Jogar campanha.
 5. Aguarde os shaders. Pode haver mais de uma etapa. Na tela do jogador, use Enter ou A no controle com os comandos padrão. Use F4 durante a partida. As opções com seta circular passam a valer na próxima abertura.
 
-Na primeira abertura, aguarde a contagem avançar. Se quiser preparar os shaders antes de jogar, use Perfis → Preparar shaders → Equilibrada. A busca pode reutilizar arquivos grandes sem shaders que continuam iguais. Marque Reler todos os arquivos para refazer a busca. Não é necessário marcar essa opção toda vez.
+Usa uma RTX 20 ou 30? Compare Perfis → 02 Teste de qualidade com Guia → Testar RTX 2×. Em cada teste, clique em Jogar campanha. O motor tenta a geração da NVIDIA e pode usar FSR 2× se necessário. Veja o resultado em Meu PC → Última partida → Detalhes. Para escolher só DLSS ou só FSR, use Geral → NVIDIA · DLSS → Geração de quadros. Se mudar no F4, aplique e reinicie.
+
+A geração DLSS nas RTX 20 e 30 é experimental. Em Guia → Recursos da placa → Ver opção, você pode ler sobre o componente opcional de terceiros para a campanha local. Sem ele, normalmente o modo automático usa FSR. Para desligar o componente, use Meu PC → Recursos da placa → Desativar. Na Radeon, mantenha FSR.
+
+Na primeira abertura, aguarde a contagem avançar. Se quiser preparar os shaders antes de jogar, use Perfis → Preparar shaders → Equilibrada. A busca pode reutilizar arquivos grandes sem shaders que continuam iguais. Marque Reler todos os arquivos para refazer a busca. Use Repetir verificações no driver apenas para diagnóstico. As duas opções podem aumentar o tempo de espera.
+
+Comece com o carregamento Padrão em Perfis. Se demorar muito, teste Seletivo. Abra Meu PC → Última partida → Detalhes e compare o tempo em Abertura. Se o jogo engasgar em áreas novas, volte ao Padrão.
 
 Em Meu PC → Última partida, Carga alta mostra os FPS de base nos trechos com mais chamadas de desenho. Pior trecho é a menor média de cerca de cinco segundos. O 1% low usa os quadros mais lentos e precisa da gravação dos tempos de quadro.
+
+Para começar na RX 7600, abra Perfis → Cidade leve e clique em Jogar campanha. Com o jogo fechado, compare Cidade detalhada no mesmo percurso. Ambos começam em 1080p, com geração desativada e registro local de tempos de quadro ligado. Para comparar com geração, selecione o mesmo perfil e marque AMD FSR 2× em Geral antes de jogar. A versão da imagem FSR pode ficar em Automática.
+
+Nas RTX 30 e 40, use 2× como primeira comparação. Os pedidos manuais Testar DLSS 3× e 4× são experimentais e exigem imagem DLSS. O motor respeita o limite informado pelo Streamline. Confira o pedido e a medição em Meu PC → Última partida → Detalhes. Se houver falhas, volte a 2× ou Desligada.
 
 Para testar a RX 7600 ou GeForce RTX, faça o mesmo trajeto nas três opções de teste em Perfis. Mantenha a janela em primeiro plano, feche o F4 e saia normalmente após cada teste. Em Meu PC, confira se os três testes aparecem e clique em Exportar resumo. Nenhum relatório é enviado automaticamente. Os FPS com geração são uma estimativa até existir histórico compatível.
 

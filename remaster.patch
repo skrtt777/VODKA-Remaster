@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 0ad2988..b32ad5f 100644
+index 0ad2988..5c1113d 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -241,7 +241,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
@@ -7,7 +7,7 @@ index 0ad2988..b32ad5f 100644
  [[package]]
  name = "larp"
 -version = "0.8.1"
-+version = "0.9.2"
++version = "1.0.0"
  dependencies = [
   "anyhow",
   "blake3",
@@ -20,7 +20,7 @@ index 0ad2988..b32ad5f 100644
  
  [[package]]
 diff --git a/apps/larp/Cargo.toml b/apps/larp/Cargo.toml
-index 842a2e9..4d1e68a 100644
+index 842a2e9..b76b5de 100644
 --- a/apps/larp/Cargo.toml
 +++ b/apps/larp/Cargo.toml
 @@ -1,7 +1,7 @@
@@ -28,7 +28,7 @@ index 842a2e9..4d1e68a 100644
  name = "larp"
  description = "Command-line front end: inspect, census, convert, run."
 -version = "0.8.1"
-+version = "0.9.2"
++version = "1.0.0"
  edition.workspace = true
  rust-version.workspace = true
  license.workspace = true
@@ -169,8 +169,74 @@ index 5e0bf7f..9a6661c 100644
      }
  
      // Raw deflate containing the same empty DXBC as the small-file scan fixture.
+diff --git a/apps/larp/src/translate/journal.rs b/apps/larp/src/translate/journal.rs
+index 7bae11b..ef18da4 100644
+--- a/apps/larp/src/translate/journal.rs
++++ b/apps/larp/src/translate/journal.rs
+@@ -505,12 +505,24 @@ impl Journal {
+         Some(result)
+     }
+ 
++    #[cfg(test)]
+     pub(super) fn validate(
+         &self,
+         hash: blake3::Hash,
+         stage: HwStage,
+         dxil: &[u8],
+         call: impl FnOnce() -> super::prepare::PipelineCheck,
++    ) -> super::prepare::PipelineCheck {
++        self.validate_or_reuse(hash, stage, dxil, false, call)
++    }
++
++    pub(super) fn validate_or_reuse(
++        &self,
++        hash: blake3::Hash,
++        stage: HwStage,
++        dxil: &[u8],
++        reuse: bool,
++        call: impl FnOnce() -> super::prepare::PipelineCheck,
+     ) -> super::prepare::PipelineCheck {
+         use super::prepare::PipelineCheck;
+         let stage = match stage {
+@@ -532,6 +544,15 @@ impl Journal {
+         if self.suspects.contains(&work.id) {
+             return PipelineCheck::DeferredAfterCrash(work.id);
+         }
++        // No driver entry on a verified duplicate. Keep the recovery veto
++        // above, even for a hit, and respect prior failures in this journal.
++        if reuse {
++            return if lock(&self.failure).is_some() {
++                PipelineCheck::NotRequested
++            } else {
++                PipelineCheck::Reused
++            };
++        }
+         self.attempt(work, call).unwrap_or(PipelineCheck::NotRequested)
+     }
+ }
+@@ -705,6 +726,20 @@ mod tests {
+         active.ctx
+     }
+ 
++    #[test]
++    fn local_reuse_respects_an_existing_journal_failure() {
++        let dir = Fixture::new();
++        let journal = dir.open();
++        journal.fail(anyhow::anyhow!("test failure"));
++        assert_eq!(
++            journal.validate_or_reuse(
++                blake3::hash(b"source"), HwStage::Cs, b"driver", true, || unreachable!(),
++            ),
++            PipelineCheck::NotRequested,
++        );
++        assert!(journal.finish().is_err());
++    }
++
+     #[test]
+     fn interrupted_driver_child_defers_only_once() {
+         const CHILD: &str = "LARP_TEST_PREP_INTERRUPTED";
 diff --git a/apps/larp/src/translate/prepare.rs b/apps/larp/src/translate/prepare.rs
-index 72c46a3..7aecf1e 100644
+index 72c46a3..da76893 100644
 --- a/apps/larp/src/translate/prepare.rs
 +++ b/apps/larp/src/translate/prepare.rs
 @@ -14,6 +14,7 @@ use larp_shader::emit::{self, host};
@@ -181,7 +247,121 @@ index 72c46a3..7aecf1e 100644
  #[cfg(windows)]
  mod working_set;
  
-@@ -645,6 +646,7 @@ fn scan_with_interval(
+@@ -153,7 +154,7 @@ fn adapter_identity(luid: u64) -> Option<AdapterIdentity> {
+ // distinguish identical cards. Bump the version for pipeline layout changes.
+ fn warm_bucket(id: AdapterIdentity, console: &str, wave32: bool, stub_ps: &[u8]) -> blake3::Hash {
+     let mut hash = blake3::Hasher::new();
+-    hash.update(b"offline-pipelines-v1");
++    hash.update(b"offline-pipelines-v2");
+     for part in [id.vendor, id.device, id.sub_vendor, id.subsystem, id.revision]
+         .into_iter()
+         .chain(id.pci)
+@@ -203,6 +204,8 @@ struct WarmedPipelines {
+     prior: super::Fingerprints,
+     driver: Mutex<DriverCache>,
+     observed: Mutex<super::Fingerprints>,
++    completed: Option<Mutex<super::Fingerprints>>,
++    same_run: std::sync::atomic::AtomicUsize,
+ }
+ 
+ impl WarmedPipelines {
+@@ -219,40 +222,81 @@ impl WarmedPipelines {
+             prior,
+             driver: Mutex::new(DriverCache::Sampling { started: Vec::new(), finished: Vec::new() }),
+             observed: Mutex::default(),
++            completed: (!evidence && force != Some("1")).then(Mutex::default),
++            same_run: Default::default(),
+         }
+     }
+ 
+-    // Always let recovery veto the exact container/stage/output before reuse.
++    // Only a successful driver call from this preparation may replace a
++    // repeated check. Include the complete resolved ABI, not just DXIL:
++    // Host::root_signature_for also consumes root views, tables and static samplers.
++    // The device and the partner stub belong to this cache's bucket.
++    fn resolved_key(stage: HwStage, dxil: &[u8], abi: &[u8; 32]) -> [u8; 32] {
++        let mut hash = blake3::Hasher::new();
++        hash.update(match stage {
++            HwStage::Ls => b"ls",
++            HwStage::Hs => b"hs",
++            HwStage::Es => b"es",
++            HwStage::Gs => b"gs",
++            HwStage::Vs => b"vs",
++            HwStage::Ps => b"ps",
++            HwStage::Ms => b"ms",
++            HwStage::Cs => b"cs",
++        });
++        hash.update(abi);
++        *hash.update(dxil).finalize().as_bytes()
++    }
++
++    // Recovery has priority even if a different source previously produced
++    // exactly this shader. Never wait for another thread inside the driver:
++    // racing first submissions may both validate, but can never reuse an
++    // in-flight, unsuccessful or interrupted result.
+     fn journaled_check(
+         cache: Option<&Self>,
+         journal: &super::journal::Journal,
+         hash: blake3::Hash,
+         stage: HwStage,
+         dxil: &[u8],
++        abi: &[u8; 32],
+         validate: impl FnOnce() -> (PipelineCheck, Duration),
+     ) -> PipelineCheck {
+-        journal.validate(hash, stage, dxil, || Self::check(cache, stage, dxil, validate))
++        let key = Self::resolved_key(stage, dxil, abi);
++        let local = cache.and_then(|c| c.completed.as_ref());
++        let hit = local.is_some_and(|set| lock(set).contains(&key));
++        let result = journal.validate_or_reuse(hash, stage, dxil, hit, || {
++            Self::check_key(cache, key, validate)
++        });
++        if result == PipelineCheck::Attempted(true) {
++            if let Some(set) = local {
++                let mut set = lock(set);
++                if set.len() < super::MAX_FINGERPRINTS {
++                    set.insert(key);
++                }
++            }
++        } else if hit && result == PipelineCheck::Reused
++            && let Some(c) = cache
++        {
++            c.same_run.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++        }
++        result
+     }
+ 
++    #[cfg(test)]
+     fn check(
+         cache: Option<&Self>,
+         stage: HwStage,
+         dxil: &[u8],
+         validate: impl FnOnce() -> (PipelineCheck, Duration),
++    ) -> PipelineCheck {
++        Self::check_key(cache, Self::resolved_key(stage, dxil, &[0; 32]), validate)
++    }
++
++    fn check_key(
++        cache: Option<&Self>,
++        key: [u8; 32],
++        validate: impl FnOnce() -> (PipelineCheck, Duration),
+     ) -> PipelineCheck {
+         let Some(cache) = cache else { return validate().0 };
+-        let mut hash = blake3::Hasher::new();
+-        hash.update(match stage {
+-            HwStage::Ls => b"ls",
+-            HwStage::Hs => b"hs",
+-            HwStage::Es => b"es",
+-            HwStage::Gs => b"gs",
+-            HwStage::Vs => b"vs",
+-            HwStage::Ps => b"ps",
+-            HwStage::Ms => b"ms",
+-            HwStage::Cs => b"cs",
+-        });
+-        let key = *hash.update(dxil).finalize().as_bytes();
+         // Reserve the first distinct hits before entering the driver. Other
+         // workers keep checking until ALL probes finish, without holding a
+         // lock across driver calls or biasing the sample toward fast returns.
+@@ -645,6 +689,7 @@ fn scan_with_interval(
      let mut hashing = Duration::ZERO;
      let mut seen = HashSet::new();
      let mut last = Instant::now();
@@ -189,7 +369,7 @@ index 72c46a3..7aecf1e 100644
      for (i, entry) in super::input_files(paths, cache).enumerate() {
          let files = i + 1;
          let mut tick = |unique| {
-@@ -656,7 +658,7 @@ fn scan_with_interval(
+@@ -656,7 +701,7 @@ fn scan_with_interval(
          // Keep skipping unreadable files. A stopped worker queue, however,
          // must interrupt this file and propagate its original error.
          let mut submitted = Ok(());
@@ -198,7 +378,7 @@ index 72c46a3..7aecf1e 100644
              let before = Instant::now();
              let hash = blake3::hash(&bytes);
              let fresh = seen.insert(hash);
-@@ -676,6 +678,7 @@ fn scan_with_interval(
+@@ -676,6 +721,7 @@ fn scan_with_interval(
          check_read(entry.path(), read)?;
          tick(seen.len());
      }
@@ -206,6 +386,183 @@ index 72c46a3..7aecf1e 100644
      Ok((seen.len(), hashing))
  }
  
+@@ -745,6 +791,10 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
+             emit::host_uses_wave32(),
+             &stub_ps.dxil,
+         );
++        let mut layout = blake3::Hasher::new();
++        layout.update(bucket.as_bytes());
++        layout.update(&larp_gpu::shader_cache::abi_digest(stub_ps));
++        let bucket = layout.finalize();
+         let force = std::env::var("LARP_PREPARE_FORCE_PIPELINES").ok();
+         let proof = evidence.is_some() || std::env::var_os("LARP_EVIDENCE_TELEMETRY").is_some();
+         Some(WarmedPipelines::open(&cache_dir, bucket, force.as_deref(), proof))
+@@ -842,7 +892,8 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
+                                     (PipelineCheck::Attempted(result.is_ok()), elapsed)
+                                 };
+                                 WarmedPipelines::journaled_check(
+-                                    warmed.as_ref(), journal, hash, s.stage, &s.dxil, validate,
++                                    warmed.as_ref(), journal, hash, s.stage, &s.dxil,
++                                    &larp_gpu::shader_cache::abi_digest(s), validate,
+                                 )
+                             });
+                         }
+@@ -911,6 +962,26 @@ pub fn prepare_shaders(paths: Vec<PathBuf>, mode: PrepareMode, jobs: Option<usiz
+         );
+     }
+     if pipelines {
++        let same_run = warmed.as_ref().map_or(0, |c| {
++            c.same_run.load(std::sync::atomic::Ordering::Relaxed)
++        });
++        let state = warmed.as_ref().map_or("unavailable", |c| {
++            if c.completed.is_none() {
++                return "forced";
++            }
++            if c.prior.is_empty() {
++                return "empty";
++            }
++            match *lock(&c.driver) {
++                DriverCache::Sampling { .. } => "sampling",
++                DriverCache::Warm => "warm",
++                DriverCache::Cold => "cold",
++            }
++        });
++        println!(
++            "pipeline_reuse same_run={same_run} previous={} state={state}",
++            s.reused_pipelines.saturating_sub(same_run),
++        );
+         println!(
+             "pipelines    {} reused, {} created",
+             s.reused_pipelines,
+@@ -1109,6 +1180,83 @@ mod tests {
+         std::fs::remove_dir_all(dir).unwrap();
+     }
+ 
++    #[test]
++    fn successful_checks_are_shared_only_for_identical_resolved_pipelines() {
++        use PipelineCheck::{Attempted, Reused};
++        let (dir, bucket) = warm_fixture();
++        {
++            let journal = super::super::journal::Journal::offline(&dir, "build", 42, &dir.join("log")).unwrap();
++            let cache = WarmedPipelines::open(&dir, bucket, None, false);
++            let check = |source: u8, stage, code: u8, abi: u8, accept| {
++                WarmedPipelines::journaled_check(
++                    Some(&cache), &journal, blake3::hash(&[source]), stage, &[code], &[abi; 32],
++                    || (Attempted(accept), Duration::ZERO),
++                )
++            };
++            assert_eq!(check(1, HwStage::Cs, 1, 0, false), Attempted(false));
++            assert_eq!(check(2, HwStage::Cs, 1, 0, true), Attempted(true));
++            assert_eq!(check(3, HwStage::Cs, 1, 0, false), Reused);
++            assert_eq!(check(4, HwStage::Cs, 1, 1, true), Attempted(true));
++            assert_eq!(check(5, HwStage::Cs, 2, 0, true), Attempted(true));
++            assert_eq!(check(6, HwStage::Ps, 1, 0, true), Attempted(true));
++            assert_eq!(cache.same_run.load(std::sync::atomic::Ordering::Relaxed), 1);
++            assert_eq!(lock(&cache.observed).len(), 4);
++            journal.finish().unwrap();
++        }
++        std::fs::remove_dir_all(dir).unwrap();
++    }
++
++    #[test]
++    fn force_evidence_and_in_flight_checks_never_use_a_local_hit() {
++        use PipelineCheck::Attempted;
++        let (dir, bucket) = warm_fixture();
++        {
++            let journal = super::super::journal::Journal::offline(&dir, "build", 42, &dir.join("log")).unwrap();
++            for (force, evidence) in [(Some("1"), false), (None, true), (None, false)] {
++                let cache = WarmedPipelines::open(&dir, bucket, force, evidence);
++                let hash = blake3::hash(b"duplicate");
++                let check = || {
++                    WarmedPipelines::journaled_check(
++                        Some(&cache), &journal, hash, HwStage::Cs, &[3], &[0; 32],
++                        || (Attempted(true), Duration::ZERO),
++                    )
++                };
++                let first = WarmedPipelines::journaled_check(
++                    Some(&cache), &journal, hash, HwStage::Cs, &[3], &[0; 32],
++                    || {
++                        // Another worker must be able to proceed while the
++                        // first driver call has not yet reported its outcome.
++                        std::thread::scope(|s| {
++                            assert_eq!(s.spawn(&check).join().unwrap(), Attempted(true));
++                        });
++                        (Attempted(true), Duration::ZERO)
++                    },
++                );
++                assert_eq!(first, Attempted(true));
++                let expected = if force.is_some() || evidence { Attempted(true) } else { PipelineCheck::Reused };
++                assert_eq!(check(), expected);
++            }
++            journal.finish().unwrap();
++        }
++        std::fs::remove_dir_all(dir).unwrap();
++    }
++
++    #[test]
++    fn pipeline_reuse_after_reopening_also_depends_on_the_abi() {
++        use PipelineCheck::Attempted;
++        let (dir, bucket) = warm_fixture();
++        let cache = seeded(&dir, bucket);
++        for id in 0..8 {
++            assert_eq!(attempt(&cache, id, true, 1), Attempted(true));
++        }
++        let key = WarmedPipelines::resolved_key(HwStage::Cs, &[8], &[99; 32]);
++        assert_eq!(
++            WarmedPipelines::check_key(Some(&cache), key, || (Attempted(true), Duration::ZERO)),
++            Attempted(true),
++        );
++        std::fs::remove_dir_all(dir).unwrap();
++    }
++
+     #[test]
+     fn interrupted_pipeline_takes_priority_over_a_verified_hit() {
+         use super::super::journal::Journal;
+@@ -1133,8 +1281,11 @@ mod tests {
+             assert_eq!(attempt(&cache, id, true, 1), PipelineCheck::Attempted(true));
+         }
+         let journal = open(&dir);
++        lock(cache.completed.as_ref().unwrap()).insert(
++            WarmedPipelines::resolved_key(HwStage::Cs, &[8], &[0; 32]),
++        );
+         let result = WarmedPipelines::journaled_check(
+-            Some(&cache), &journal, hash, HwStage::Cs, &[8], || panic!("driver called"),
++            Some(&cache), &journal, hash, HwStage::Cs, &[8], &[0; 32], || panic!("driver called"),
+         );
+         let PipelineCheck::DeferredAfterCrash(id) = result else { panic!("{result:?}") };
+         journal.consume(id);
+diff --git a/crates/larp-game/src/settings.rs b/crates/larp-game/src/settings.rs
+index 75664af..b4ecab9 100644
+--- a/crates/larp-game/src/settings.rs
++++ b/crates/larp-game/src/settings.rs
+@@ -378,6 +378,7 @@ const DRAW_SCALE: &[Choice] = &[
+     c("50%", 0.50),
+     c("60%", 0.60),
+     c("70%", 0.70),
++    c("75%", 0.75),
+     c("80%", 0.80),
+     c("90%", 0.90),
+     c("100%", 1.0),
+@@ -418,6 +419,7 @@ const DENSITY_SCALE: &[Choice] = &[
+     c("10%", 0.10),
+     c("25%", 0.25),
+     c("40%", 0.40),
++    c("45%", 0.45),
+     c("50%", 0.50),
+     c("65%", 0.65),
+     c("75%", 0.75),
+@@ -728,9 +730,9 @@ pub const SETTINGS: &[Setting] = &[
+         key: "texture_detail",
+         page: Page::Picture,
+         label: "Texture detail",
+-        about: "Streamed textures one or two levels coarser than the title asks for, at every distance: each level down takes about three quarters off the nearest textures' memory on the card. For a card whose memory fills (the VRAM row of the panel, F9).",
++        about: "Full detail, one or two levels down, or near priority. Near priority starts two levels down and can restore one level on the closest band with sustained memory headroom in gameplay.",
+         target: Target::TextureDetail,
+-        choices: &[c("full", 0.0), c("1 level down", 1.0), c("2 levels down", 2.0)],
++        choices: &[c("full", 0.0), c("1 level down", 1.0), c("2 levels down", 2.0), c("near priority", 3.0)],
+         when: When::Now,
+         env: Some("LARP_TEXTURE_DETAIL"),
+     },
 diff --git a/crates/larp-gpu/Cargo.toml b/crates/larp-gpu/Cargo.toml
 index cb2e8d7..711f804 100644
 --- a/crates/larp-gpu/Cargo.toml
@@ -237,6 +594,217 @@ index c9c89f0..4f06b18 100644
      }
      // MinGW needs libuuid.a for D3D12MA's IID_IUnknown (PR #356).
      if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("gnu") {
+diff --git a/crates/larp-gpu/src/cardmem.rs b/crates/larp-gpu/src/cardmem.rs
+index b7b62bd..908a49a 100644
+--- a/crates/larp-gpu/src/cardmem.rs
++++ b/crates/larp-gpu/src/cardmem.rs
+@@ -254,11 +254,70 @@ static TEXTURE_DROP: AtomicU64 = AtomicU64::new(0);
+ /// Whether the title's band choice is the layer's (`stream_band` placed).
+ static TEXTURE_DROP_PLACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+ 
+-/// The player's texture detail: `levels` below the title's choice.
++// "near priority" is a policy, never a request to drop three levels.
++// Missing budgets, cuts, pressure and refusals keep the two-level fallback.
++const NEAR_PRIORITY: u32 = 3;
++static NEAR_PLAYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++static NEAR_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++static NEAR_REQUESTS: AtomicU64 = AtomicU64::new(0);
++
++pub(crate) fn dimas_scene(playing: Option<bool>) {
++    NEAR_PLAYING.store(playing == Some(true), Relaxed);
++}
++
++pub(crate) fn dimas_near_stats() -> Option<(bool, u64)> {
++    (TEXTURE_DROP.load(Relaxed) == NEAR_PRIORITY as u64).then(|| {
++        (NEAR_ACTIVE.load(Relaxed), NEAR_REQUESTS.load(Relaxed))
++    })
++}
++
++// Release only one mip on the closest distance band. Never expand either
++// budget. The separate enter/exit margins avoid toggling on borderline frames.
++struct NearState {
++    since: Option<Instant>,
++    last: Option<Instant>,
++    enabled: bool,
++}
++
++impl NearState {
++    const OFF: Self = Self { since: None, last: None, enabled: false };
++
++    fn tick(&mut self, now: Instant, figures: Option<Figures>, pool_milli: u64, safe: bool) -> bool {
++        let Some(f) = figures.filter(|f| safe && f.budget > 0) else {
++            *self = Self::OFF;
++            return false;
++        };
++        // A service gap cannot count towards the two continuous seconds of room.
++        if self.last.is_some_and(|last| now.saturating_duration_since(last) > Duration::from_millis(250)) {
++            *self = Self::OFF;
++        }
++        let room = f.target().saturating_sub(f.used);
++        let entry = (f.budget / 12).max(512 << 20);
++        let healthy = if self.enabled {
++            room >= entry / 2 && pool_milli < 930
++        } else {
++            room >= entry && pool_milli <= 850
++        };
++        if !healthy {
++            *self = Self::OFF;
++            return false;
++        }
++        self.last = Some(now);
++        let start = *self.since.get_or_insert(now);
++        self.enabled = now.saturating_duration_since(start) >= Duration::from_secs(2);
++        self.enabled
++    }
++}
++
++/// The player's texture policy. Fixed reductions still use zero to two levels.
+ pub fn ask_texture_drop(levels: u32) {
+-    let levels = levels.min(MOST_TEXTURE_DROP);
++    let levels = if levels == NEAR_PRIORITY { levels } else { levels.min(MOST_TEXTURE_DROP) };
+     if TEXTURE_DROP.swap(u64::from(levels), Relaxed) != u64::from(levels) {
+-        tracing::info!("card memory: streamed textures {levels} levels below the title's choice");
++        if levels == NEAR_PRIORITY {
++            tracing::info!("card memory: adaptive detail requested for nearby textures");
++        } else {
++            tracing::info!("card memory: streamed textures {levels} levels below the title's choice");
++        }
+     }
+ }
+ 
+@@ -269,7 +328,16 @@ const MOST_TEXTURE_DROP: u32 = 2;
+ /// The levels below the title's choice; read at every band the title
+ /// chooses.
+ pub fn texture_drop() -> u32 {
+-    TEXTURE_DROP.load(Relaxed) as u32
++    (TEXTURE_DROP.load(Relaxed) as u32).min(MOST_TEXTURE_DROP)
++}
++
++fn effective_drop(request: u32, level: u32, band: u32, near: bool) -> u32 {
++    let fixed = if request == NEAR_PRIORITY && near && band == 3 && level == 0 {
++        1
++    } else {
++        request.min(MOST_TEXTURE_DROP)
++    };
++    fixed.max(adaptive_drop(level, band))
+ }
+ 
+ /// The levels below the title's choice for a texture the title put in
+@@ -281,7 +349,13 @@ pub fn texture_drop() -> u32 {
+ /// (LarpCity PR #5691.)
+ pub fn band_drop(band: u32) -> u32 {
+     BAND_CALLS.fetch_add(1, Relaxed);
+-    texture_drop().max(adaptive_drop(PRESSURE_LEVEL.load(Relaxed) as u32, band))
++    let request = TEXTURE_DROP.load(Relaxed) as u32;
++    let near = request == NEAR_PRIORITY && NEAR_ACTIVE.load(Relaxed);
++    let drop = effective_drop(request, PRESSURE_LEVEL.load(Relaxed) as u32, band, near);
++    if near && drop == 1 {
++        NEAR_REQUESTS.fetch_add(1, Relaxed);
++    }
++    drop
+ }
+ 
+ /// Bands chosen since the start, for the pressure's periodic line.
+@@ -412,8 +486,8 @@ static PRESSURE_LEVEL: AtomicU64 = AtomicU64::new(0);
+ /// The frame the pressure was last stepped in.
+ static PRESSURE_FRAME: AtomicU64 = AtomicU64::new(u64::MAX);
+ /// The pressure, cumulative refusal counts and observations since the last summary.
+-static PRESSURE: Mutex<(Pressure, Refusals, BudgetWindow)> =
+-    Mutex::new((Pressure::NEW, Refusals { budget: 0, space: 0 }, BudgetWindow::EMPTY));
++static PRESSURE: Mutex<(Pressure, Refusals, BudgetWindow, NearState)> =
++    Mutex::new((Pressure::NEW, Refusals { budget: 0, space: 0 }, BudgetWindow::EMPTY, NearState::OFF));
+ 
+ /// A brief spike or budget cut can be gone by the next summary (#1236, #1239).
+ /// Adapted from hodenbaer's VODKA #1201 (1d8e69f1).
+@@ -482,8 +556,14 @@ pub(crate) fn pressure_tick(frame: u64) {
+     // Only this function accesses PRESSURE, always by try_lock. Serialize
+     // the sample and elastic step so two ticks cannot consume the same event.
+     let Ok(mut g) = PRESSURE.try_lock() else { return };
+-    let Some((budget_total, space_total, used, budget)) = crate::pager::pressure_sample() else { return };
+-    let (p, seen, window) = &mut *g;
++    let (p, seen, window, near) = &mut *g;
++    let Some((budget_total, space_total, used, budget)) = crate::pager::pressure_sample() else {
++        if near.since.is_some() {
++            *near = NearState::OFF;
++            NEAR_ACTIVE.store(false, Relaxed);
++        }
++        return;
++    };
+     let delta = seen.sample(budget_total, space_total);
+     let refused = delta.budget.saturating_add(delta.space);
+     // Without a usable budget, keep the pool size and count real refusals.
+@@ -507,6 +587,14 @@ pub(crate) fn pressure_tick(frame: u64) {
+              chooses); the nearest keep their detail longest"
+         );
+     }
++    if TEXTURE_DROP.load(Relaxed) == NEAR_PRIORITY as u64 {
++        let safe = NEAR_PLAYING.load(Relaxed) && budget > 0 && refused == 0 && p.level == 0;
++        let active = near.tick(Instant::now(), valid_card, pool_milli, safe);
++        NEAR_ACTIVE.store(active, Relaxed);
++    } else if near.since.is_some() {
++        *near = NearState::OFF;
++        NEAR_ACTIVE.store(false, Relaxed);
++    }
+     if let Some(f) = card {
+         window.world.sample(f, p.level);
+     }
+@@ -949,6 +1037,56 @@ mod tests {
+     /// A Series S-like budget: what the system gives an 8 GB card.
+     const EIGHT_GB_BUDGET: u64 = 71 * GIB / 10;
+ 
++    #[test]
++    fn dimas_near_only_promotes_the_last_band_and_never_weakens_emergency_pressure() {
++        for level in 0..=MOST_PRESSURE {
++            for band in 0..=4 {
++                for request in 0..=2 {
++                    assert_eq!(effective_drop(request, level, band, true), request.max(adaptive_drop(level, band)));
++                }
++                let fallback = effective_drop(2, level, band, false);
++                assert_eq!(effective_drop(NEAR_PRIORITY, level, band, false), fallback);
++                let promoted = effective_drop(NEAR_PRIORITY, level, band, true);
++                assert_eq!(promoted, if band == 3 && level == 0 { 1 } else { fallback });
++            }
++        }
++    }
++
++    #[test]
++    fn dimas_near_requires_sustained_room_and_rearms_after_cuts_or_missing_data() {
++        let t = Instant::now();
++        let at = |i: u64| t + Duration::from_millis(i * 100);
++        let card = Figures { budget: 8 * GIB, used: 6 * GIB, system: 12 * GIB };
++        let low = Figures { used: card.target() - (400 << 20), ..card };
++        let mut state = NearState::OFF;
++        for i in 0..=20 {
++            assert_eq!(state.tick(at(i), Some(card), 850, true), i == 20);
++        }
++        assert!(state.tick(at(21), Some(low), 920, true));
++        assert!(!state.tick(at(22), Some(low), 930, true));
++        for i in 23..=46 {
++            assert!(!state.tick(at(i), Some(low), 600, true));
++        }
++        assert!(!state.tick(at(47), Some(card), 800, true));
++        assert!(!state.tick(at(75), Some(card), 800, true));
++        for i in 76..95 {
++            assert!(!state.tick(at(i), Some(card), 800, true));
++        }
++        assert!(state.tick(at(95), Some(card), 800, true));
++        for (f, safe) in [
++            (Some(card), false),
++            (None, true),
++            (Some(Figures { budget: 0, ..card }), true),
++            (Some(Figures { used: card.target() - (128 << 20), ..card }), true),
++            (Some(Figures { used: u64::MAX, ..card }), true),
++        ] {
++            let mut active = NearState { since: Some(t), last: Some(at(95)), enabled: true };
++            assert!(!active.tick(at(96), f, 800, safe));
++            assert!(!active.tick(at(97), Some(card), 800, true));
++            assert!(!active.enabled);
++        }
++    }
++
+     #[test]
+     fn zero_budget_skips_pressure_sampling_but_keeps_refusals() {
+         let invalid = Figures { budget: 0, system: 0, used: 4 * GIB };
 diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
 index 9b88341..6137653 100644
 --- a/crates/larp-gpu/src/dlss.rs
@@ -346,13 +914,45 @@ index 581b00e..ab32b77 100644
          CLOSED.store(true, Relaxed);
          if let Some(run) = RUN.get()
 diff --git a/crates/larp-gpu/src/dlssfg.rs b/crates/larp-gpu/src/dlssfg.rs
-index d540425..863622a 100644
+index d540425..7e3829e 100644
 --- a/crates/larp-gpu/src/dlssfg.rs
 +++ b/crates/larp-gpu/src/dlssfg.rs
-@@ -373,6 +373,40 @@ fn asked() -> u32 {
+@@ -373,6 +373,72 @@ fn asked() -> u32 {
      ASKED.load(Relaxed)
  }
  
++// A capability query is not evidence of a generated frame. Report only
++// the closed set of reasons, separate from our actual presentation counts.
++fn dimas_streamline_status(
++    supported: bool,
++    compatible: bool,
++    refusal: Option<crate::streamline::Cause>,
++) -> &'static str {
++    use crate::streamline::Cause;
++    match refusal {
++        Some(Cause::Files) => "files",
++        Some(Cause::Unsupported(2)) => "driver",
++        Some(Cause::Unsupported(3)) => "windows",
++        Some(Cause::Unsupported(4)) => "scheduling",
++        Some(Cause::Unsupported(6 | 7)) => "gpu",
++        Some(Cause::Other | Cause::Unsupported(_)) => "unavailable",
++        None if !supported => "unavailable",
++        None if compatible => "compat",
++        None => "ready",
++    }
++}
++
++pub(crate) fn dimas_nvidia_status(request: &str) -> &'static str {
++    if !matches!(request, "auto" | "dlss") || !crate::vendor::nvidia() {
++        return "unused";
++    }
++    dimas_streamline_status(
++        can(Generator::Dlss),
++        crate::streamline::dlss_fg_unlocker_active(),
++        crate::streamline::refused(),
++    )
++}
++
 +// Requested count excludes the title's own frame. Do not guess whether DLSS
 +// has a lower cap until the runtime has actually established one.
 +pub(crate) fn dimas_request() -> (&'static str, u32, Option<&'static str>) {
@@ -390,7 +990,7 @@ index d540425..863622a 100644
  /// The generator asked for, and the count asked for within what it offers.
  /// For XeSS, 0 (FSR's, which turns the layer's generation off): that is
  /// Intel's swap chain (`crate::xefg`), taken at startup, and the layer's
-@@ -1248,6 +1282,7 @@ struct Made {
+@@ -1248,6 +1314,7 @@ struct Made {
  
  /// FSR's context, AMD's runtime's, and what it was made for.
  struct Feature {
@@ -398,7 +998,107 @@ index d540425..863622a 100644
      context: crate::fsrfg::Context,
      made_for: Made,
  }
-@@ -1620,6 +1655,7 @@ impl Presenting {
+@@ -1306,6 +1373,90 @@ fn preflight(
+     }
+ }
+ 
++const FSR_MIN_INTERVAL: Duration = Duration::from_millis(4);
++
++// Even after replacing a pair on resize, its earliest possible new deadline
++// is one half of the minimum interval from the NEW generated Present.
++fn pacer_tail() -> Duration {
++    FSR_MIN_INTERVAL / 2
++}
++
++fn split_wait(remaining: Duration, precise: bool) -> Option<Duration> {
++    if !precise {
++        return Some(remaining);
++    }
++    // Keep the longer part interruptible. For the final, bounded part,
++    // drop the lock and use the same sleep as the title-side claimant.
++    // Returning None never grants ownership of the image.
++    remaining.checked_sub(pacer_tail()).filter(|d| !d.is_zero())
++}
++
++fn paced_tail_enabled(value: Option<&str>) -> bool {
++    // Keep the old interruptible wait available for comparison on other drivers.
++    value.map(str::trim) != Some("0")
++}
++
++fn precise_pacer() -> bool {
++    static MODE: OnceLock<bool> = OnceLock::new();
++    *MODE.get_or_init(|| paced_tail_enabled(std::env::var("REMASTER_FSR_TIMING").ok().as_deref()))
++}
++
++// Aggregate diagnostics at the entry to DXGI Present, not at scan-out.
++// Never attach a timestamp, process id, file name or camera pose to them.
++#[derive(Clone, Copy, Default)]
++struct PairTimes {
++    pairs: u64,
++    delay_us: u64,
++    max_us: u64,
++    over_2ms: u64,
++    over_4ms: u64,
++    catch_up: u64,
++    too_soon: u64,
++    too_late: u64,
++    unavailable: u64,
++}
++
++impl PairTimes {
++    fn presented(&mut self, target: Instant, entered: Instant) {
++        let elapsed = entered.saturating_duration_since(target);
++        let us = elapsed.as_micros().min(u64::MAX as u128) as u64;
++        self.pairs += 1;
++        self.delay_us = self.delay_us.saturating_add(us);
++        self.max_us = self.max_us.max(us);
++        self.over_2ms += u64::from(elapsed > Duration::from_millis(2));
++        self.over_4ms += u64::from(elapsed > Duration::from_millis(4));
++    }
++
++    fn rejected(&mut self, caught: bool, early: bool) {
++        if caught {
++            self.catch_up += 1;
++        } else if early {
++            self.too_soon += 1;
++        } else {
++            self.too_late += 1;
++        }
++    }
++}
++
++fn pair_times() -> Option<&'static Mutex<PairTimes>> {
++    static COUNTS: OnceLock<Option<Mutex<PairTimes>>> = OnceLock::new();
++    COUNTS.get_or_init(|| (std::env::var("REMASTER_FSR_TRACE").as_deref() == Ok("1"))
++        .then(|| Mutex::new(PairTimes::default()))).as_ref()
++}
++
++pub(crate) fn report_dimas_pairs(batch: u64) {
++    let Some(lock) = pair_times() else { return };
++    let data = std::mem::take(&mut *held(lock));
++    if data.pairs + data.catch_up + data.too_soon + data.too_late + data.unavailable == 0 {
++        return;
++    }
++    tracing::info!(
++        "DIMAS_FSR_V1 batch={batch} precise={} pairs={} delay_us={} max_us={} over2={} over4={} caught={} early={} late={} unavailable={}",
++        u8::from(precise_pacer()), data.pairs, data.delay_us, data.max_us, data.over_2ms, data.over_4ms,
++        data.catch_up, data.too_soon, data.too_late, data.unavailable
++    );
++}
++
+ #[derive(Default)]
+ struct Cadence {
+     arrival: Option<Instant>,
+@@ -1325,7 +1476,7 @@ impl Cadence {
+             *self = Self { arrival: Some(now), ..Self::default() };
+             return None;
+         }
+-        let sample = step.max(Duration::from_millis(4));
++        let sample = step.max(FSR_MIN_INTERVAL);
+         self.interval = Some(self.interval.map_or(sample, |prev| (prev + sample) / 2));
+         Some(step)
+     }
+@@ -1620,6 +1771,7 @@ impl Presenting {
          let (sync_interval, flags) = crate::host::present_params();
          let reflex_frame = reflex_present_frame(mark_reflex, crate::reflex::presenting_frame());
          crate::reflex::present_call_begin(reflex_frame);
@@ -406,7 +1106,7 @@ index d540425..863622a 100644
          let entered = Instant::now();
          // SAFETY: the submitted list fills the current buffer of this swap chain.
          let hr = unsafe { self.swap_chain.Present(sync_interval, flags) };
-@@ -1628,6 +1664,7 @@ impl Presenting {
+@@ -1628,6 +1780,7 @@ impl Presenting {
          crate::host::presented(hr);
          ATTEMPTS.fetch_add(1, Relaxed);
          if hr.0 == 0 && matches!(shown, Shown::Generated(_)) {
@@ -414,7 +1114,37 @@ index d540425..863622a 100644
              GENERATED_PRESENTED.fetch_add(1, Relaxed);
          }
          match hr.0 {
-@@ -1780,7 +1817,8 @@ fn make_feature(made: Made) -> Option<Feature> {
+@@ -1658,14 +1811,18 @@ impl Presenting {
+         if let Some(at) = self.cadence.earliest_real() {
+             wait_for_picture(at);
+         }
+-        self.kept(host, false)
++        self.kept(host, None)
+     }
+ 
+-    fn kept(&mut self, host: &Host, paired: bool) -> bool {
++    fn kept(&mut self, host: &Host, target: Option<Instant>) -> bool {
++        let paired = target.is_some();
+         // Paired pictures belong to an earlier frame, whether the pacer
+         // delivers them or the title catches up during its next present.
+         match deliver_kept(paired, || self.show(host, Shown::Kept, !paired)) {
+             Show::Called { entered, hr, .. } => {
++                if hr == 0 && let Some(due) = target && let Some(lock) = pair_times() {
++                    held(lock).presented(due, entered);
++                }
+                 self.cadence.kept = Some(entered);
+                 self.cadence.paired = paired && hr == 0;
+                 self.kept_failures = if hr < 0 { self.kept_failures.saturating_add(1) } else { 0 };
+@@ -1698,7 +1855,7 @@ impl Presenting {
+         wait_for_picture(due);
+         LATE.fetch_add(1, Relaxed);
+         tracing::trace!(?due, wake = ?Instant::now(), "FSR kept picture claimed by title");
+-        self.kept(host, true);
++        self.kept(host, Some(due));
+         true
+     }
+ 
+@@ -1780,7 +1937,8 @@ fn make_feature(made: Made) -> Option<Feature> {
          card_memory_mb = context.memory / (1 << 20),
          "FSR frame generation: context made"
      );
@@ -424,7 +1154,28 @@ index d540425..863622a 100644
  }
  
  /// A plane the title lays over its picture (a title texture's host copy)
-@@ -2267,13 +2305,17 @@ fn note_streamline(active: u32, continuous: bool, state: Option<(u32, u32, u32)>
+@@ -2207,12 +2365,19 @@ pub(crate) fn present(
+     RESETS.fetch_add(u64::from(reset), Relaxed);
+     GENERATED[generator.index()].fetch_add(u64::from(each), Relaxed);
+     debug_assert_eq!(each, 1);
+-    if !p.cadence.permit(Instant::now(), caught_up) {
++    let decision = Instant::now();
++    if !p.cadence.permit(decision, caught_up) {
++        if let Some(lock) = pair_times() {
++            held(lock).rejected(caught_up, p.cadence.earliest_real().is_some_and(|at| decision < at));
++        }
+         DROPPED.fetch_add(1, Relaxed);
+         return p.real_only(host, if caught_up { "catch-up" } else { "spacing" });
+     }
+     let first = p.show(host, Shown::Generated(0), true);
+     let Some(due) = p.cadence.interval.and_then(|interval| first.due(interval)) else {
++        if let Some(lock) = pair_times() {
++            held(lock).unavailable += 1;
++        }
+         DROPPED.fetch_add(1, Relaxed);
+         p.cut();
+         return match first {
+@@ -2267,13 +2432,17 @@ fn note_streamline(active: u32, continuous: bool, state: Option<(u32, u32, u32)>
      let history = recent_presents(SL_PRESENTS.load(Relaxed), continuous, state);
      SL_PRESENTS.store(history, Relaxed);
      let presented = (history & 0xff) as u32;
@@ -443,11 +1194,192 @@ index d540425..863622a 100644
      OBSERVED.clear();
  }
  
+@@ -2829,7 +2998,15 @@ fn pacer(host: &'static Host) {
+             Some(at) => {
+                 let now = Instant::now();
+                 if at > now {
+-                    let guard = WAITING.wait_timeout(presenting, at - now).unwrap_or_else(|e| e.into_inner()).0;
++                    let guard = if let Some(duration) = split_wait(at - now, precise_pacer()) {
++                        WAITING.wait_timeout(presenting, duration).unwrap_or_else(|e| e.into_inner()).0
++                    } else {
++                        drop(presenting);
++                        wait_for_picture(at);
++                        // A catch-up, resize or provider switch can retire the
++                        // picture at any time. Re-check waiting in the loop.
++                        held(&PRESENTING)
++                    };
+                     tracing::trace!(due = ?at, wake_and_reacquire = ?Instant::now(), "FSR pacer");
+                     guard
+                 } else {
+@@ -2840,7 +3017,7 @@ fn pacer(host: &'static Host) {
+                         p.reap();
+                         p.waiting = None;
+                         tracing::trace!(due = ?at, late_us = (now - at).as_micros() as u64, "FSR worker kept picture");
+-                        p.kept(host, true);
++                        p.kept(host, Some(at));
+                     }
+                     presenting
+                 }
+@@ -3031,6 +3208,76 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn dimas_streamline_status_never_promises_frames_or_overrides_a_refusal() {
++        use crate::streamline::Cause;
++        use super::dimas_streamline_status as status;
++        assert_eq!(status(true, false, None), "ready");
++        assert_eq!(status(true, true, None), "compat");
++        assert_eq!(status(false, true, None), "unavailable");
++        assert_eq!(status(true, true, Some(Cause::Files)), "files");
++        for (code, reason) in [(2, "driver"), (3, "windows"), (4, "scheduling"), (6, "gpu"), (7, "gpu"), (91, "unavailable")] {
++            assert_eq!(status(false, false, Some(Cause::Unsupported(code))), reason);
++            assert_eq!(status(true, true, Some(Cause::Unsupported(code))), reason);
++        }
++    }
++
++    #[test]
++    fn dimas_pacer_defaults_to_a_short_tail_with_an_explicit_opt_out() {
++        assert!(super::paced_tail_enabled(None));
++        assert!(super::paced_tail_enabled(Some("1")));
++        assert!(!super::paced_tail_enabled(Some("0")));
++        assert!(!super::paced_tail_enabled(Some(" 0 ")));
++    }
++
++    #[test]
++    fn dimas_pacer_is_interruptible_until_the_shortest_possible_next_pair() {
++        use super::{Cadence, pacer_tail, split_wait};
++        use std::time::{Duration, Instant};
++        let origin = Instant::now();
++        let tail = pacer_tail();
++        assert_eq!(tail, Duration::from_millis(2));
++        for us in [1, 500, 1_999, 2_000, 2_001, 7_431, 49_999, 50_000] {
++            let remaining = Duration::from_micros(us);
++            assert_eq!(split_wait(remaining, false), Some(remaining));
++            let plan = split_wait(remaining, true);
++            if remaining > tail {
++                let interruptible = plan.unwrap();
++                assert!(!interruptible.is_zero());
++                assert_eq!(interruptible + tail, remaining);
++            } else {
++                assert_eq!(plan, None);
++            }
++            // An invalidated pair is never used to compute a new deadline.
++            let mut cadence = Cadence::default();
++            assert_eq!(cadence.arrive(origin, true), None);
++            cadence.arrive(origin + remaining, true);
++            assert!(cadence.interval.unwrap() / 2 >= tail);
++            assert_eq!(cadence.arrive(origin + remaining, false), None);
++            assert_eq!(cadence.interval, None);
++        }
++    }
++
++    #[test]
++    fn dimas_pair_times_separate_early_late_and_already_claimed() {
++        use super::PairTimes;
++        use std::time::{Duration, Instant};
++        let mut totals = PairTimes::default();
++        let due = Instant::now();
++        for us in [0, 2_000, 2_001, 4_000, 4_001] {
++            totals.presented(due, due + Duration::from_micros(us));
++        }
++        assert_eq!((totals.pairs, totals.delay_us, totals.max_us), (5, 12_002, 4_001));
++        assert_eq!((totals.over_2ms, totals.over_4ms), (3, 1));
++        totals.rejected(true, true);
++        totals.rejected(true, false);
++        totals.rejected(false, true);
++        totals.rejected(false, false);
++        assert_eq!((totals.catch_up, totals.too_soon, totals.too_late), (2, 1, 1));
++        let previous = std::mem::take(&mut totals);
++        assert_eq!((previous.pairs, totals.pairs), (5, 0));
++    }
++
+     #[test]
+     fn pair_deadline_is_relative_to_actual_entry_even_when_present_blocks() {
+         use super::{Cadence, Duration, Instant, Show};
+diff --git a/crates/larp-gpu/src/ffx.rs b/crates/larp-gpu/src/ffx.rs
+index 8eb3035..a9c6eb5 100644
+--- a/crates/larp-gpu/src/ffx.rs
++++ b/crates/larp-gpu/src/ffx.rs
+@@ -26,6 +26,7 @@ pub const PARAMETER: u32 = 6;
+ /// Description types (`ffx_api.h`, `ffx_api_dx12.h`, `ffx_upscale.h`,
+ /// `ffx_framegeneration.h`).
+ pub const QUERY_GET_VERSIONS: u64 = 4;
++pub const OVERRIDE_VERSION: u64 = 5;
+ pub const QUERY_GET_PROVIDER_VERSION: u64 = 6;
+ pub const CREATE_BACKEND_DX12: u64 = 0x0000_0002;
+ pub const CREATE_UPSCALE: u64 = 0x0001_0000;
 diff --git a/crates/larp-gpu/src/fsr.rs b/crates/larp-gpu/src/fsr.rs
-index 1dff3dd..5ef11c7 100644
+index 1dff3dd..6752d53 100644
 --- a/crates/larp-gpu/src/fsr.rs
 +++ b/crates/larp-gpu/src/fsr.rs
-@@ -137,6 +137,7 @@ pub fn version() -> Option<String> {
+@@ -5,8 +5,8 @@
+ //! own calls passed on with what names the console replaced by the host's:
+ //! the backend description, the command list and the resources.
+ //!
+-//! The runtime picks the newest upscaler the card has (FSR 4 on the AMD
+-//! cards that have it, else FSR 3.1); [`version`] says which.
++//! The runtime picks the upscaler unless the user selects an available
++//! family in the panel. The active provider is queried after creation; [`version`] says which.
+ //!
+ //! AMD's documents ask that every input be readable by a compute shader
+ //! when the dispatch is recorded, and the output writable
+@@ -99,6 +99,54 @@ const DISPLAY_RESOLUTION_MV: u32 = 1 << 1;
+ const MV_JITTERED: u32 = 1 << 2;
+ const DEPTH_INVERTED: u32 = 1 << 3;
+ 
++/// The optional AMD ffxOverrideVersion extension (ffx_api.h). IDs are
++/// meaningful only for the effect and device that returned them.
++#[repr(C)]
++struct ProviderChoice {
++    header: Header,
++    id: u64,
++}
++
++fn dimas_provider_choice(preference: &str, offered: &[(u64, String)]) -> Option<u64> {
++    if !matches!(preference, "4" | "3.1") {
++        return None;
++    }
++    offered.iter().find_map(|(id, name)| {
++        if *id == 0 {
++            return None;
++        }
++        for part in name.split(|c: char| !(c.is_ascii_digit() || c == '.')) {
++            let version = part.trim_matches('.');
++            let numbers: Vec<_> = version.split('.').collect();
++            if !(2..=4).contains(&numbers.len()) ||
++                !numbers.iter().all(|n| (1..=4).contains(&n.len()) && n.bytes().all(|b| b.is_ascii_digit())) {
++                continue;
++            }
++            return (numbers[0] == preference ||
++                (preference == "3.1" && numbers[0] == "3" && numbers[1] == "1")).then_some(*id);
++        }
++        None
++    })
++}
++
++#[cfg(test)]
++#[test]
++fn dimas_fsr_only_uses_a_matching_provider_returned_for_this_device() {
++    let all = [
++        (0, "FSR 4.2.0".into()), (9, "14.1.0".into()), (10, "3.10.1".into()),
++        (20, "FSR Upscaling 4.1.2".into()), (21, "4.0.2".into()), (31, "3.1.6".into()),
++    ];
++    for mode in ["auto", "", "FSR4", "3", "4.2", "5"] {
++        assert_eq!(dimas_provider_choice(mode, &all), None);
++    }
++    assert_eq!(dimas_provider_choice("4", &all), Some(20));
++    assert_eq!(dimas_provider_choice("3.1", &all), Some(31));
++    assert_eq!(dimas_provider_choice("4", &all[5..]), None);
++    assert_eq!(dimas_provider_choice("3.1", &all[..5]), None);
++    assert_eq!(dimas_provider_choice("3.1", &[]), None);
++    assert_eq!(dimas_provider_choice("4", &[(1, "4..1".into()), (2, "4".into())]), None);
++}
++
+ /// The runtime's answer, at the first ask.
+ static PREPARED: OnceLock<Result<String, String>> = OnceLock::new();
+ 
+@@ -137,6 +185,7 @@ pub fn version() -> Option<String> {
  /// ([`crate::host::HostList::hold`]), let go once it has run: the runtime
  /// releases its resources at once.
  struct Runtime {
@@ -455,7 +1387,55 @@ index 1dff3dd..5ef11c7 100644
      /// One caller at a time (`crate::ffx::Api`).
      context: Mutex<Upscaler>,
  }
-@@ -295,9 +296,10 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
+@@ -269,6 +318,26 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
+         max_upscale: title.max_upscale,
+         message: Some(message as Message),
+     };
++    // This preference belongs only to image reconstruction. Frame generation
++    // uses its own context. All subsequent image queries below use the image context's
++    // actual handle and therefore need no extra null-context override.
++    let preference = std::env::var("REMASTER_FSR_IMAGE").unwrap_or_default();
++    let manual = matches!(preference.as_str(), "4" | "3.1");
++    let provider_id = if manual {
++        dimas_provider_choice(&preference, &ffx::versions(ffx::CREATE_UPSCALE))
++    } else {
++        None
++    };
++    if ffx::device_removed() {
++        return refused("the host device was removed during discovery", ffx::ERROR);
++    }
++    let mut choice = ProviderChoice {
++        header: Header { kind: ffx::OVERRIDE_VERSION, next: create.header.next },
++        id: provider_id.unwrap_or_default(),
++    };
++    if provider_id.is_some() {
++        create.header.next = &mut choice.header;
++    }
+     let mut context: ffx::Context = std::ptr::null_mut();
+     // (What the context takes of the card is in no pool of the account:
+     // the system's figures around its making say it.)
+@@ -280,7 +349,19 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
+     memory("right before the FSR context is made");
+     // SAFETY: the runtime's call with a chain of our descriptions, alive
+     // for the call.
+-    let result = unsafe { (api.create)(&mut context, &mut create.header, std::ptr::null()) };
++    let mut result = unsafe { (api.create)(&mut context, &mut create.header, std::ptr::null()) };
++    let retry = provider_id.is_some() && result != ffx::OK && context.is_null() && !ffx::device_removed();
++    if retry {
++        // The provider list can change. Do not retry with a partial context,
++        // or after device removal. Leave final selection to the SDK.
++        create.header.next = &mut backend.header;
++        // SAFETY: same descriptor lifetime as above, without the optional link.
++        result = unsafe { (api.create)(&mut context, &mut create.header, std::ptr::null()) };
++    }
++    if manual {
++        let selection = if retry { "retry" } else if provider_id.is_some() { "matched" } else { "automatic" };
++        tracing::info!("DIMAS_FSR_V1 preference={preference} selection={selection}");
++    }
+     memory("right after the FSR context is made");
+     if result != ffx::OK || context.is_null() {
+         return refused("the runtime refused it", result);
+@@ -295,9 +376,10 @@ pub(crate) fn create(desc: *const u8) -> (Context, u32) {
          runs = running.as_deref().unwrap_or("?"),
          "FSR: the title's upscaler context made"
      );
@@ -467,7 +1447,7 @@ index 1dff3dd..5ef11c7 100644
  }
  
  /// `ffxQuery` on an FSR context: the jitter phase count, jitter offset and
-@@ -475,6 +477,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
+@@ -475,6 +557,7 @@ pub(crate) fn dispatch(ctx: &Context, ctx_flags: u32, desc: *const u8, title_lis
              once_failed("dispatching", result);
              return;
          }
@@ -488,7 +1468,7 @@ index c100b32..2cf9174 100644
              handle: std::ptr::null_mut(),
              gap: false,
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index 9b57c63..57d3832 100644
+index 9b57c63..f940522 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
 @@ -2128,6 +2128,16 @@ pub fn on_report(report: fn()) {
@@ -520,7 +1500,7 @@ index 9b57c63..57d3832 100644
  /// The host GPU, created on first use. Optional hooks can probe this.
  pub(crate) fn host() -> Option<&'static Host> {
      host_for(HostUse::Gameplay).ok()
-@@ -18199,6 +18214,608 @@ fn hitch_copy_samples_straddle_the_second_counter_reset() {
+@@ -18199,6 +18214,647 @@ fn hitch_copy_samples_straddle_the_second_counter_reset() {
      assert_eq!(copies.sample([5, 6]), [5, 6]);
  }
  
@@ -578,6 +1558,9 @@ index 9b57c63..57d3832 100644
 +        draws: u64,
 +        min_draws: Option<f64>,
 +        dropped: u64,
++        indirect: u64,
++        early: u64,
++        unfinished: u64,
 +        making: u64,
 +        focus: u8,
 +        gameplay: u8,
@@ -620,7 +1603,10 @@ index 9b57c63..57d3832 100644
 +            }
 +        }
 +
-+        pub(super) fn sample(&mut self, frames: u32, draws: u64, dropped: u64, making: u64) {
++        pub(super) fn sample(
++            &mut self, frames: u32, draws: u64, dropped: u64, making: u64,
++            indirect: u64, [early, unfinished]: [u64; 2],
++        ) {
 +            if frames == 0 {
 +                return;
 +            }
@@ -628,7 +1614,11 @@ index 9b57c63..57d3832 100644
 +            self.min_draws = Some(self.min_draws.map_or(average, |old| old.min(average)));
 +            self.frames += frames;
 +            self.draws += draws;
-+            self.dropped += dropped;
++            // Direct and indirect losses are separate engine counters.
++            self.dropped += dropped + indirect;
++            self.indirect += indirect;
++            self.early += early;
++            self.unfinished += unfinished;
 +            self.making = self.making.max(making);
 +        }
 +    }
@@ -792,6 +1782,13 @@ index 9b57c63..57d3832 100644
 +        }
 +    }
 +
++    // A known refusal with complete counters and zero extra pictures is a
++    // confirmed non-generation. Unknown is reserved for missing evidence.
++    fn no_extra_frames(request: &str, reason: Option<&str>, measured: Option<(f64, u64)>) -> bool {
++        (request == "off" || reason == Some("fg_unavailable"))
++            && matches!(measured, Some((_, 0)))
++    }
++
 +    fn fallback(
 +        scale_req: &str,
 +        scale: &str,
@@ -911,12 +1908,17 @@ index 9b57c63..57d3832 100644
 +        };
 +        let (scale_req, scale_reason) = crate::dlss::dimas_request();
 +        let (fg_req, fg_extra_req, fg_reason) = crate::dlssfg::dimas_request();
++        let nvfg = crate::dlssfg::dimas_nvidia_status(fg_req);
++        if let Some((active, requests)) = crate::cardmem::dimas_near_stats() {
++            tracing::info!("DIMAS_NEAR_V1 active={} requests={requests}", u8::from(active));
++        }
 +        let (reflex_req, reflex, reflex_reason) = crate::reflex::dimas_request();
 +        let (antilag_req, antilag, antilag_reason) = crate::antilag2::telemetry(sample.fsr_extra > 0);
-+        if fg_req == "off" && fg == UNKNOWN && !sample.incomplete {
++        let measured = sample.measured(seconds);
++        if fg == UNKNOWN && no_extra_frames(fg_req, fg_reason, measured) {
 +            fg = "off";
 +        }
-+        let (present_fps, generated) = sample.measured(seconds).map_or_else(
++        let (present_fps, generated) = measured.map_or_else(
 +            || (UNKNOWN.into(), UNKNOWN.into()),
 +            |(fps, extra)| (format!("{fps:.2}"), extra.to_string()),
 +        );
@@ -941,7 +1943,7 @@ index 9b57c63..57d3832 100644
 +             generated={generated} fallback={fallback} reason={} reflex_reason={} batch={batch} \
 +             window_ms={:.3} frames={} fg_extra_req={fg_extra_req} nr_frames={nr_frames} render={render} output={output} \
 +             draws={:.2} min_draws={:.2} dropped={} making={} intervals={} p50_ms={} p95_ms={} p99_ms={} \
-+             antilag_req={antilag_req} antilag={antilag} antilag_reason={antilag_reason} over50={} over100={} focus={} gameplay={} cpu_total={cpu_total} cpu_game={cpu_game} cpu_other={cpu_other}",
++             antilag_req={antilag_req} antilag={antilag} antilag_reason={antilag_reason} over50={} over100={} focus={} gameplay={} cpu_total={cpu_total} cpu_game={cpu_game} cpu_other={cpu_other} indirect_drops={} early_pso={} unfinished_pso={} nvfg={nvfg}",
 +            f64::from(sample.frames) / seconds,
 +            reason.unwrap_or("none"),
 +            reflex_reason.unwrap_or("none"),
@@ -959,7 +1961,11 @@ index 9b57c63..57d3832 100644
 +            above(times, 100_000),
 +            totals.focus_name(),
 +            totals.gameplay_name(),
++            totals.indirect,
++            totals.early,
++            totals.unfinished,
 +        );
++        crate::dlssfg::report_dimas_pairs(batch);
 +    }
 +
 +    #[cfg(test)]
@@ -1005,12 +2011,14 @@ index 9b57c63..57d3832 100644
 +        #[test]
 +        fn dimas_tracks_the_whole_csv_batch_instead_of_the_last_second() {
 +            let mut totals = Totals::default();
-+            totals.sample(240, 240 * 200, 1, 9);
-+            totals.sample(40, 40 * 3700, 0, 0);
++            totals.sample(240, 240 * 200, 1, 9, 6, [2, 3]);
++            totals.sample(40, 40 * 3700, 0, 0, 1, [0, 1]);
++            totals.sample(0, 0, 5, 12, 0, [42, 42]);
 +            assert_eq!(totals.frames, 280);
 +            assert_eq!(totals.draws, 196000);
 +            assert_eq!(totals.min_draws, Some(200.0));
-+            assert_eq!((totals.dropped, totals.making), (1, 9));
++            assert_eq!((totals.dropped, totals.making), (8, 9));
++            assert_eq!((totals.indirect, totals.early, totals.unfinished), (7, 2, 4));
 +            let intervals = [50_000, 50_001, 99_999, 100_000, 100_001];
 +            assert_eq!(above(&intervals, 50_000), 4);
 +            assert_eq!(above(&intervals, 100_000), 1);
@@ -1018,6 +2026,17 @@ index 9b57c63..57d3832 100644
 +            assert_eq!(percentile(&[1], 0.50), UNKNOWN);
 +            assert_eq!(percentile(&[1000, 1567, 2200], 0.50), "1.567");
 +            assert_eq!(percentile(&[1000, 1567, 2200], 0.99), "2.200");
++        }
++
++        #[test]
++        fn dimas_no_provider_requires_complete_zero_count_and_clear_reason() {
++            let zero = Some((44.0, 0));
++            assert!(no_extra_frames("off", None, zero));
++            assert!(no_extra_frames("dlss", Some("fg_unavailable"), zero));
++            assert!(!no_extra_frames("dlss", Some("fg_unavailable"), None));
++            assert!(!no_extra_frames("dlss", Some("fg_stopped"), zero));
++            assert!(!no_extra_frames("dlss", None, zero));
++            assert!(!no_extra_frames("dlss", Some("fg_unavailable"), Some((45.0, 1))));
 +        }
 +
 +        #[test]
@@ -1129,7 +2148,7 @@ index 9b57c63..57d3832 100644
  /// The frame rate, shown in the window's caption every second and logged
  /// every few seconds.
  struct Meter {
-@@ -18213,6 +18830,10 @@ struct Meter {
+@@ -18213,6 +18869,10 @@ struct Meter {
      /// ([`Meter::intervals_line`]).
      presented: Option<std::time::Instant>,
      intervals: Vec<u32>,
@@ -1140,7 +2159,7 @@ index 9b57c63..57d3832 100644
      prep_copies: HitchCopies,
      back_copies: HitchCopies,
      /// The caption the window had, once read.
-@@ -18239,6 +18860,10 @@ impl Meter {
+@@ -18239,6 +18899,10 @@ impl Meter {
              logged: now,
              presented: None,
              intervals: Vec::new(),
@@ -1151,7 +2170,7 @@ index 9b57c63..57d3832 100644
              prep_copies: HitchCopies::default(),
              back_copies: HitchCopies::default(),
              caption: None,
-@@ -18252,10 +18877,19 @@ impl Meter {
+@@ -18252,10 +18916,19 @@ impl Meter {
      /// not say. The title moves its world by the time its frame before took,
      /// so what shows as uneven motion is the change from
      /// one time to the next.
@@ -1173,7 +2192,7 @@ index 9b57c63..57d3832 100644
              times.sort_unstable();
              steps.sort_unstable();
              let at = |sorted: &[u32], share: f64| {
-@@ -18264,19 +18898,22 @@ impl Meter {
+@@ -18264,19 +18937,22 @@ impl Meter {
              tracing::info!(
                  "times between presents over {} frames: shortest {:.1} ms, median {:.1}, 95th percentile {:.1}, 99th \
                   {:.1}, longest {:.1}; change from one to the next: median {:.1} ms, 95th percentile {:.1}, largest {:.1}; \
@@ -1200,19 +2219,27 @@ index 9b57c63..57d3832 100644
          times.clear();
          self.intervals = times;
      }
-@@ -18383,6 +19020,11 @@ impl Meter {
+@@ -18383,9 +19059,19 @@ impl Meter {
          let [copy_ms, copy_mb] = [0, 1].map(|i| prep[i] as f64 / [1e3, 1e6][i] / frames);
          let [back_ms, back_mb] = [0, 1].map(|i| back[i] as f64 / [1e3, 1e6][i] / frames);
          let dropped_count = crate::draw::take_dropped();
 +        // SAFETY: read-only comparison with the title window on the present thread.
 +        let foreground = unsafe { GetForegroundWindow() };
 +        self.dimas.sample_focus((!hwnd.0.is_null() && !foreground.0.is_null()).then_some(foreground == hwnd));
-+        self.dimas.sample_gameplay(GAMEPLAY_CHECK.get().map(|playing| playing()));
-+        self.dimas.sample(interval_frames, interval_draws, dropped_count, crate::pipeline::making());
++        let playing = GAMEPLAY_CHECK.get().map(|playing| playing());
++        crate::cardmem::dimas_scene(playing);
++        self.dimas.sample_gameplay(playing);
          let dropped = dropped_count as f64 / frames;
          self.plots.taken(&TAKEN_EACH_SECOND);
          let indirect_count = crate::list::take_indirect();
-@@ -18562,9 +19204,10 @@ impl Meter {
++        self.dimas.sample(
++            interval_frames, interval_draws, dropped_count, crate::pipeline::making(),
++            indirect_count, crate::pipeline::take_frame_work(),
++        );
+         let indirect = indirect_count as f64 / frames;
+         // A single lost draw can round to zero in the per-frame summary.
+         // Reuse the same interval and counters without draining them twice.
+@@ -18562,9 +19248,10 @@ impl Meter {
          // Over the same frames as the counts above.
          #[cfg(feature = "diagnostics")]
          let drops = crate::pipeline::take_drops();
@@ -1226,7 +2253,7 @@ index 9b57c63..57d3832 100644
              crate::submitahead::line(frames);
              crate::reflex::line();
              #[cfg(feature = "diagnostics")]
-@@ -18859,6 +19502,9 @@ impl Host {
+@@ -18859,6 +19546,9 @@ impl Host {
          // Select one scene for generation, both warp paths, readbacks and direct
          // presentation. The title keeps its unmodified image and temporal history.
          let enhanced = crate::dlss::nr::present(self, shown, size, format);
@@ -1236,7 +2263,7 @@ index 9b57c63..57d3832 100644
          let shown = enhanced.as_deref().unwrap_or(shown);
          let texture = &shown.texture;
          // Frame generation shows the frame itself, behind the frames it
-@@ -18870,6 +19516,9 @@ impl Host {
+@@ -18870,6 +19560,9 @@ impl Host {
          let xefg = crate::xefg::presents();
          crate::sharpen::trim_disabled();
          crate::framewarp::trim_disabled();
@@ -1246,7 +2273,7 @@ index 9b57c63..57d3832 100644
          let dlssfg_t0 = std::time::Instant::now();
          let dlssfg_presented = !xefg && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, size, size, format, read_now);
          note_hitch_us(HITCH_DLSSFG, dlssfg_t0.elapsed().as_micros() as u64);
-@@ -19044,6 +19693,7 @@ impl Host {
+@@ -19044,6 +19737,7 @@ impl Host {
                  let reflex_frame = crate::reflex::presenting_frame();
                  let present_t0 = std::time::Instant::now();
                  crate::reflex::present_call_begin(reflex_frame);
@@ -1254,7 +2281,7 @@ index 9b57c63..57d3832 100644
                  let hr = p.swap_chain.Present(sync_interval, flags);
                  crate::reflex::present_call_end(reflex_frame);
                  presented(hr);
-@@ -19198,6 +19848,13 @@ impl Host {
+@@ -19198,6 +19892,13 @@ impl Host {
              } else {
                  tracing::info!("display mode: windowed");
              }
@@ -1268,7 +2295,7 @@ index 9b57c63..57d3832 100644
              let copy = self.new_list()?;
              copy.close();
              tracing::info!(
-@@ -19502,6 +20159,10 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
+@@ -19502,6 +20203,10 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
  /// said once for each result, since a swap chain that shows nothing says
  /// why only there.
  pub(crate) fn presented(result: windows::core::HRESULT) {
@@ -1279,7 +2306,7 @@ index 9b57c63..57d3832 100644
      crate::overlay::perf::presented();
      if result.0 == 0 {
          return;
-@@ -20757,6 +21418,12 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
+@@ -20757,6 +21462,12 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
          CHECK_FULLSCREEN.store(true, Ordering::Relaxed);
      }
      if message == WM_APP_BORDERLESS && hwnd as usize == shown {
@@ -1292,7 +2319,7 @@ index 9b57c63..57d3832 100644
          if wparam == REFIT {
              refit_borderless(HWND(hwnd));
              return true;
-@@ -20914,6 +21581,47 @@ static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize
+@@ -20914,6 +21625,47 @@ static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize
  /// `WM_APP_BORDERLESS` parameter: fit an already borderless window again
  /// ([`refit_borderless`]).
  const REFIT: usize = 3;
@@ -1361,6 +2388,92 @@ index 460a157..e79b36d 100644
      require_gameplay_device, set_frame_threads, window_input,
  };
  pub use hostmem::title_wc_heap;
+diff --git a/crates/larp-gpu/src/list/thin.rs b/crates/larp-gpu/src/list/thin.rs
+index 9c92fc8..8304339 100644
+--- a/crates/larp-gpu/src/list/thin.rs
++++ b/crates/larp-gpu/src/list/thin.rs
+@@ -243,6 +243,7 @@ pub(super) struct Front {
+     /// into [`Recording`]'s `inner.refs` at [`Self::hand_over`].
+     refs: Vec<usize>,
+     retained: Retained,
++    upcoming: Option<crate::pipeline::Upcoming>,
+     /// Any command whose translation could be observed outside this list.
+     has_work: bool,
+     /// Even a state-only prefix can have external work recorded on its back.
+@@ -289,6 +290,7 @@ impl Front {
+     /// Lets go of the recording there is: one never submitted is not run
+     /// any further (its calls are passed over).
+     fn leave(&mut self) {
++        self.upcoming = None;
+         if let Some(recording) = self.recording.take()
+             && !self.submitted
+         {
+@@ -329,6 +331,13 @@ impl Front {
+         if self.closed || self.recording.is_none() {
+             return;
+         }
++        // Only the fixed argument RESET and SET_PIPELINE commands carry
++        // a retained pipeline here. An overwritten binding issues no work.
++        if N == 2 && matches!(command[0], RESET | plain_op::SET_PIPELINE) {
++            self.upcoming = crate::pipeline::Upcoming::from_binding(command[1] as This);
++        } else if geometry_use(command[0]) && let Some(next) = self.upcoming.take() {
++            next.submit();
++        }
+         self.has_work |= !is_pure_state_op(command[0]);
+         // Include the header in the same append. Only the following words count as arguments.
+         command[0] |= (N as u64 - 1) << 16;
+@@ -2566,6 +2575,15 @@ const ROOT_VIEW: u64 = after(18);
+ // after(19) .. after(21): UAV clears and discards, recorded where the list has them (not in this line:
+ // its list table leaves those methods unimplemented, so they are not written down).
+ 
++#[inline]
++const fn geometry_use(op: u64) -> bool {
++    matches!(
++        op,
++        plain_op::DRAW | plain_op::DRAW_INDEXED | plain_op::DISPATCH_MESH
++            | plain_op::DISPATCH_MESH_X | plain_op::EXECUTE_INDIRECT
++    )
++}
++
+ /// Only translation that can be discarded with a fresh, unshared back.
+ /// RESET's initial pipeline is just stored. SET_PIPELINE logs first use,
+ /// TOPOLOGY can warn once, TABLE can populate persistent layouts and TARGETS
+@@ -4604,6 +4622,18 @@ mod elision_tests {
+         a.check(3, 3);
+     }
+ 
++    #[test]
++    fn dimas_geometry_work_requires_a_draw_command() {
++        for op in [plain_op::DRAW, plain_op::DRAW_INDEXED, plain_op::DISPATCH_MESH,
++            plain_op::DISPATCH_MESH_X, plain_op::EXECUTE_INDIRECT] {
++            assert!(geometry_use(op));
++        }
++        for op in [RESET, CLOSE, plain_op::SET_PIPELINE, plain_op::DISPATCH,
++            plain_op::DISPATCH_X, plain_op::TOPOLOGY, plain_op::COPY_BUFFER, u64::MAX] {
++            assert!(!geometry_use(op));
++        }
++    }
++
+     #[test]
+     fn state_only_recording_short_circuits_without_worker_or_host_list() {
+         let pipeline = Object::new(&HEADER);
+diff --git a/crates/larp-gpu/src/nvprofile.rs b/crates/larp-gpu/src/nvprofile.rs
+index 1f5b7f3..5110653 100644
+--- a/crates/larp-gpu/src/nvprofile.rs
++++ b/crates/larp-gpu/src/nvprofile.rs
+@@ -369,6 +369,12 @@ fn gpu_tests_leave_the_driver_profile_alone() {
+ /// profile from here on (the module's comment). What was found or done is
+ /// said in one line; a failure leaves the steps to the user.
+ pub(crate) fn apply() {
++    // Only the implicit, per-application shader heap check is optional here.
++    // The standalone administrative command remains an explicit user choice.
++    if std::env::var("REMASTER_NV_PROFILE").as_deref() == Ok("0") {
++        tracing::info!("NVIDIA driver profile: adjustment disabled by user");
++        return;
++    }
+     let setting = format_args!("{SETTING:#010x}");
+     match ensure() {
+         Outcome::NotHere(why) => tracing::debug!(why, "NVIDIA driver profile: nothing set, no NVAPI driver settings here"),
 diff --git a/crates/larp-gpu/src/overlay.rs b/crates/larp-gpu/src/overlay.rs
 index 406490a..0e9b6a8 100644
 --- a/crates/larp-gpu/src/overlay.rs
@@ -1690,11 +2803,205 @@ index 857bf7b..0e45abf 100644
  pub(crate) fn show_perf(view: PerfView) {
      Place::Corner.show(Scene::Perf(view));
  }
+diff --git a/crates/larp-gpu/src/pipeline.rs b/crates/larp-gpu/src/pipeline.rs
+index 60fac3c..466e8c6 100644
+--- a/crates/larp-gpu/src/pipeline.rs
++++ b/crates/larp-gpu/src/pipeline.rs
+@@ -1028,6 +1028,40 @@ pub(crate) fn pipeline_name(id: u64) -> Option<Arc<str>> {
+     make::pipeline_name(id)
+ }
+ 
++// A reference to the host-side description only. Never store a raw title
++// pointer for later execution or create a pipeline on the recording thread.
++pub(crate) struct Upcoming(Arc<make::Pending>);
++
++impl Upcoming {
++    #[inline]
++    pub(crate) fn from_binding(this: This) -> Option<Self> {
++        static ENABLED: OnceLock<bool> = OnceLock::new();
++        if this.is_null() || !*ENABLED.get_or_init(|| {
++            let active = !cfg!(any(test, feature = "replay"))
++                && std::env::var_os("LARP_EVIDENCE_TELEMETRY").is_none()
++                && std::env::var_os("REMASTER_EARLY_GEOMETRY").is_some_and(|value| value == "1");
++            tracing::info!(enabled = active, "Dimas: early geometry on deferred command lists");
++            active
++        }) {
++            return None;
++        }
++        // This SET_PIPELINE is retained by the open list on this thread.
++        let p = pipeline(this);
++        if p.builder || !make::upcoming(&p.host) {
++            return None;
++        }
++        Some(Self(p.host.clone()))
++    }
++
++    pub(crate) fn submit(self) {
++        make::start_early(&self.0);
++    }
++}
++
++pub(crate) fn take_frame_work() -> [u64; 2] {
++    make::take_frame_work()
++}
++
+ /// The host pipeline of a title pipeline; `None` if one of its shaders does
+ /// not translate, the host refuses it, or it is still being made (its first
+ /// use starts that, see [`make`]).
+diff --git a/crates/larp-gpu/src/pipeline/host.rs b/crates/larp-gpu/src/pipeline/host.rs
+index e2203f0..7b8fbf0 100644
+--- a/crates/larp-gpu/src/pipeline/host.rs
++++ b/crates/larp-gpu/src/pipeline/host.rs
+@@ -113,6 +113,14 @@ impl GraphicsState {
+             && self.depth_format != DXGI_FORMAT_UNKNOWN
+             && self.targets.NumRenderTargets > 0
+     }
++
++    #[cfg(test)]
++    pub(super) fn test_depth_target() -> Self {
++        let mut g = Self::default();
++        g.targets.NumRenderTargets = 1;
++        g.depth_format = DXGI_FORMAT_D32_FLOAT;
++        g
++    }
+ }
+ 
+ /// Integer render target formats: D3D12 cannot blend into them.
 diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
-index c90c19e..d07afc5 100644
+index c90c19e..1df4879 100644
 --- a/crates/larp-gpu/src/pipeline/make.rs
 +++ b/crates/larp-gpu/src/pipeline/make.rs
-@@ -2469,24 +2469,24 @@ impl ProgressWindow {
+@@ -969,6 +969,62 @@ pub(crate) fn peek(p: &Arc<Pending>) -> Option<&HostPipeline> {
+     p.drawn.get().or_else(|| p.made.get()).and_then(Option::as_ref)
+ }
+ 
++// Start a previously warmed PSO when its first draw is recorded, while the
++// deferred translator is still busy. Never wait for workers, compile inline,
++// set "asked", or write draw history here: a front can still be abandoned.
++// The normal draw path always has the final say and owns history/promotion.
++static EARLY_LOADS: AtomicU64 = AtomicU64::new(0);
++static UNFINISHED: AtomicU64 = AtomicU64::new(0);
++
++pub(super) fn take_frame_work() -> [u64; 2] {
++    [EARLY_LOADS.swap(0, Ordering::Relaxed), UNFINISHED.swap(0, Ordering::Relaxed)]
++}
++
++fn candidate(p: &Pending) -> bool {
++    p.warmed.load(Ordering::Relaxed)
++        && p.queue_state.load(Ordering::Relaxed) == NOT_QUEUED
++        && p.preload_tier() == TIER_NONE
++        && p.asked.load(Ordering::Relaxed) == u64::MAX
++        && p.made.get().is_none()
++        && p.base.is_none()
++}
++
++#[inline]
++pub(super) fn upcoming(p: &Arc<Pending>) -> bool {
++    candidate(p) && !startup_active() && p.is_async_geometry() && !p.culls()
++        && !p.shaders.is_empty() && super::skipped_shader(&p.shaders).is_none()
++}
++
++// The queue lock serializes this with promotion, claiming and release.
++// The normal TIER_PREDICTED guard rechecks host and video memory on the worker.
++// An actual draw may overtake the hint; don't override its preload tier.
++fn enqueue_early(queue: &mut Queue, p: &Arc<Pending>, backlog: u64) -> bool {
++    if backlog >= 4 || !candidate(p)
++        || p.preload_tier.compare_exchange(
++            TIER_NONE, TIER_PREDICTED, Ordering::Relaxed, Ordering::Relaxed,
++        ).is_err()
++    {
++        return false;
++    }
++    queue.push(p, REQUESTED) == Some(true)
++}
++
++pub(super) fn start_early(p: &Arc<Pending>) {
++    // The pipeline has already warmed, so workers() is initialized. Never
++    // run a synchronous fallback on a thread recording the next command.
++    if !candidate(p) || startup_active() || !workers() {
++        return;
++    }
++    let Ok(mut queue) = QUEUE.try_lock() else { return };
++    if enqueue_early(&mut queue, p, WAITING.load(Ordering::Relaxed)) {
++        PEAK.fetch_max(WAITING.fetch_add(1, Ordering::Relaxed) + 1, Ordering::Relaxed);
++        EARLY_LOADS.fetch_add(1, Ordering::Relaxed);
++        for work in Work::wake_targets(REQUESTED) {
++            work.signal().notify_one();
++        }
++    }
++}
++
+ /// The host pipeline if it is made (or is made within the frame's budget);
+ /// queues it on first use.
+ #[inline(always)]
+@@ -1016,6 +1072,11 @@ fn first_ready(p: &Arc<Pending>) -> Option<&Option<HostPipeline>> {
+     start(p, REQUESTED);
+     wait_until_ready(p, frame);
+     let result = p.made.get();
++    if result.is_none() && p.base.is_none() {
++        // Count unfinished base pipeline requests even if the queue has
++        // emptied by the next one-second sampling boundary.
++        UNFINISHED.fetch_add(1, Ordering::Relaxed);
++    }
+     #[cfg(feature = "replay")]
+     if result.is_none() && crate::capture::folder().is_some() {
+         // A queue snapshot cannot distinguish a missing base draw from a
+@@ -1918,6 +1979,24 @@ fn drawn_history(key: &str, drawn: &HashSet<String>, quads: &HashSet<String>) ->
+     (variant || drawn.contains(key), variant)
+ }
+ 
++// Full replay can expand a single observed render-target set into thousands
++// of previously unseen quad-mask variants. Selective replay keeps every base
++// PSO, confirmed variant, drawn or predicted base, and synchronous effect.
++// Only defer a speculative asynchronous variant that can use its base while
++// a worker builds it. No changes to the actual draw or to shader identities.
++fn defer_speculative_quad(
++    p: &Pending,
++    drawn: &HashSet<String>,
++    quads: &HashSet<String>,
++) -> bool {
++    p.base.is_none()
++        && p.preload_tier() == TIER_NONE
++        && p.asked.load(Ordering::Relaxed) == u64::MAX
++        && p.is_async_geometry()
++        && !p.culls()
++        && !drawn_history(p.key(), drawn, quads).0
++}
++
+ /// Select by recorded stage names and original state before resolving any
+ /// containers. Exact history never consumes the optional prediction budget.
+ fn select_lazy(
+@@ -2040,6 +2119,10 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
+             Some(shared(p))
+         });
+         let mut related_preloads = 0;
++        let mut deferred_quads = 0u64;
++        let selective = !lazy && !cfg!(feature = "replay") && !quad_variant_waits()
++            && std::env::var_os("LARP_EVIDENCE_TELEMETRY").is_none()
++            && std::env::var("REMASTER_QUAD_HISTORY").as_deref() == Ok("1");
+         let mut enqueue = |p: Arc<Pending>, variant: bool| {
+             if (lazy && variant) || drawn_keys.contains(p.key()) {
+                 p.mark_preload_drawn();
+@@ -2055,6 +2138,10 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
+                 return;
+             }
+             queued += u64::from(queue(&p));
++            if variant && selective && defer_speculative_quad(&p, drawn_keys, with_variant) {
++                deferred_quads += 1;
++                return;
++            }
+             if variant {
+                 let q = shared(Pending::quad_of(&p));
+                 if lazy || drawn_keys.contains(q.key()) {
+@@ -2090,6 +2177,7 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
+             stored_shaders,
+             queued,
+             quad_mask_variants = variants,
++            selective, deferred_quads,
+             drawn_preloads = drawn_marked,
+             their_target_sets = target_sets.len(),
+             without_a_stored_shader = without_shader,
+@@ -2469,24 +2557,24 @@ impl ProgressWindow {
          if waiting == 0 {
              self.last = Activity::default();
              if of == 0 || listing {
@@ -1726,7 +3033,7 @@ index c90c19e..d07afc5 100644
              };
              (headline, None)
          };
-@@ -2573,11 +2573,14 @@ fn progress(baseline: ProgressCounts) {
+@@ -2573,11 +2661,14 @@ fn progress(baseline: ProgressCounts) {
  fn progress_panel(text: ProgressText, made: u64, of: u64, pressure: Option<Pressure>) -> larp_overlay::Notice {
      let warning = pressure.map(|Pressure { resource, slots }| {
          let resource = match resource {
@@ -1745,7 +3052,7 @@ index c90c19e..d07afc5 100644
      });
      larp_overlay::Notice::Progress {
          headline: text.headline.into(),
-@@ -4250,10 +4253,10 @@ mod tests {
+@@ -4250,10 +4341,10 @@ mod tests {
      #[test]
      fn pipeline_banner_uses_only_measured_activity() {
          let empty = ProgressCounts::default();
@@ -1760,7 +3067,7 @@ index c90c19e..d07afc5 100644
          for (counts, headline, detail) in [
              (empty, preparing, None), // First long job, no result yet.
              (ProgressCounts { passes: 4, ..empty }, preparing, None), // Includes manifest skips.
-@@ -4273,7 +4276,7 @@ mod tests {
+@@ -4273,7 +4364,7 @@ mod tests {
              assert_eq!(text, ProgressText { headline, detail, meter: true });
          }
          let mut window = ProgressWindow::new(empty);
@@ -1769,7 +3076,7 @@ index c90c19e..d07afc5 100644
          for (of, listing) in [(0, true), (0, false), (10, true)] {
              assert_eq!(window.tick(empty, 0, of, listing), checking);
              assert!(matches!(progress_panel(checking, of, of, None), larp_overlay::Notice::Progress {
-@@ -4282,7 +4285,7 @@ mod tests {
+@@ -4282,7 +4373,7 @@ mod tests {
          }
          assert_eq!(
              window.tick(ProgressCounts { misses: 1, ..empty }, 0, 10, false),
@@ -1778,7 +3085,7 @@ index c90c19e..d07afc5 100644
          );
      }
  
-@@ -4293,16 +4296,16 @@ mod tests {
+@@ -4293,16 +4384,16 @@ mod tests {
          let cold = ProgressCounts { misses: 12, ..baseline };
          let warm = ProgressCounts { hits: 31, ..cold };
          let first = window.tick(cold, 4, 12, false);
@@ -1799,7 +3106,7 @@ index c90c19e..d07afc5 100644
          assert_eq!(stale.detail, None);
      }
  
-@@ -4310,12 +4313,12 @@ mod tests {
+@@ -4310,12 +4401,12 @@ mod tests {
      fn pipeline_banner_resets_at_empty_samples_even_while_hidden() {
          let mut window = ProgressWindow::new(ProgressCounts::default());
          let cold = ProgressCounts { misses: 1, ..Default::default() };
@@ -1814,7 +3121,7 @@ index c90c19e..d07afc5 100644
          assert_eq!(text.detail, None);
          assert!(pipeline_banner_visible("startup", false, false, true, 1, 1));
      }
-@@ -4346,8 +4349,8 @@ mod tests {
+@@ -4346,8 +4437,8 @@ mod tests {
      #[test]
      fn pipeline_banner_keeps_exact_counts_with_the_detail() {
          let text = ProgressText {
@@ -1825,7 +3132,78 @@ index c90c19e..d07afc5 100644
              meter: true,
          };
          for (made, of) in [(0, 0), (123_456, 654_321), (u64::MAX, u64::MAX)] {
-@@ -5109,15 +5112,15 @@ mod tests {
+@@ -4468,6 +4559,70 @@ mod tests {
+         assert_eq!(p.pending_state(), None);
+     }
+ 
++    #[test]
++    fn dimas_selective_quads_keep_drawn_predicted_and_synchronous_pipelines() {
++        let p = Pending::new(
++            vec![test_shader("pixel", "0123456789abcdef")],
++            Some(Arc::new(GraphicsState::test_depth_target())),
++        );
++        let none = HashSet::new();
++        let bases = HashSet::from([p.key().to_owned()]);
++        let masks = HashSet::from([quad_key(p.key())]);
++        assert!(defer_speculative_quad(&p, &none, &none));
++        assert!(!defer_speculative_quad(&p, &bases, &none));
++        assert!(!defer_speculative_quad(&p, &none, &bases));
++        assert!(!defer_speculative_quad(&p, &masks, &none));
++        p.asked.store(4, Ordering::Relaxed);
++        assert!(!defer_speculative_quad(&p, &none, &none));
++        p.asked.store(u64::MAX, Ordering::Relaxed);
++        p.preload_tier.store(TIER_PREDICTED, Ordering::Relaxed);
++        assert!(!defer_speculative_quad(&p, &none, &none));
++        let sync = Pending::new(vec![test_shader("compute", "0123456789abcdef")], None);
++        assert!(!defer_speculative_quad(&sync, &none, &none));
++    }
++
++    #[test]
++    fn dimas_early_work_preserves_actual_draw_ownership_and_budget() {
++        let mut queue = Queue::new();
++        let p = Arc::new(Pending::new(vec![test_shader("pixel", "0123456789abcdef")], Some(Arc::new(GraphicsState::test_depth_target()))));
++        assert!(!enqueue_early(&mut queue, &p, 0));
++        p.warmed.store(true, Ordering::Relaxed);
++        assert!(p.is_async_geometry());
++        assert!(candidate(&p));
++        assert!(!enqueue_early(&mut queue, &p, 4));
++        assert_eq!(p.preload_tier(), TIER_NONE);
++        assert!(enqueue_early(&mut queue, &p, 3));
++        assert!(!enqueue_early(&mut queue, &p, 0));
++        assert_eq!(queue.requested.len(), 1);
++        assert_eq!(p.preload_tier(), TIER_PREDICTED);
++        assert_eq!(p.asked.load(Ordering::Relaxed), u64::MAX);
++        assert!(queue.push(&p, REQUESTED).is_none());
++        p.asked.store(12, Ordering::Relaxed);
++        assert!(!p.release_if_unasked());
++    }
++
++    #[test]
++    fn dimas_early_work_leaves_demand_preload_and_failures_alone() {
++        for mode in 0..6 {
++            let mut queue = Queue::new();
++            let p = Arc::new(Pending::new(vec![test_shader("pixel", "0123456789abcdef")], Some(Arc::new(GraphicsState::test_depth_target()))));
++            p.warmed.store(true, Ordering::Relaxed);
++            match mode {
++                0 => p.mark_preload_drawn(),
++                1 => p.asked.store(7, Ordering::Relaxed),
++                2 => { let _ = p.made.set(None); }
++                3 => p.queue_state.store(MAKING, Ordering::Relaxed),
++                4 => p.queue_state.store(QUEUED, Ordering::Relaxed),
++                _ => p.queue_state.store(REQUESTED, Ordering::Relaxed),
++            }
++            assert!(!enqueue_early(&mut queue, &p, 0));
++            assert!(queue.requested.is_empty());
++        }
++        let compute = Arc::new(Pending::new(vec![test_shader("compute", "0123456789abcdef")], None));
++        compute.warmed.store(true, Ordering::Relaxed);
++        assert!(!upcoming(&compute));
++    }
++
+     #[test]
+     fn fallback_claim_preserves_draws_on_either_side_of_warm_release() {
+         // The producer released first. A late preload must not resurrect
+@@ -5109,15 +5264,15 @@ mod tests {
          let p = Arc::new(Pending::new(Vec::new(), None));
          assert_eq!(queue.push(&p, QUEUED), Some(true));
          let text = ProgressText {
@@ -1901,6 +3279,123 @@ index 80af991..e6d60cc 100644
      let Some(api) = api() else { return };
      let (activation, sleeps) = match api {
          Backend::Streamline => (frames().tick_activation(), sl_sleep_now()),
+diff --git a/crates/larp-gpu/src/shader_cache.rs b/crates/larp-gpu/src/shader_cache.rs
+index fb3c246..c2ef4e9 100644
+--- a/crates/larp-gpu/src/shader_cache.rs
++++ b/crates/larp-gpu/src/shader_cache.rs
+@@ -1112,21 +1112,25 @@ pub fn body_digest(shader: &HostShader) -> u64 {
+ }
+ 
+ pub fn abi_digest(shader: &HostShader) -> [u8; 32] {
+-    let mut abi = shader.clone();
+-    abi.dxil.clear();
+     let mut hash = blake3::Hasher::new();
+     hash.update(b"vodka translation abi\0");
+-    hash.update(&encode_body(&abi));
++    hash.update(&encode_with_dxil(shader, &[]));
+     *hash.finalize().as_bytes()
+ }
+ 
+ fn encode_body(s: &HostShader) -> Vec<u8> {
++    encode_with_dxil(s, &s.dxil)
++}
++
++// ABI checks use the same wire format with empty bytecode. Avoid cloning the
++// shader, bytecode and binding vectors for each offline pipeline comparison.
++fn encode_with_dxil(s: &HostShader, dxil: &[u8]) -> Vec<u8> {
+     let mut out = MAGIC.to_vec();
+     let word = |out: &mut Vec<u8>, v: u32| out.extend(v.to_le_bytes());
+     let stage = STAGES.iter().position(|&x| x == s.stage).unwrap_or(0) as u32;
+     word(&mut out, stage);
+-    word(&mut out, s.dxil.len() as u32);
+-    out.extend(&s.dxil);
++    word(&mut out, dxil.len() as u32);
++    out.extend_from_slice(dxil);
+     word(&mut out, s.user_data.len() as u32);
+     for u in &s.user_data {
+         for v in [u.index, u32::from(u.slot), root_code(u.root), u.dword] {
+@@ -1835,6 +1839,24 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn dimas_abi_matches_the_legacy_wire_format_and_covers_bindings() {
++        let mut s = shader();
++        let digest = abi_digest(&s);
++        s.dxil.clear();
++        let mut legacy = blake3::Hasher::new();
++        legacy.update(b"vodka translation abi\0");
++        legacy.update(&encode_body(&s));
++        assert_eq!(digest, *legacy.finalize().as_bytes());
++        s.dxil = vec![42; 8192];
++        assert_eq!(abi_digest(&s), digest);
++        s.root_srvs.push(5);
++        assert_ne!(abi_digest(&s), digest);
++        s.root_srvs.pop();
++        s.promoted_table_srvs.push((6, 3, 2, 1));
++        assert_ne!(abi_digest(&s), digest);
++    }
++
+     #[test]
+     fn a_shader_with_promoted_bindings_round_trips() {
+         let mut s = shader();
+diff --git a/crates/larp-gpu/src/streamline.rs b/crates/larp-gpu/src/streamline.rs
+index 7a86f3b..d6d3cbd 100644
+--- a/crates/larp-gpu/src/streamline.rs
++++ b/crates/larp-gpu/src/streamline.rs
+@@ -481,6 +481,8 @@ pub(crate) fn mfg_unlocker_loaded() -> bool {
+ fn dlss_int8_modes(value: &str) -> Result<Option<(&'static str, &'static str)>, ()> {
+     let modes = match value.trim().to_ascii_lowercase().as_str() {
+         "off" => return Ok(None),
++        // Use the optional provider only for frame generation.
++        "fg-only" => ("Off", "Off"),
+         "auto-precision" | "auto-int8" => ("Auto-INT8", "Mixed"),
+         "auto-performance" | "auto-perf" => ("Auto-PERF", "Performance"),
+         "m-int8" | "preset-m-precision" => ("M-INT8", "Mixed"),
+@@ -514,12 +516,21 @@ fn dlss_int8_wanted() -> bool {
+ 
+ fn dlss_int8_ini(sr_mode: &str, rr_mode: &str, fg: bool) -> String {
+     let enabled = u8::from(fg);
++    let fg_only = sr_mode == "Off" && rr_mode == "Off";
++    let log_level = if fg_only { 0 } else { 2 };
++    // The optional 0.4.3 package ships with a 4x cap. Keep the 2x trial
++    // bounded to one additional frame, even if the provider defaults change.
++    let limits = if fg_only {
++        "[FrameGeneration]\nEngine=DLSS\nMaxGeneratedFrames=1\n\n[Runtime]\nMode=Bundled\n\n"
++    } else {
++        ""
++    };
+     format!(
+         "; Generated by VODKA from LARP_DLSS_INT8\n\
+          [General]\nEnabled={enabled}\n\n\
+-         [SuperResolution]\nMode={sr_mode}\n\n\
++         {limits}[SuperResolution]\nMode={sr_mode}\n\n\
+          [RayReconstruction]\nMode={rr_mode}\n\n\
+-         [Logging]\nLevel=2\nDirectory=dlssg_sm86\\logs\n"
++         [Logging]\nLevel={log_level}\nDirectory=dlssg_sm86\\logs\n"
+     )
+ }
+ 
+@@ -1417,6 +1428,19 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn dimas_compatibility_only_requests_frames_and_disables_provider_logging() {
++        let (sr, rr) = dlss_int8_modes("fg-only").unwrap().unwrap();
++        let text = dlss_int8_ini(sr, rr, true);
++        assert!(text.contains("[General]\nEnabled=1\n"));
++        assert!(text.contains("[FrameGeneration]\nEngine=DLSS\nMaxGeneratedFrames=1\n"));
++        assert!(text.contains("[Runtime]\nMode=Bundled\n"));
++        assert_eq!(text.matches("MaxGeneratedFrames=").count(), 1);
++        assert!(text.contains("[SuperResolution]\nMode=Off\n"));
++        assert!(text.contains("[RayReconstruction]\nMode=Off\n"));
++        assert!(text.contains("[Logging]\nLevel=0\n"));
++    }
++
+     #[test]
+     fn dlss_int8_ini_enables_the_package_frame_generation_when_asked() {
+         let ini = dlss_int8_ini("Auto-INT8", "Mixed", true);
 diff --git a/crates/larp-gpu/src/vendor.rs b/crates/larp-gpu/src/vendor.rs
 index bbd9bd7..b2cc41a 100644
 --- a/crates/larp-gpu/src/vendor.rs
@@ -1938,6 +3433,19 @@ index bbd9bd7..b2cc41a 100644
      #[test]
      fn adapter_classification_is_vendor_scoped() {
          use GpuFamily::*;
+diff --git a/crates/larp-gpu/src/vram.rs b/crates/larp-gpu/src/vram.rs
+index 4a7bc34..84bf0ad 100644
+--- a/crates/larp-gpu/src/vram.rs
++++ b/crates/larp-gpu/src/vram.rs
+@@ -268,7 +268,7 @@ impl Model {
+             base += self.amd[tier];
+         }
+         base -= match s.texture_detail.as_str() {
+-            "1 level down" => self.texture_one[tier],
++            "1 level down" | "near priority" => self.texture_one[tier],
+             "2 levels down" => self.texture_two[tier],
+             _ => 0,
+         };
 diff --git a/crates/larp-gpu/src/xefg.rs b/crates/larp-gpu/src/xefg.rs
 index b7733eb..dc6e0ae 100644
 --- a/crates/larp-gpu/src/xefg.rs
@@ -2169,6 +3677,52 @@ index 17abe62..6392524 100644
  mod controls;
  mod framegen;
  mod input;
+diff --git a/crates/larp-hle/src/settings/menu/catalog.rs b/crates/larp-hle/src/settings/menu/catalog.rs
+index e8a66a1..a886d9c 100644
+--- a/crates/larp-hle/src/settings/menu/catalog.rs
++++ b/crates/larp-hle/src/settings/menu/catalog.rs
+@@ -208,7 +208,7 @@ options! {
+     }
+     DETAIL("Detail") {
+         "texture_detail" => row("Texture quality",
+-            "Lower this first if you run out of VRAM. Each step down halves the resolution of streamed textures.")
++            "Near priority uses Quarter and raises nearby textures to Half when memory allows.")
+             .reverse(),
+         "draw_scale" => row("Draw distance",
+             "How far away objects and grass keep their detail. Below 100%, the game also hides more small objects.")
+@@ -453,6 +453,7 @@ pub(super) fn choice(key: &str, text: &'static str) -> Cow<'static, str> {
+         ("upscaler_sharpening", "1") => "1.0",
+         ("texture_detail", "1 level down") => "Half",
+         ("texture_detail", "2 levels down") => "Quarter",
++        ("texture_detail", "near priority") => "Near priority",
+         ("decoration_resolution_shift" | "lens_flares_screen_res_div_exponent", shift) => match shift {
+             "0" => "Full",
+             "1" => "Half",
+@@ -508,6 +509,15 @@ pub(super) fn order(def: &Setting) -> Vec<usize> {
+     if entry(def.key).is_some_and(|e| e.descending) {
+         indices.reverse();
+     }
++    // The adaptive policy (3) fits between fixed Quarter (2) and Half (1).
++    if def.key == "texture_detail" {
++        indices.sort_by_key(|&i| match def.choices[i].text {
++            "2 levels down" => 0,
++            "near priority" => 1,
++            "1 level down" => 2,
++            _ => 3,
++        });
++    }
+     // The game encodes full resolution as zero, before all the fractions.
+     if def.key == "scaling_mode" {
+         indices.rotate_left(1);
+@@ -587,7 +597,7 @@ mod tests {
+             let def = definitions().find(|s| s.key == key).unwrap();
+             order(def).into_iter().map(|i| choice(key, def.choices[i].text)).collect::<Vec<_>>()
+         };
+-        assert_eq!(steps("texture_detail"), ["Quarter", "Half", "Full"]);
++        assert_eq!(steps("texture_detail"), ["Quarter", "Near priority", "Half", "Full"]);
+         assert_eq!(steps("upscaler_mode"), [
+             "Ultra performance", "Performance", "Balanced", "Quality", "Ultra quality", "Native",
+         ]);
 diff --git a/crates/larp-hle/src/settings/menu/change.rs b/crates/larp-hle/src/settings/menu/change.rs
 index b5ffebd..0b217b3 100644
 --- a/crates/larp-hle/src/settings/menu/change.rs

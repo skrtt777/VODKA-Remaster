@@ -13,6 +13,8 @@ function Select-Program($name,$hint){
     return $picker.FileName
 }
 try{
+    . "$PSScriptRoot\Arquivos\Aviso.ps1"
+    if(!$Teste -and !(Show-DiagnosticNotice Instalar)){return}
     $dest=Join-Path $env:LOCALAPPDATA 'VODKA-Remaster-Beta'
     $desktop=[Environment]::GetFolderPath('Desktop')
     if($Teste){
@@ -78,7 +80,7 @@ try{
             }
             [IO.File]::Delete("$dest\versao.txt")
             & "$PSScriptRoot\Instalar.ps1" -Destino $dest -Teste
-            if([IO.File]::ReadAllText("$dest\versao.txt").Trim() -cne '0.9.2'){throw 'Reparo da versão'}
+            if([IO.File]::ReadAllText("$dest\versao.txt").Trim() -cne '1.0.0'){throw 'Reparo da versão'}
             foreach($sub in 'saves','storage'){
                 $rel="runtime\data\7952987A\$sub\origem\progresso"
                 if([IO.File]::ReadAllText("$dest\$rel") -ne 'novo' -or [IO.File]::ReadAllText("$prior\$rel") -ne 'anterior'){throw "Reinstalação alterou $sub"}
@@ -108,6 +110,10 @@ try{
     $link.WindowStyle=7
     $link.IconLocation="$dest\logo.ico,0"
     $link.Save()
+    if(!$Teste){
+        . "$PSScriptRoot\Arquivos\Transacao.ps1"
+        Save-DiagnosticNotice $dest
+    }
     if($Teste){
         $check=$shell.CreateShortcut("$desktop\Dimas Vodka Beta.lnk")
         if($check.Arguments -ne $link.Arguments -or ![IO.File]::Exists("$dest\AMD\amd_fidelityfx_framegeneration_dx12.dll")){throw 'Atalho ou AMD ausente'}

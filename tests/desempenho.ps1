@@ -11,6 +11,67 @@ try{
     Copy-Item "$repo\Padrao" $root -Recurse
     Copy-Item "$repo\versao.txt" $root
     $version=[IO.File]::ReadAllText("$root\versao.txt").Trim()
+    $events=@(
+        '2026-12-21T23:59:59.950000Z  INFO vodka: Dimas Vodka 1.0.0 build="teste-local"',
+        '2026-12-21T23:59:59.960000Z  INFO larp_gpu::pipeline::make: pipelines: earlier runs selective=true deferred_quads=123 their_target_sets=7',
+        '2026-12-22T00:00:02.744000Z  INFO larp_gpu::pipeline::blobs: pipelines: startup cache reuse checkpoint="startup" shader_hits=100 shader_misses=8 shader_store_failures=1 made_without=4 write_failed=2',
+        '2026-12-22T00:00:02.750000Z  INFO larp_gpu::pipeline::make: pipelines: startup queue drained, switching to steady workers made=521'
+    )
+    $first="$root\\teste-fila.log"
+    $state=@{}
+    [IO.File]::WriteAllLines($first,[string[]]$events)
+    $null=Read-SessionWindows $first '' $false $state
+    $result=$state.startup
+    Check ($result.segundosAteFilaPronta -eq 2.8 -and $result.traducoesNovas -eq 8 -and $result.pipelinesPreparados -eq 521 -and $result.acertosDeShader -eq 100 -and $result.pipelinesSemCache -eq 4) 'Fila inicial passando da meia-noite'
+    Check ($result.variacoesAdiadas -eq 123 -and $result.falhasDeGravacaoNoCache -eq 3) 'Seletivo e erros de gravação do cache'
+    Check (($result|ConvertTo-Json) -notmatch '2026|teste-local|larp|T00') 'Sem datas e dados brutos no preparo'
+    $baseReport=[pscustomobject]@{preparoInicial=$result;codigoDeSaida=0}
+    Check ((Format-SessionSummary $baseReport) -match 'pronta em 2,8 s[\s\S]*8 traduções novas[\s\S]*123 variações[\s\S]*Falhas ao gravar') 'Resumo do preparo legível'
+    $source=$events -join [Environment]::NewLine
+    [IO.File]::WriteAllText($first,$source.Replace('selective=true','selective=false'))
+    $null=Read-SessionWindows $first '' $false $state
+    Check ($state.startup -and $null -eq $state.startup.variacoesAdiadas) 'Padrão sem contagem de adiamento'
+    foreach($bad in @(
+        $source.Replace('shader_hits=100','shader_hits=-1'),
+        $source.Replace('shader_hits=100','shader_hits=1 shader_hits=2'),
+        $source.Replace('made=521','made=9999999999'),
+        $source.Replace('00:00:02.750000Z','00:00:01.000000Z'),
+        $source.Replace('00:00:02.750000Z','05:00:01.000000Z'),
+        $source.Replace('2026-12-21T23','2026-02-30T23'),
+        $source.Replace('startup cache reuse',''),
+        ($source+[Environment]::NewLine+$events[3])
+    )){
+        [IO.File]::WriteAllText($first,$bad)
+        $null=Read-SessionWindows $first '' $false $state
+        Check (!$state.startup) 'Recusar dados da fila de abertura ausentes, repetidos ou inconsistentes'
+    }
+    $amdLines=@(
+        'INFO DIMAS_FSR_V1 preference=4 selection=automatic',
+        'INFO DIMAS_NEAR_V1 active=1 requests=27',
+        'INFO DIMAS_NEAR_V1 active=0 requests=43',
+        'INFO DIMAS_FSR_V1 preference=4 selection=automatic segredo=nome',
+        'INFO DIMAS_NEAR_V1 active=1 requests=99999999999999999',
+        'INFO DLSS frame generation: running status=0x0 presented_each=1 most_generated=3 hudless=true',
+        'INFO DLSS frame generation: running status=0x0 presented_each=2 most_generated=1 hudless=true',
+        'INFO DLSS frame generation: running status=0x8 presented_each=4 most_generated=3 hudless=false'
+    )
+    [IO.File]::WriteAllLines($first,$amdLines)
+    $null=Read-SessionWindows $first '' $false $state
+    Check (!$state.near.ativa -and $state.near.pedidos -eq 43 -and $state.fsr.preferencia -ceq '4' -and $state.fsr.selecao -ceq 'automatic' -and $state.dlssMax -eq 2) 'Somente dados válidos de VRAM, FSR e Streamline'
+    [IO.File]::WriteAllText($first,'INFO Sem dados')
+    $null=Read-SessionWindows $first '' $false $state
+    Check (!$state.near -and !$state.fsr -and !$state.dlssMax) 'Não repetir dados da sessão anterior'
+    $match=@{Valid=$true;GPU=@{scale='fsr';scale_ver='3.1.6';fallback='no';focus='active'}}
+    $pref=@{upscaler='fsr';fsrVersion=1}
+    Check (!(Test-SampleMatch $match $pref)) 'Recusar versão diferente'
+    $match.GPU.scale_ver='4.1.2'
+    Check (Test-SampleMatch $match $pref) 'Histórico FSR 4'
+    $pref.fsrVersion=2
+    Check (!(Test-SampleMatch $match $pref)) 'FSR 4 não alimenta teste FSR 3.1'
+    $match.GPU.scale_ver='3.1.6'
+    Check (Test-SampleMatch $match $pref) 'Histórico FSR 3.1'
+    $match.GPU.scale_ver=$null
+    Check (!(Test-SampleMatch $match $pref)) 'Sem versão confirmada'
     $n=0
     foreach($kind in 'base','quality','fg'){
         $n++
@@ -44,6 +105,19 @@ try{
     Check ($first.History.Count -eq 3 -and $first.Tests.Count -eq 3) 'Perfis ausentes'
     Check ($first.Tests.fg.fpsSaidaMotor -eq 80 -and $first.Tests.fg.fpsBase -eq 40 -and $first.Tests.fg.janelas -eq 6) 'Contagem FG'
     Check ($first.Summary.testes.Count -eq 3) 'Resumo incompleto'
+    $originalIni=[IO.File]::ReadAllText("$prefix.ini")
+    $originalLog=[IO.File]::ReadAllText($path)
+    [IO.File]::WriteAllText("$prefix.ini",$originalIni.Replace('frame_generator = fsr','frame_generator = default'))
+    foreach($actual in 'dlss','fsr'){
+        $autoLog=$originalLog.Replace('fg_req=fsr fg=fsr',"fg_req=auto fg=$actual nvfg=ready")
+        [IO.File]::WriteAllText($path,$autoLog)
+        $autoSessions=Get-RecentSessions $root $gpu
+        Check ($autoSessions.Tests.fg.geracao -eq $actual -and $autoSessions.History.Count -eq 2) 'O teste deve exibir o gerador usado, sem misturar históricos'
+    }
+    [IO.File]::WriteAllText($path,$autoLog.Replace('batch=4 ','fg=dlss batch=4 '))
+    Check (!(Get-RecentSessions $root $gpu).Tests.fg) 'Descartar o teste com dois geradores'
+    [IO.File]::WriteAllText($path,$originalLog)
+    [IO.File]::WriteAllText("$prefix.ini",$originalIni)
     Check ((Format-TestResults $first.Tests) -match '40 base   /   80 saída') 'Resumo de testes'
     Export-SessionSummary $first.Summary "$root\export.json"
     Check (([IO.File]::ReadAllText("$root\export.json")) -notmatch 'segredo|luid=|"luid"|C:\\') 'Informação privada'
@@ -62,6 +136,64 @@ try{
     $ok=Get-RecentSessions $root $gpu
     Check ($ok.Summary.primeiroPlano -eq 6 -and $ok.Summary.filaDeSavesConcluida -and $ok.Summary.janelasComGeracao -eq 6 -and $ok.Summary.quadrosGeradosConfirmados -eq 1200) 'Contagem em foco e fila de gravações'
     Check ($ok.Tests.fg -and (Format-TestResults $ok.Tests) -match 'Qualidade FSR' -and (Format-SessionSummary $ok.Summary) -match '1200 quadros extras') 'Nome do provedor na comparação e contagem de geração'
+    $reading=$ok.Summary.geracaoMedida
+    Check ($reading.tecnologia -eq 'fsr' -and $reading.quadrosBase -eq 1200 -and $reading.quadrosGerados -eq 1200 -and $reading.extrasPorCem -eq 100) 'Amostra real sem multiplicação teórica'
+    $series=@(foreach($n in 1..6){
+        $g=@{fg='fsr';fg_req='fsr';fg_ver='3.1.6';fg_extra_req=1;focus='active';fallback='no';frames=200;generated=175}
+        [pscustomobject]@{Valid=$true;GPU=$g;Presented=75.0}
+    })
+    $series[2].GPU.generated=0
+    $series[2].GPU.frames=80
+    $series[2].Presented=16.0
+    $reading=Get-GenerationReport $series
+    Check ($reading.quadrosGerados -eq 875 -and $reading.quadrosBase -eq 1080 -and $reading.extrasPorCem -eq 81 -and (Format-GenerationReport $reading) -match 'FSR 3.1.6') 'Ponderar pela base e incluir janelas sem quadro extra'
+    Check (!(Get-GenerationReport $series[0..3])) 'Poucas janelas'
+    foreach($row in $series){$row.GPU.fg_req='auto';$row.GPU.nvfg='gpu'}
+    $brief=[pscustomobject]@{gpu='NVIDIA GeForce RTX 3060';geracaoMedida=(Get-GenerationReport $series);primeiroPlano=5;ultimaEmJogo=$series[0].GPU;janelasComGeracao=5}
+    Check ($brief.geracaoMedida.tecnologia -eq 'fsr' -and $brief.geracaoMedida.selecao -eq 'automatica' -and (Format-NvidiaPath $brief) -match 'GPU.*usou FSR') 'O modo automático usou FSR após recusa da GPU'
+    $series[2].GPU.fg='dlss'
+    Check (!(Get-GenerationReport $series)) 'Duas tecnologias automáticas não podem ser somadas'
+    foreach($row in $series){$row.GPU.fg='dlss';$row.GPU.nvfg='compat'}
+    $brief.geracaoMedida=Get-GenerationReport $series
+    Check ($brief.geracaoMedida.tecnologia -eq 'dlss' -and (Format-NvidiaPath $brief) -match 'camada de compatibilidade') 'Resultado DLSS-G experimental'
+    $brief.geracaoMedida=$null;$brief.janelasComGeracao=0
+    $brief.ultimaEmJogo.nvfg='scheduling'
+    Check ((Format-NvidiaPath $brief) -match 'agendamento') 'Explicar motivo do Streamline'
+    $brief.ultimaEmJogo.nvfg='ready'
+    Check (!(Format-NvidiaPath $brief)) 'Prontidão não comprova geração'
+    $refused=@{primeiroPlano=7;janelasComGeracao=0;ultimaEmJogo=@{fg_req='dlss';fg='off';nvfg='files';reason='fg_unavailable';generated=0}}
+    Check ((Format-InactiveGeneration $refused) -match 'sem geração.*não troca para FSR') 'Só DLSS respeita a seleção manual'
+    $refused.solicitado=@{frame_generator='dlss';frame_generation='2x'}
+    $refused.gpu='NVIDIA GeForce RTX 3060'
+    $why=Format-SessionSummary $refused
+    Check ($why -match 'Faltam componentes' -and $why -match 'Só DLSS 2×' -and $why -notmatch 'Geração sem confirmação') 'Detalhes da recusa de geração'
+    $refused.ultimaEmJogo.generated=$null
+    Check (!(Format-InactiveGeneration $refused)) 'Sem contagem não comprovar ausência'
+    $refused.ultimaEmJogo.generated=0
+    $refused.ultimaEmJogo.fg_req='auto'
+    Check ((Format-InactiveGeneration $refused) -match 'sem quadros extras') 'Automático sem gerador'
+    $refused.janelasComGeracao=1
+    Check (!(Format-InactiveGeneration $refused)) 'Não ocultar quadros gerados em outro trecho'
+    $fields=ConvertFrom-GpuLine 'nvfg=compat path=C:\segredo'
+    Check ($fields.nvfg -ceq 'compat' -and $fields.Count -eq 1 -and !(ConvertFrom-GpuLine 'nvfg=compatibility').Count) 'Somente enumerações do runtime'
+    foreach($row in $series){$row.GPU.fg_req='fsr';$row.GPU.fg='fsr';$row.GPU.nvfg='unused'}
+
+    foreach($case in @(@('generated',$null),@('generated',200.5),@('generated',201),@('generated',-1),@('fg_ver','3.1.5'),@('fg','xess'),@('fg_req','dlss'),@('fallback','yes'),@('focus','background'),@('frames',201.5),@('fg_extra_req',2))){
+        $field=$case[0];$old=$series[1].GPU[$field]
+        $series[1].GPU[$field]=$case[1]
+        Check (!(Get-GenerationReport $series)) "Medição inválida em $field"
+        $series[1].GPU[$field]=$old
+    }
+    $series[1].Presented=$null
+    Check (!(Get-GenerationReport $series)) 'Sem saída confirmada'
+    $series[1].Presented=75
+    foreach($row in $series){$row.GPU.fg='dlss';$row.GPU.fg_req='dlss';$row.GPU.fg_extra_req=3;$row.GPU.fg_ver=$null;$row.GPU.generated=$row.GPU.frames*3}
+    Check ((Get-GenerationReport $series).extrasPorCem -eq 300) 'Geração confirmada de três extras na RTX 50'
+    foreach($row in $series){$row.GPU.generated=$row.GPU.frames;$row.GPU.fallback='yes';$row.GPU.reason='driver_cap'}
+    $reduced=Get-GenerationReport $series
+    Check ($reduced.pedido -eq 4 -and $reduced.fatorMedido -eq 2 -and $reduced.limitado -and (Format-GenerationReport $reduced) -match 'Pedido 4×.*Medido 2×') 'Distinguir multiplicador pedido e efetivo'
+    $series[0].GPU.reason='fg_unavailable'
+    Check (!(Get-GenerationReport $series)) 'Recusa não é redução de multiplicador'
     Check ($null -eq $ok.Summary.atividadeDeSaves) 'Sessão antiga não tem contadores de save'
     $event='INFO DIMAS_SAVE_V1 commits=3 archive_commits=1 archive_reads=2 failures=0'
     Check (!(Read-SaveActivity ($event+' caminho=segredo'))) 'Linha de save com dados a mais'

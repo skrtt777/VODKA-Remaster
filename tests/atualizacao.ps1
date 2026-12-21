@@ -23,6 +23,7 @@ try{
     $fromBeta=$Anterior -and [version]$installedVersion -ge [version]'0.9.0'
     $updater=if($fromBeta){"$base\Atualizar.ps1"}else{"$repo\Atualizar.ps1"}
     $protected='Backups\Progresso\preferencia.txt','Perfis\pessoal.json','favoritos.json','resultados\20261221-100000-001-modo1.exit','runtime\data\7952987A\saves\teste','runtime\data\7952987A\settings.ini','runtime\bindings.ini','preferencias.json','Mods\meu.asi','Mods\selecionados.json','mods-ativos.txt','Perfis\teste.json','Backups\Progresso\20261221-100000-aa21234567\saves\reserva','runtime\data\7952987A\storage\local','jogo.txt'
+    $protected+='.dimas-aviso','Componentes\RTX\escolha.txt','Componentes\RTX\exemplo\LICENSE.md','Componentes\NVIDIA\perfil.txt'
     foreach($f in $protected){Write-LocalText "$base\$f" "preservar-$f"}
     $index=Join-Path $repo 'atualizacao.json'
     $installer=Join-Path $repo 'Dimas-Vodka.exe'

@@ -39,6 +39,17 @@ try{
     Assert-Stress (!$windows[3].Valid -and $windows[3].Heavy) 'Não interferir no filtro de calibração'
     Assert-Stress ($null -eq (Get-HeavyReport $windows).fpsUmPorCento) 'Não inventar dados sem CSV'
     Assert-Stress ($null -eq (Get-HeavyReport $windows[0..4] $trace)) 'Amostra insuficiente'
+    Assert-Stress ($null -eq $stress.pipelines) 'Sem estimar pedidos de versões anteriores'
+    $withPso=@(foreach($row in $lines){
+        $count=[int]($row -match 'batch=4 ')
+        "$row indirect_drops=$count early_pso=3 unfinished_pso=$count"
+    })
+    [IO.File]::WriteAllLines($file,$withPso)
+    $flow=(Get-HeavyReport @(Read-SessionWindows $file $trace $true) $trace).pipelines
+    Assert-Stress ($flow.descartesDiretos -eq 0 -and $flow.descartesIndiretos -eq 1 -and $flow.pedidosAntecipados -eq 18 -and $flow.pedidosSemRespostaImediata -eq 1) 'Pedidos e descartes separados'
+    [IO.File]::WriteAllLines($file,($withPso -replace 'indirect_drops=1','indirect_drops=3'))
+    Assert-Stress ($null -eq (Get-HeavyReport @(Read-SessionWindows $file $trace $true) $trace).pipelines) 'Descartes indiretos excedem o total'
+    [IO.File]::WriteAllLines($file,$lines)
     $values.RemoveAt(601)
     [IO.File]::WriteAllLines($trace,$values)
     Assert-Stress ($null -eq (Get-HeavyReport $windows $trace).fpsUmPorCento) 'CSV encurtado entre leituras'

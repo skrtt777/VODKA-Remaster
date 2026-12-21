@@ -49,7 +49,7 @@ function Get-Forecast($hw,$cfg,[switch]$WithMods){
     }else{
         $samples=@()
         foreach($session in $hw.History){
-            if($session.config.pipelineMode -or $session.config.cardMiB -or $session.config.streamMiB){continue}
+            if($session.config.fsrVersion -or $session.config.pipelineMode -or $session.config.cardMiB -or $session.config.streamMiB){continue}
             if($session.config.frame_rate -notin 'default','1000'){continue}
             $weight=Measure-Load $session.config
             $sorted=@($session.fps|Sort-Object)
@@ -76,7 +76,9 @@ function Get-Forecast($hw,$cfg,[switch]$WithMods){
         $middle=[math]::Min($cpuLimit,$ref/$load)
         if($hw.RAM -gt 0 -and $hw.RAM -lt 16){$middle*=.75}
         $low=$middle*(1-$margin);$high=$middle*(1+$margin)
-        if($cfg.pipelineMode){$why+=' O modo sob demanda pode alterar o tempo das primeiras cenas.'}
+        if($cfg.fsrVersion){$why+=' A projeção não inclui diferenças de desempenho entre versões do FSR.'}
+        if($cfg.pipelineMode -eq 3){$why+=' No modo seletivo, algumas variações podem ser preparadas na primeira visita a uma área.'}
+        elseif($cfg.pipelineMode){$why+=' O modo sob demanda pode alterar o tempo das primeiras cenas.'}
         if($cfg.cardMiB -or $cfg.streamMiB){$why+=' Os limites manuais de memória não são modelados nesta projeção.'}
         $why+=' Simulação com resolução, escala, perfil de console, geração, núcleos, RAM e alguns ajustes de qualidade e mundo. Opções experimentais podem não ter efeito.'
     }

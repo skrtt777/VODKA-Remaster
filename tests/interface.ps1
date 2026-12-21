@@ -14,6 +14,7 @@ function SimulateClick($name){
     $b=$win.FindName($name)
     $b.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent,$b))
 }
+Check ($win.FindName('MouseY').IsEnabled -and !$win.FindName('MouseY').IsChecked -and $win.FindName('MouseYSense').Text -match 'olha para cima') 'Direção inicial do mouse'
 Check $script:profileInvalid 'Preferências corrompidas'
 $invalidPath=$false
 try{Save-GamePath "$PSScriptRoot\dummy.exe"}catch{$invalidPath=$true}
@@ -30,10 +31,18 @@ $win.UpdateLayout()
 $profiles=$win.FindName('Profiles')
 $profiles.ScrollToVerticalOffset([math]::Max([double]0,[double]($profiles.VerticalOffset-118)))
 $again=$win.FindName('PrepareRecheck')
+$driverTest=$win.FindName('PrepareDriver')
+$prepTest=$win.FindName('PrepareMode')
+Check (!$driverTest.IsChecked -and $driverTest.IsEnabled) 'Rever o driver é opcional'
+$driverTest.IsChecked=$true
+$prepTest.SelectedIndex=0
+Check (!$driverTest.IsChecked -and !$driverTest.IsEnabled) 'Modo rápido não testa o driver'
+$prepTest.SelectedIndex=1
+Check (!$driverTest.IsChecked -and $driverTest.IsEnabled) 'Modo equilibrado libera a verificação'
 Check (!$again.IsChecked -and $again.Foreground.ToString() -eq '#FFE2E1F8') 'Releitura opcional e legível'
 $note=$win.FindName('PrepareNote')
 $oldText=$note.Text
-$sample="scan_cache   reused=15 bytes=4294967296 indexed=15 refresh=false saved=true`ntiming       wall_ms=21056 scan_ms=5400 dedup_ms=120`nprepared     2800/2810 shaders (2700 cached, 100 newly translated, 2800 pipelines, 10 skipped)"
+$sample="scan_cache   reused=15 bytes=4294967296 indexed=15 refresh=false saved=true`npipeline_reuse same_run=1200 previous=0 state=cold`npipelines    1200 reused, 1600 created`ntiming       wall_ms=21056 scan_ms=5400 dedup_ms=120`nprepared     2800/2810 shaders (2700 cached, 100 newly translated, 2800 pipelines, 10 skipped)"
 $progress=Get-PreparationProgress $sample '' $true 0
 $note.Text="00:00:21   ·   $($progress.message)"
 $win.FindName('PrepareBar').Value=$progress.percent
@@ -92,11 +101,12 @@ Check ($ui.stage -eq 'Profiles') 'Atalho'
 Open-Page 'Pc'
 Capture 'pc'
 Check ($win.FindName('SessionOverview').Visibility -eq 'Collapsed') 'Sem partida'
+Check (!$win.FindName('PreviewReport').IsEnabled -and !$win.FindName('ReportPC').IsChecked) 'Sem partida não há prévia ou seleção opcional'
 $example=[pscustomobject]@{
     cargaAlta=[pscustomobject]@{janelas=32;segundos=162.7;janelasMaisDensas=7;desenhosMinimos=4800;fpsBaseDensos=35.32;fpsBaseMinimo=27.1;fpsUmPorCento=25.96;segundosDoLote=5.05;loteMaisLento=20;maiorIntervaloMs=143.75;acimaDe100ms=3;acimaDe50ms=15;janelasEmCompilacao=2;janelasComDescartes=1;desenhosDescartados=3}
     usoDeCPU=[pscustomobject]@{amostras=30;segundos=152.34;total=84.9;jogo=46.7;outros=38.2}
     memoriaDeVideo=[pscustomobject]@{amostras=30;picoMiB=6673;orcamentoNoPicoMiB=21840;menorOrcamentoMiB=21840;menorFolgaMiB=15167;maiorPercentual=30.6;pertoDoLimite=0;acimaDoLimite=0}
-    janelas=30;excluidas=15;gpu='Placa de teste';resolucao='1920x1080';console='series-s'
+    janelas=30;excluidas=15;gpu='NVIDIA GeForce RTX 4090';resolucao='1920x1080';console='series-s'
     primeiroPlano=30;segundoPlano=0;janelasComGeracao=30;quadrosGeradosConfirmados=5980
     duracaoSegundos=152.34;medianaFPS=39.74;medianaApresentados=78.9;medianaP99ms=32.17
     medianaP50ms=25;medianaP95ms=30;pausas50PorMinuto=1;pausas100PorMinuto=0
@@ -105,13 +115,47 @@ $example=[pscustomobject]@{
     ultimaEmJogo=@{scale_req='fsr';scale='fsr';fg='fsr';reflex='off';present_fps=78.8;base_fps=39.69;render='1280x720';output='1920x1080'}
 }
 Show-SessionOverview $example
+Check ($win.FindName('Privacy').Content -eq 'Privacidade' -and $win.FindName('Record').ToolTip -match 'diagnóstico') 'Acesso permanente ao aviso e alcance do CSV'
 Check ($win.FindName('MeasuredBase').Text -eq '39,74' -and $win.FindName('MeasuredOut').Text -eq '78,9' -and $win.FindName('MeasuredP99').Text -eq '32,17') 'Resumo da partida em português'
 Check ($win.FindName('SessionNotice').Visibility -eq 'Collapsed' -and $win.FindName('SessionReport').Visibility -eq 'Collapsed') 'Relatório inicial'
+Check ($win.FindName('SessionFG').Visibility -eq 'Collapsed') 'Ocultar contagem incompleta'
+$example|Add-Member -NotePropertyName geracaoMedida -NotePropertyValue ([pscustomobject]@{tecnologia='fsr';versao='3.1.6';extrasPorCem=92.4;quadrosBase=5000;quadrosGerados=4620})
+Show-SessionOverview $example
+Check ($win.FindName('SessionFG').Visibility -eq 'Visible' -and $win.FindName('SessionFG').Text -match 'FSR 3.1.6.*92,4 extras' -and $win.FindName('SessionNotice').Text -match '60 FPS') 'Resultado da geração com base baixa'
+$example.medianaFPS=60
+Show-SessionOverview $example
+Check ($win.FindName('SessionNotice').Text -notmatch '60 FPS') 'Aviso na base recomendada'
+$example.medianaFPS=39.74
+$example.geracaoMedida.tecnologia='dlss'
+Show-SessionOverview $example
+Check ($win.FindName('SessionNotice').Text -notmatch 'AMD') 'Recomendação exclusiva de FSR'
+$example.geracaoMedida=$null
+Show-SessionOverview $example
+Check ($win.FindName('SessionFG').Visibility -eq 'Collapsed' -and !$win.FindName('SessionFG').Text) 'Limpar a geração da sessão anterior'
 Check ($win.FindName('VideoMemory').Visibility -eq 'Visible' -and $win.FindName('VideoPeak').Text -match '6,52 GiB' -and $win.FindName('VideoFraction').Text -match '30,6%' -and [math]::Abs($win.FindName('VideoGauge').RenderTransform.ScaleX-0.306) -lt .001) 'Pico e orçamento da memória de vídeo'
 Check ($win.FindName('CpuLoad').Visibility -eq 'Visible' -and $win.FindName('CpuTotal').Text -match '84,9%' -and $win.FindName('CpuGame').Text -match '46,7%' -and $win.FindName('CpuOther').Text -match '38,2%') 'Tempo médio de CPU'
 Check ([math]::Abs($win.FindName('FreeTime').Width.Value-15.1) -lt .01) 'Folga de CPU'
 Check ($win.FindName('HeavyView').Visibility -eq 'Visible' -and $win.FindName('HeavyDense').Text -eq '35,32 FPS' -and $win.FindName('HeavySlow').Text -eq '25,96 FPS' -and $win.FindName('HeavyHint').Text -match 'com compilação') 'Estresse sem confundir FPS base com geração'
+$originalPC=$ui.pc
+$infoTeste=[pscustomobject]@{CPU='AMD Ryzen 5 5600';RAM=32.0;VRAM=24;Hz=144;Driver='1.2.3.4';GPU=$example.gpu;Summary=$example;Tests=@{};Details=@{usuario='segredo'};History=@()}
+$example|Add-Member -NotePropertyName driver -NotePropertyValue $infoTeste.Driver
+Show-Hardware $infoTeste
+Check ($win.FindName('PreviewReport').IsEnabled -and !$win.FindName('ReportPC').IsChecked) 'Prévia sem dados opcionais por padrão'
 Capture 'partida'
+SimulateClick 'PreviewReport'
+$jsonViewer=$win.FindName('PreviewJson')
+Check ($jsonViewer.IsReadOnly -and !$jsonViewer.IsUndoEnabled -and $jsonViewer.Text -ceq (ConvertTo-SessionJson $example) -and $jsonViewer.Text -notmatch 'pcAtual|segredo') 'Prévia fiel ao arquivo sem dados adicionais'
+Capture 'previa'
+$win.FindName('ReportPC').IsChecked=$true
+Check ($jsonViewer.Text -ceq (ConvertTo-SessionJson $example $infoTeste) -and $jsonViewer.Text -match 'pcAtual' -and $jsonViewer.Text -notmatch 'segredo' -and $win.FindName('PreviewHint').Text -match 'Desmarque') 'Inclusão opcional no conteúdo'
+$win.FindName('ReportPC').IsChecked=$false
+Check ($jsonViewer.Text -notmatch 'pcAtual|Ryzen|segredo' -and !$jsonViewer.CanUndo) 'Retirada integral dos opcionais'
+SimulateClick 'PreviewReport'
+Check (!$jsonViewer.Text -and $win.FindName('PreviewPanel').Visibility -eq 'Collapsed') 'Recolher limpa a prévia'
+$win.FindName('ReportPC').IsChecked=$true
+SimulateClick 'PreviewReport'
+Show-Hardware $originalPC
+Check (!$jsonViewer.Text -and !$win.FindName('ReportPC').IsChecked -and !$win.FindName('PreviewReport').IsEnabled) 'Troca de sessão limpa seleção e prévia'
 $example.cargaAlta.fpsUmPorCento=$null
 $example.cargaAlta.janelasEmCompilacao=0
 $example.cargaAlta.janelasComDescartes=0
@@ -170,8 +214,65 @@ Show-SessionOverview $null
 SimulateClick 'GuideTab'
 Check ($ui.stage -eq 'Guide' -and $win.FindName('GuidePreset').Text -match '1080p') 'Guia e recomendação'
 Capture 'guia'
+if($support.Generation -ne 1){
+    SimulateClick 'GuideUseFG'
+    $mix=Get-FormProfile
+    Check ($ui.stage -eq 'General' -and $mix.Generation -eq $support.Generation -and $mix.Resolution -eq 2 -and $mix.Frames -eq 0 -and $mix.Record -and $mix.SkipMods) 'Teste guiado de geração 2×'
+    if($support.OlderRtx){
+        Check ($brand.SelectedIndex -eq 0 -and $mix.Scale -eq 0 -and $mix.Generation -eq 6 -and $win.FindName('Generation').SelectedItem -match 'NVIDIA primeiro.*2×') 'NVIDIA em primeiro lugar'
+        Check (($mapping.Generation -join ',') -eq $(if($support.MultiTrial){'6,0,3,1,4,5'}else{'6,0,3,1'}) -and $win.FindName('Generation').Items[1] -match 'experimental') 'Geração 2× com opções manuais'
+        $cfg=Get-LaunchSettings $mix -BeforeInstall
+        Check ($cfg.LARP_UPSCALER -eq 'dlss' -and $cfg.LARP_FRAME_GENERATOR -eq 'default' -and $cfg.LARP_FRAME_GENERATION -eq '2x') 'DLSS mais geração automática enviados ao motor'
+        Update-Forecast
+        Check ($win.FindName('WithFG').Text -eq 'A confirmar') 'Não prometer duplicação em RTX antiga'
+        Capture 'rtx30'
+        $brand.SelectedIndex=2
+        Check ((Get-FormProfile).Generation -eq 6) 'Personalizado mantém geração automática'
+        Set-FormProfile $mix @{} 'custom'
+        Check ($brand.SelectedIndex -eq 0 -and (Get-FormProfile).Generation -eq 6) 'Reabrir perfil NVIDIA'
+        foreach($id in 0,3){
+            $mix.Generation=$id
+            Set-FormProfile $mix @{} 'custom'
+            $cfg=Get-LaunchSettings $mix -BeforeInstall
+            $preferred=if($id -eq 0){'dlss'}else{'fsr'}
+            Check ($brand.SelectedIndex -eq 0 -and (Get-FormProfile).Generation -eq $id -and $cfg.LARP_FRAME_GENERATOR -eq $preferred -and $cfg.LARP_FRAME_GENERATION -eq '2x') 'Gerador explícito preservado'
+        }
+    }
+    if($support.MultiTrial){
+        foreach($id in 4,5){
+            $mix.Generation=$id
+            Set-FormProfile $mix @{} 'custom'
+            $cfg=Get-LaunchSettings $mix -BeforeInstall
+            Check ($brand.SelectedIndex -eq 0 -and $win.FindName('Generation').SelectedItem -match 'Testar DLSS' -and (Get-FormProfile).Generation -eq $id) 'Teste claramente indicado'
+            Check ($cfg.LARP_FRAME_GENERATOR -eq 'dlss' -and $cfg.LARP_FRAME_GENERATION -eq "$($id-1)x") 'Pedido DLSS explícito'
+            Update-Forecast
+            Check ($win.FindName('WithFG').Text -eq 'A confirmar') 'Não prometer geração múltipla'
+        }
+        Capture 'multi'
+    }
+    SimulateClick 'GuideTab'
+}
 Check ($win.FindName('GuideTab').TranslatePoint([Windows.Point]::new($win.FindName('GuideTab').ActualWidth,0),$win.FindName('Motion')).X -lt 0) 'Sobreposição no cabeçalho'
+foreach($id in 'CityLight','CityDetail'){
+    SimulateClick $id
+    $preset=Get-FormProfile
+    $light=$id -eq 'CityLight'
+    Check ($preset.Frames -eq 0 -and $preset.Resolution -eq 2 -and $preset.SkipMods -and $preset.Record -and $preset.Generation -eq 1 -and !$preset.FsrVersion) 'Cidade sem mods em 1080p'
+    Check ((Get-OptValue 'texture_detail') -ceq 'near priority') 'Texturas próximas'
+    Check ((Get-OptValue 'draw_scale') -eq $(if($light){'60%'}else{'75%'}) -and (Get-OptValue 'traffic_density') -eq $(if($light){'45%'}else{'75%'}) -and (Get-OptValue 'crowd_density') -eq $(if($light){'50%'}else{'75%'})) 'Trânsito e distância'
+}
+if($support.FSR -and $script:graphics.GPU.Name -match 'Radeon'){
+    Check ($win.FindName('GuideCityRow').Visibility -eq 'Visible') 'Acesso rápido Radeon'
+    SimulateClick 'GuideCity'
+    Check ((Get-FormProfile).Scale -eq 6 -and $win.FindName('FsrRow').Visibility -eq 'Visible') 'FSR Qualidade para cidade'
+    $win.FindName('FsrVersion').SelectedIndex=1
+    Check ((Get-ExportProfile).profile.FsrVersion -eq 1) 'Exportar preferência'
+    Capture 'cidade'
+    $brand.SelectedIndex=0
+    Check ($win.FindName('FsrRow').Visibility -eq 'Collapsed') 'Ocultar FSR fora de imagem AMD'
+}
 SimulateClick 'GuideSafe'
+Check (!(Get-FormProfile).FsrVersion) 'Limpar preferência no modo seguro'
 Check ($ui.stage -eq 'General' -and (Get-FormProfile).Frames -eq 3 -and (Get-FormProfile).SkipMods) 'Guia e modo seguro'
 Open-Page 'Guide'
 SimulateClick 'GuideUse'
@@ -182,7 +283,25 @@ $win.UpdateLayout()
 Check ($ui.stage -eq 'Pc' -and $win.FindName('GraphicsNeural').Text -and $win.FindName('GraphicsAMD').Text) 'Recursos gráficos'
 Check ($win.FindName('Pc').VerticalOffset -gt 100) 'Posição dos recursos'
 Check ($ui.pc.GPU -eq $script:graphics.GPU.Name -and $ui.pc.Details['Placa gráfica'] -eq $ui.pc.GPU) 'Mesmo adaptador no guia e no histórico'
+Check (($win.FindName('RtxCard').Visibility -eq 'Visible') -eq [bool]$support.OlderRtx) 'Componente restrito à geração das RTX antigas'
+if($support.OlderRtx){
+    Check ($win.FindName('RtxAction').Tag -ceq 'download' -and $win.FindName('RtxStatus').Text -match 'terceiros') 'Opt-in do componente externo'
+    Check (!(Test-Path "$PSScriptRoot\Componentes") -and !$script:rtxTask.job) 'Nenhum download ao navegar'
+    Capture 'componente-rtx'
+}
 Capture 'recursos'
+$nvCard=$win.FindName('NvidiaProfileCard')
+$nvCheck=$win.FindName('NvidiaProfile')
+Check (($nvCard.Visibility -eq 'Visible') -eq ($script:graphics.GPU.Name -match '\bNVIDIA\b')) 'Ajuste de memória restrito a NVIDIA'
+if($nvCard.Visibility -eq 'Visible'){
+    Check ($nvCheck.IsChecked -and !(Test-Path "$PSScriptRoot\Componentes\NVIDIA\perfil.txt")) 'Apenas uma consulta ao abrir'
+    foreach($selected in $false,$true){
+        $nvCheck.IsChecked=$selected
+        SimulateClick 'NvidiaProfile'
+        Check ((Get-NvidiaProfileOption $PSScriptRoot) -ceq [string][int]$selected) 'Bloqueio de ajustes do driver'
+        Check (![IO.Directory]::Exists("$PSScriptRoot\Componentes\RTX")) 'Ajuste do driver não instala complementos'
+    }
+}
 SimulateClick 'PickGraphics'
 Check ($ui.stage -eq 'General') 'Ajustar gráficos'
 SimulateClick 'GuideTab'

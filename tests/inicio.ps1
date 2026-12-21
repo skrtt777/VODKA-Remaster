@@ -18,6 +18,25 @@ try{
     $opt=Get-LaunchSettings $o -BeforeInstall
     Check ($opt.LARP_SDL -eq '0' -and $opt.LARP_DS_TOUCHPAD -eq 'auto' -and $opt.LARP_DS_TRIGGERS -eq 'auto') 'Automático e fallback'
     Check ($opt.LARP_LAZY_PIPELINES -eq '0' -and $opt.LARP_LAZY_DRAWN_REPLAY -eq '0') 'Antecipado'
+    foreach($id in 0,1,2){
+        $o.FsrVersion=$id
+        $o.Scale=6
+        $o.Generation=3
+        $a=Get-LaunchSettings $o -BeforeInstall
+        Check ($a.REMASTER_FSR_IMAGE -ceq @('auto','4','3.1')[$id] -and $a.LARP_FRAME_GENERATOR -ceq 'fsr' -and $a.LARP_FRAME_GENERATION -ceq '2x') 'Versão só na imagem FSR'
+        $o.Scale=0
+        $a=Get-LaunchSettings $o -BeforeInstall
+        Check ($a.REMASTER_FSR_IMAGE -ceq 'auto' -and $a.LARP_UPSCALER -ceq 'dlss') 'DLL de imagem independente'
+    }
+    foreach($bad in -1,3,'1',$true){
+        $denied=$false
+        $o.FsrVersion=$bad
+        try{[void](Get-LaunchSettings $o -BeforeInstall)}catch{$denied=$true}
+        Check $denied 'Recusar seletor inválido'
+    }
+    $o.FsrVersion=0
+    $o.Scale=4
+    $o.Generation=1
     $o.PipelineMode=1
     $opt=Get-LaunchSettings $o -BeforeInstall
     Check ($opt.LARP_LAZY_PIPELINES -eq '1' -and $opt.LARP_LAZY_DRAWN_REPLAY -eq '0') 'Sob demanda'
@@ -31,9 +50,13 @@ try{
     Check ($opt.LARP_LAZY_PIPELINES -eq '1' -and $opt.LARP_LAZY_DRAWN_REPLAY -eq '1') 'Sob demanda e histórico'
     Check ($opt.LARP_SDL -eq '0' -and $opt.LARP_DS_TOUCHPAD -eq 'map' -and $opt.LARP_DS_TRIGGERS -eq 'off') 'Touchpad e gatilhos'
     Check ((Get-RunArguments $o) -match ' --console series-s --card-budget 7168 --stream-budget 4096$') 'Memória'
+    Check ($opt.REMASTER_QUAD_HISTORY -ceq '0') 'Histórico sob demanda independente do seletivo'
+    $o.PipelineMode=3
+    $opt=Get-LaunchSettings $o -BeforeInstall
+    Check ($opt.LARP_LAZY_PIPELINES -eq '0' -and $opt.LARP_LAZY_DRAWN_REPLAY -eq '0' -and $opt.REMASTER_QUAD_HISTORY -ceq '1') 'Preparação seletiva e base completa'
     $o=Get-SessionPlan safe 'AMD Radeon RX 7600' $base
     $opt=Get-LaunchSettings $o -BeforeInstall
-    Check ($opt.LARP_SDL -eq '0' -and $opt.LARP_DS_TOUCHPAD -eq 'off' -and !$o.PipelineMode -and (Get-RunArguments $o) -notmatch 'budget') 'Modo seguro'
+    Check ($opt.LARP_SDL -eq '0' -and $opt.LARP_DS_TOUCHPAD -eq 'off' -and !$o.PipelineMode -and $opt.REMASTER_QUAD_HISTORY -eq '0' -and (Get-RunArguments $o) -notmatch 'budget') 'Modo seguro'
     $o.CardBudget=1000
     $rejeitado=$false
     try{[void](Get-RunArguments $o)}catch{$rejeitado=$true}

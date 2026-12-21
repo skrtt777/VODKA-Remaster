@@ -28,6 +28,9 @@ try{
     foreach($f in $rows){Write-LocalText "$stage\$f" 'depois'}
     Start-LocalWrite $base $stage package $rows -WaitForOpen
     Check ((Resume-LocalWrite $base) -eq 'opening') 'Primeiro boot'
+    Defer-LocalOpen $base
+    Check ((Get-PendingWrite $base).state -eq 'checking') 'Sair no aviso deve adiar a conferência'
+    Check ((Resume-LocalWrite $base) -eq 'opening') 'Reabrir após sair no aviso deve reconferir e manter a atualização'
     Check ((Resume-LocalWrite $base) -eq 'restored') 'Boot interrompido'
     Check (([IO.File]::ReadAllText("$base\versao.txt")) -eq 'antes' -and ![IO.File]::Exists("$base\Graficos.ps1")) 'Versão antiga'
     foreach($f in $rows){Write-LocalText "$stage\$f" 'depois'}

@@ -39,6 +39,8 @@ $timerTest.Add_Tick({
                 $win.FindName('PipelineMode').SelectedIndex=2
                 $selected=Get-FormProfile
                 if($selected.PipelineMode -ne 2){throw 'Carregamento sob demanda'}
+                $win.FindName('PipelineMode').SelectedIndex=3
+                if((Get-FormProfile).PipelineMode -ne 3){throw 'Carregamento seletivo'}
                 $pad=Get-InputSettings $selected $runner
                 if($pad.LARP_DS_TOUCHPAD -ne 'split' -or $pad.LARP_DS_TRIGGERS -ne 'off' -or $pad.LARP_SDL -ne '0'){throw 'Controles e fallback sem SDL3'}
                 if((Get-RunArguments $selected) -notmatch ' --card-budget 7168 --stream-budget 4096$'){throw 'Limites de memória'}

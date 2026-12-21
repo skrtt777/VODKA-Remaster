@@ -24,25 +24,53 @@ try{
     $r=Get-GraphicsSupport $nv $root
     Check ($r.FSR -and $r.DLSSFG -and !$r.Multi -and !$r.AntiLag -and $r.Generation -eq 0 -and $r.Hint -match 'DLSS 2×') 'Guia RTX 4090'
     $r=Get-GraphicsSupport 'NVIDIA GeForce RTX 3060' $root
-    Check ($r.DLSS -and !$r.DLSSFG -and $r.FSRFG -and $r.Hint -match 'Personalizado') 'Perfil misto em RTX 30'
+    Check ($r.DLSS -and !$r.DLSSFG -and $r.FSRFG -and $r.Hint -match 'DLSS.*FSR 2×' -and $r.Hint -notmatch 'Personalizado') 'Perfil misto em RTX 30'
+    foreach($model in 'NVIDIA GeForce RTX 3050','NVIDIA GeForce RTX 3060 Ti','NVIDIA GeForce RTX 3070 Laptop GPU','NVIDIA GeForce RTX3080 Ti','NVIDIA GeForce RTX 3090 Ti','NVIDIA GeForce RTX 2060'){
+        $r=Get-GraphicsSupport $model $root
+        $canTrial=$model -notmatch '2060'
+        $ids=if($canTrial){'6,0,3,1,4,5'}else{'6,0,3,1'}
+        Check ($r.MultiTrial -eq $canTrial -and !$r.Multi) 'Distinguir teste de suporte nativo'
+        Check ($r.OlderRtx -and $r.TrialFG -and $r.AutoFG -and $r.Generation -eq 6 -and $r.FSRFG -and !$r.DLSSFG -and ((Get-NvidiaGenerators $r) -join ',') -eq $ids) "FSR 2× no seletor NVIDIA de $model"
+        $mix=Get-SessionPlan fg $model $root
+        Check ($mix.Generation -eq 6 -and $mix.Scale -eq 0 -and $mix.Frames -eq 0 -and !(Get-GraphicsIssue $mix $model @{} $root)) 'Teste misto sem limite'
+        Check (!(Get-GraphicsIssue @{Generation=2;Scale=0} $model @{frame_generation='2x';frame_generator='dlss'} $root)) 'Manter pedido de DLSS 2×'
+        Check (Get-GraphicsIssue @{Generation=2;Scale=0} $model @{frame_generation='4x';frame_generator='default'} $root) 'Automático não libera 4×'
+        Check ((!(Get-GraphicsIssue @{Generation=4;Scale=0} $model @{} $root)) -eq $canTrial) 'Limitar teste de geração múltipla'
+        Check (Get-GraphicsIssue @{Generation=5;Scale=6} $model @{} $root) 'Imagem FSR não ativa teste DLSS múltiplo'
+        Check (Get-GraphicsIssue @{Generation=6;Scale=4} $model @{} $root) 'Geração automática exige imagem'
+        Check (!(Get-GraphicsIssue @{Generation=3;Scale=0} $model @{} $root)) 'Continuar permitindo FSR 2× explícito'
+        Check (Get-GraphicsIssue @{Generation=2;Scale=0} $model @{frame_generation='3x';frame_generator='fsr'} $root) 'Geração FSR limitada a 2×'
+    }
+    Check (Get-GraphicsIssue @{Generation=6;Scale=6} $amd @{} $root) 'Modo NVIDIA não deve ser importado em Radeon'
+    Check (!(Test-OlderGeForce 'NVIDIA RTX 3000 Ada Generation') -and !(Test-OlderGeForce 'NVIDIA RTX A3000') -and !(Test-OlderGeForce 'AMD Radeon RX 7600') -and !(Test-OlderGeForce 'NVIDIA GeForce RTX 30900')) 'Não confundir outras placas'
+    Check (((Get-NvidiaGenerators (Get-GraphicsSupport $nv $root)) -join ',') -eq '0,1,3,4,5') 'RTX 40 oferece DLSS, FSR e testes'
+    Check (((Get-NvidiaGenerators (Get-GraphicsSupport 'NVIDIA GeForce RTX 5090' $root)) -join ',') -eq '0,1,4,5,3') 'RTX 50 preserva geração múltipla'
     Check ((Get-GraphicsSupport 'NVIDIA GeForce RTX 5090' $root).Multi) 'Geração múltipla em RTX 50'
     Check ((Get-GraphicsSupport '' $root).Generation -eq 1) 'Sem diagnóstico de placa'
     $part="$root\runtime\streamline\sl.common.dll"
     [IO.File]::Move($part,"$part.off")
     $r=Get-GraphicsSupport $nv $root
     Check (!$r.DLSSFG -and $r.Generation -eq 3 -and (Get-SessionPlan fg $nv $root).Generation -eq 3) 'Streamline incompleto'
+    $missing=Get-GraphicsSupport 'NVIDIA GeForce RTX 3060' $root
+    Check (!$missing.TrialFG -and !$missing.AutoFG -and $missing.Generation -eq 3 -and ((Get-NvidiaGenerators $missing) -join ',') -eq '3,1') 'Sem Streamline, oferecer FSR explícito'
+    Check (Get-GraphicsIssue @{Scale=0;Generation=6} 'NVIDIA GeForce RTX 3060' @{} $root) 'Sem Streamline, não prometer seleção automática'
     [IO.File]::Move("$part.off",$part)
     $fg=Get-SessionPlan fg $nv $root
     Check (!(Get-GraphicsIssue $fg $nv @{} $root)) 'DLSS FG'
     Check (Get-GraphicsIssue $fg $amd @{} $root) 'DLSS em Radeon'
-    Check (Get-GraphicsIssue $fg 'NVIDIA GeForce RTX 3060' @{} $root) 'FG em RTX 3060'
+    Check (!(Get-GraphicsIssue $fg 'NVIDIA GeForce RTX 3060' @{} $root)) 'DLSS 2× experimental em RTX 3060'
     $fg.Generation=5
-    Check (Get-GraphicsIssue $fg $nv @{} $root) '4× em RTX 40'
+    Check (!(Get-GraphicsIssue $fg $nv @{} $root) -and (Get-GraphicsSupport $nv $root).MultiTrial) 'Pedido experimental em RTX 40'
+    foreach($id in 'NVIDIA RTX 3000 Ada Generation','NVIDIA RTX 4000','NVIDIA RTX A3000','NVIDIA GeForce RTX 40900','AMD Radeon RX 7600','NVIDIA RTX 2060',''){
+        Check (!(Test-DimasMultiTrial $id) -and (Get-GraphicsIssue $fg $id @{} $root)) "Teste indevido em $id"
+    }
     Check (!(Get-GraphicsIssue $fg 'NVIDIA GeForce RTX 5090' @{} $root)) '4× em RTX 50'
     $o=Get-SessionPlan fg $amd $root
     Check ($o.Scale -eq 6 -and $o.Generation -eq 3 -and !(Get-GraphicsIssue $o $amd @{} $root)) 'FSR FG'
     [IO.File]::Delete("$root\AMD\amd_fidelityfx_framegeneration_dx12.dll")
     Check (Get-GraphicsIssue $o $amd @{} $root) 'FG ausente'
+    $noDll=Get-GraphicsSupport 'NVIDIA GeForce RTX 3060' $root
+    Check ($noDll.Generation -eq 0 -and !$noDll.AutoFG -and ((Get-NvidiaGenerators $noDll) -join ',') -eq '0,1,4,5') 'Sem componente FSR, apenas testes DLSS explícitos'
     $r=Get-GraphicsSupport $amd $root
     Check (!$r.FSRFG -and $r.FSR -and $r.Generation -eq 1 -and $r.Hint -match 'desligada') 'Não sugerir FSR FG incompleto'
     $denied=$false
@@ -91,6 +119,7 @@ DIMAS_GPU_V1 scale=fsr scale_ver=4.1.2 fg=fsr fg_ver=3.1.5 reflex=off base_fps=4
     $pc=[pscustomobject]@{CPU='AMD Ryzen 5 5600';Cores=6;Threads=[uint32]12;RAM=32.0;VRAM=8.0;Hz=144;Build=26300;GPU=$amd;Driver='1.2.3.4';Details=@{bios='segredo';user='nome'}}
     Export-SessionSummary $summary "$root\com-pc.json" -Machine $pc
     $with=[IO.File]::ReadAllText("$root\com-pc.json")
+    Check ($with -ceq (ConvertTo-SessionJson $summary $pc)) 'Prévia diferente do arquivo com PC'
     $parsed=$with|ConvertFrom-Json
     Check ($parsed.pcAtual.nucleos -eq 6 -and $parsed.pcAtual.threads -eq 12 -and $parsed.pcAtual.monitorHz -eq 144 -and $with -notmatch 'segredo|nome|bios') 'Campos opcionais'
     $pc.CPU='C:\segredo'
@@ -100,6 +129,7 @@ DIMAS_GPU_V1 scale=fsr scale_ver=4.1.2 fg=fsr fg_ver=3.1.5 reflex=off base_fps=4
     Export-SessionSummary $summary "$root\antigo.json" -Machine $pc
     Check ([IO.File]::ReadAllText("$root\antigo.json") -notmatch 'pcAtual') 'PC de outra sessão'
     Export-SessionSummary $summary "$root\export.json"
+    Check ([IO.File]::ReadAllText("$root\export.json") -ceq (ConvertTo-SessionJson $summary)) 'Prévia diferente do arquivo padrão'
     Check ([IO.File]::ReadAllText("$root\export.json") -notmatch 'pcAtual') 'Exportação padrão após consentimento anterior'
     Check ((Get-Content "$root\export.json" -Raw) -notmatch 'segredo|luid=|C:\\') 'Dados privados'
     'Perfis, troca de GPU, dependências, diagnóstico e privacidade OK'

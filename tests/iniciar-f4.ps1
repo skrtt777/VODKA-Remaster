@@ -19,6 +19,16 @@ function Start-LocalTest($exe,$arguments,$dir){
     }
     [Diagnostics.Process]::Start($info)
 }
+function Read-StartupLog([string]$path,[long]$offset){
+    # ReadAllText abre com FileShare.Read. Em uma consulta que coincide com
+    # a abertura de AppendAllText, o próprio teste impedia o F4 de escrever.
+    $file=[IO.File]::Open($path,'Open','Read',([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+    try{
+        [void]$file.Seek($offset,[IO.SeekOrigin]::Begin)
+        $reader=[IO.StreamReader]::new($file,[Text.Encoding]::UTF8,$true)
+        try{return $reader.ReadToEnd()}finally{$reader.Dispose()}
+    }finally{$file.Dispose()}
+}
 function Check-Startup([bool]$wrong,[int]$code=0){
     $nonce='Local\DV-F4-'+[guid]::NewGuid().ToString('N')
     $exit=[Threading.EventWaitHandle]::new($false,'ManualReset',$nonce)
@@ -29,6 +39,14 @@ function Check-Startup([bool]$wrong,[int]$code=0){
         $target="$work\resultados\$id"
         [IO.File]::WriteAllText("$target.pending",'Aguardando')
         $engine=Start-LocalTest "$origin\vodka.exe" "$nonce $code" $origin
+        # O Windows pode reutilizar o PID de uma rodada anterior. O teste
+        # só confirma mensagens escritas desde o início DESTA tentativa.
+        $log=[IO.FileInfo]::new("$work\painel.log")
+        if(!$wrong -and !$log.Exists){
+            [IO.File]::AppendAllText($log.FullName,"Teste de PID reutilizado • Monitorando Dimas Vodka $($engine.Id)`r`n")
+            $log.Refresh()
+        }
+        $offset=if($log.Exists){$log.Length}else{0}
         $panel=Start-LocalTest "$work\Painel.exe" "$($engine.Id) 0 $id" $work
         if($wrong){
             if(!$panel.WaitForExit(4000) -or $panel.ExitCode -ne 2 -or [IO.File]::Exists("$target.exit")){throw 'Outra instalação aceita.'}
@@ -39,13 +57,14 @@ function Check-Startup([bool]$wrong,[int]$code=0){
         while($clock.ElapsedMilliseconds -lt 6000){
             if($panel.WaitForExit(40)){break}
             if([IO.File]::Exists("$work\painel.log")){
-                try{$started=[IO.File]::ReadAllText("$work\painel.log").Contains("Monitorando Dimas Vodka $($engine.Id)"+[Environment]::NewLine)}catch [IO.IOException]{continue}
+                try{$started=(Read-StartupLog "$work\painel.log" $offset).Contains("Monitorando Dimas Vodka $($engine.Id)"+[Environment]::NewLine)}catch [IO.IOException]{continue}
                 if($started){break}
             }
         }
         if(!$started -or $panel.HasExited -or $engine.HasExited){
             if(Test-Path "$work\painel.log"){Get-Content "$work\painel.log" -Tail 3 -Encoding UTF8}
-            throw 'O F4 não iniciou com o motor de teste.'
+            $status=if($panel.HasExited){"código $($panel.ExitCode)"}else{'em execução'}
+            throw "O F4 não confirmou a abertura. Motor $($engine.Id), painel $status, registro encontrado $started."
         }
     }finally{
         [void]$exit.Set()
@@ -53,8 +72,14 @@ function Check-Startup([bool]$wrong,[int]$code=0){
         if($engine -and !$engine.WaitForExit(5000)){throw 'O processo de teste não encerrou.'}
         if($panel -and !$panel.WaitForExit(5000)){throw 'O F4 permaneceu aberto após a saída.'}
     }
+    if(![IO.File]::Exists("$target.exit")){
+        if(Test-Path "$work\painel.log"){Get-Content "$work\painel.log" -Tail 5 -Encoding UTF8}
+        throw "Partida $id sem confirmação. Código do motor $($engine.ExitCode), F4 $($panel.ExitCode), PID $($engine.Id)."
+    }
     if([IO.File]::ReadAllText("$target.exit") -cne [string]$code){throw 'Status de saída incorreto.'}
     if($engine.ExitCode -ne $code -or $panel.ExitCode -ne 0){throw 'Falha no encerramento do processo de teste.'}
+    $engine.Dispose()
+    $panel.Dispose()
 }
 try{
     foreach($path in $work,$cfg,"$work\outra","$work\Mods","$work\resultados"){[void][IO.Directory]::CreateDirectory($path)}

@@ -95,6 +95,12 @@ def heavy_report(file,trace,required=True):
                 selected.sort(reverse=True)
                 low=round(1e6*top/sum(selected[:top]),2)
                 peak=selected[0]/1000
+    flow=None
+    if all(r['pipeline'] is not None for r in rows):
+        indirect,early,unfinished=(sum(v) for v in zip(*(r['pipeline'] for r in rows)))
+        flow=dict(descartesDiretos=sum(r['dropped'] for r in rows)-indirect,
+                  descartesIndiretos=indirect,pedidosAntecipados=early,
+                  pedidosSemRespostaImediata=unfinished)
     return dict(janelas=len(rows),segundos=round(sum(r['ms'] for r in rows)/1000,2),
                 intervalos=total,janelasMaisDensas=len(busy),
                 desenhosMinimos=round(busy[-1]['avg_draws'],2),desenhosNoPico=round(busy[0]['avg_draws'],2),
@@ -105,7 +111,7 @@ def heavy_report(file,trace,required=True):
                 janelasEmCompilacao=sum(r['making']>0 for r in rows),
                 janelasComDescartes=sum(r['dropped']>0 for r in rows),
                 picoEmCompilacao=max(r['making'] for r in rows),
-                desenhosDescartados=sum(r['dropped'] for r in rows))
+                desenhosDescartados=sum(r['dropped'] for r in rows),pipelines=flow)
 
 def tracked_campaign(trace):
     if not trace:
@@ -155,10 +161,14 @@ def batches(file,trace=None,required=False,*,foreground=True,stress=False):
             out=d.get('present_fps','unknown')
             shown=float(out) if re.fullmatch(r'\d{1,8}(\.\d+)?',out) else None
             extra=d.get('generated','')
+            parts=[d.get(key,'') for key in ('indirect_drops','early_pso','unfinished_pso')]
+            pipeline=None
+            if all(re.fullmatch(r'[0-9]{1,9}',value) for value in parts) and int(parts[0])<=dropped:
+                pipeline=tuple(map(int,parts))
             rows.append(dict(batch=batch,fps=fps,p50=p50,p95=p95,p99=p99,draws=draws,ms=ms,
                              shown=shown,over50=over50,over100=over100,frames=frames,
                              memory=video_reading(d),cpu=cpu_reading(d),
-                             avg_draws=avg_draws,making=making,dropped=dropped,
+                             avg_draws=avg_draws,making=making,dropped=dropped,pipeline=pipeline,
                              generated=int(extra) if re.fullmatch(r'[0-9]{1,9}',extra) else None))
         except (KeyError,TypeError,ValueError):continue
     return rows
@@ -290,9 +300,9 @@ def main():
     if (root/'ultima.txt').exists() and (root/'jogo.log').exists():files[(root/'ultima.txt').read_text().strip()]=root/'jogo.log'
     body=['''<!DOCTYPE html><meta charset="utf-8"><title>Remaster • Desempenho</title>
 <style>body{background:#10121c;color:#eef1fa;font:16px/1.55 Segoe UI,sans-serif;margin:5% auto;width:90%;max-width:960px}article{background:#1d2236;padding:18px 26px;margin:18px 0;border-radius:12px}b,h2{color:#82eddb}small,p{color:#bcc7df}strong{font-size:23px;margin-right:24px}</style>
-<b>DIMAS VODKA &nbsp; / &nbsp; 0.9.2 RC</b><h1>Comparação de sessões</h1>
+<b>DIMAS VODKA &nbsp; / &nbsp; 1.0.0 RC</b><h1>Comparação de sessões</h1>
 <p>0 Referência · 1 CPU local · 2 Automático · 3 Envio antecipado</p>
-<p>Medianas de janelas de 4 a 6,5 segundos com pelo menos 3 mil chamadas de desenho em cada amostra por quadro, sem pipelines em construção ou descartes por falta de pipeline. A seleção reduz a influência de menus, mas não identifica a cena. Compare o mesmo trajeto e as mesmas opções. FPS renderizados excluem quadros gerados. Quando o motor informa o foco, só usamos janelas inteiras em primeiro plano. Os registros antigos sem janelas sincronizadas ficam fora das medianas.</p>''']
+<p>Medianas de janelas de 4 a 6,5 segundos com pelo menos 3 mil chamadas de desenho em cada amostra por quadro, sem pipelines em construção ou chamadas descartadas. A seleção reduz a influência de menus, mas não identifica a cena. Compare o mesmo trajeto e as mesmas opções. FPS renderizados excluem quadros gerados. Quando o motor informa o foco, só usamos janelas inteiras em primeiro plano. Os registros antigos sem janelas sincronizadas ficam fora das medianas.</p>''']
     for tag,path in sorted(files.items(),reverse=True):
         if not re.fullmatch(r'\d{8}-\d{6}-\d{3}-modo[0-3]',tag):continue
         trace=data/(tag+'.csv')

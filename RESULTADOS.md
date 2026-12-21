@@ -2,6 +2,73 @@
 
 [Guia para testar na RX 7600](VALIDACAO.md) · [Roteiro da 1.0](ROADMAP.md) · [Voltar ao painel](README.md)
 
+## Escolha do gerador nas RTX
+
+Na preparação da 1.0.0 RC, testamos o pedido **NVIDIA primeiro** em uma RTX 4090. Para simular a indisponibilidade de DLSS-G, duas partidas receberam uma pasta vazia como origem do Streamline, sem mover ou alterar bibliotecas do usuário. As três partidas mantiveram DLSS Qualidade para reconstruir a imagem de 1280 × 720 para 1920 × 1080, com o perfil Series S.
+
+| Pedido | Streamline | Gerador observado | Tempo aceito | Quadros base | Extras por 100 | FPS base | Saída do motor |
+|---|---|---|---:|---:|---:|---:|---:|
+| NVIDIA primeiro | Disponível | DLSS-G | 434,96 s | 19.519 | 100 | 46,115 | 92,225 |
+| NVIDIA primeiro | Ausente | FSR 3.1.6 | 309,45 s | 11.872 | 79,8 | 39,93 | 71,92 |
+| Só DLSS 2× | Ausente | Nenhum | 198,02 s | 6.550 | 0 | 32,63 | 32,63 |
+
+O primeiro teste registrou 19.519 quadros adicionais e ativou Reflex. O segundo registrou 9.473 adicionais. O terceiro registrou indisponibilidade da geração solicitada e zero quadro extra. A versão exata da biblioteca NVIDIA em uso não foi informada pelo provedor. O ensaio foi feito sem a camada opcional para RTX 20 e 30. Nessas placas, a presença dos componentes e a aceitação do recurso pelo driver ainda precisam de confirmação física.
+
+O número de extras usa as somas de quadros nas janelas aceitas. Os FPS são medianas das taxas de cada janela. O motor mede as apresentações que solicitou. A composição do Windows e a atualização do monitor também influenciam o que aparece na tela. A carga de CPU dos outros programas variou bastante e a terceira partida incluiu preparação de shaders novos. Use a tabela para verificar a escolha do gerador. Para comparar velocidade, repita o mesmo percurso com a mesma carga de fundo.
+
+### Pedido e saída medidos
+
+Na releitura das três partidas, o painel encontrou 86 intervalos válidos com DLSS-G, 61 com FSR e 39 com o gerador indisponível. O fator medido foi 2,00× no primeiro caso e 1,80× no segundo. No terceiro não houve contagem positiva para confirmar FG. A maior capacidade informada pelo Streamline durante geração confirmada na RTX 4090 foi um quadro extra por quadro de base. Os pedidos manuais de 3× e 4× na linha RTX 30 e 40 precisam de verificação específica.
+
+## Carregamento seletivo e cenas com geometria densa
+
+Ensaios de desenvolvimento na RTX 4090 com Series X, 1440p, DLSS Qualidade, Reflex e sem FG. O modo seletivo mantém as 83.529 preparações de base e usa o histórico para escolher variações de geometria. Em uma partida, preparou 2.480 das 11.683 variações possíveis e adiou 9.203. A fila inicial passou de 95.212 para 86.009 itens. Foram usadas cópias de um cache parcial, sem os índices de aquecimento.
+
+| Execução | Modo | Fila pronta | Primeira amostra válida | Descartes nos primeiros 120 s |
+|---|---|---:|---:|---:|
+| 1 | Seletivo | 124,54 s | 150,89 s | 26 |
+| 2 | Padrão | 150,61 s | 176,11 s | 7 |
+
+A primeira execução teve mais chamadas de desenho descartadas. Com o sistema aquecido, a fila ficou pronta em 52,18 s no padrão e 40,13 s no seletivo, mas houve perda de foco. Essas passagens não servem para estimar ganho de FPS. O modo padrão permanece antecipado. **Perfis → Carregamento ao iniciar a partida → Seletivo** permite comparar o custo no seu PC. Volte ao padrão se aparecerem pausas ou falhas visuais.
+
+Em outro trajeto, a carga chegou a 9.406 chamadas de desenho por quadro. Restringir tradutores aos núcleos de desempenho não melhorou o resultado em dez pares de intervalos comparáveis. A taxa observada caiu de 46,43 para 42,43 FPS e o P99 subiu de 29,63 para 36,64 ms. Em dois testes adicionais, esperar por uma etapa de geometria não entregou nenhuma das 12 preparações a tempo. Descartamos as duas mudanças. Esses números são dos ensaios de desenvolvimento e não medem o pacote final em Radeon.
+
+## Preparação de pipelines na 1.0.0 RC
+
+Após a primeira busca da versão, repetimos oito preparações completas no perfil Series S, em Windows 11, Core i9-14900K, 32 GiB de RAM, RTX 4090 e driver 621.47. O motor usou seis tarefas em todas as passagens. Com **Repetir verificações no driver** ligado, o motor pediu uma criação para cada candidato aceito. No modo normal, ele pôde aproveitar um resultado já confirmado para o mesmo estágio, código e recursos dentro da própria execução. O teste de prontidão do cache do driver não autorizou pular nenhuma etapa com base em outra execução.
+
+| Passagem | Repetir verificações | Desde a abertura | Dentro do motor | Verificações evitadas | Criações solicitadas |
+|---|---|---:|---:|---:|---:|
+| A | Sim | 21,83 s | 15,783 s | 0 | 25.758 |
+| B | Não | 15,02 s | 9,267 s | 9.117 | 16.641 |
+| C | Não | 15,53 s | 9,640 s | 9.096 | 16.662 |
+| D | Sim | 18,45 s | 12,643 s | 0 | 25.758 |
+| E | Não | 15,97 s | 10,188 s | 9.103 | 16.655 |
+| F | Sim | 19,09 s | 13,354 s | 0 | 25.758 |
+| G | Sim | 17,91 s | 11,906 s | 0 | 25.758 |
+| H | Não | 16,12 s | 10,406 s | 9.079 | 16.679 |
+
+A média desde a abertura caiu de **19,32 s para 15,66 s**, cerca de **19%**. A etapa dentro do motor caiu de 13,42 s para 9,88 s em média. Houve cerca de 35% menos criações. Duas tarefas ainda podem enviar o mesmo trabalho se a primeira não tiver terminado. Assim nenhuma depende de uma verificação em curso.
+
+Cada passagem confirmou 25.758 dos 25.985 candidatos, com 25.752 acertos no cache de tradução, zero traduções novas, oito verificações de integridade e 59 arquivos sem shaders dispensados pelo índice. Foram ignorados 198 contêineres sem um programa aceito e 29 sem DXIL. O tempo mede a preparação repetida pelo painel com cache local. O primeiro preparo, o carregamento da campanha e o FPS exigem medições separadas.
+
+## Ritmo do FSR na 1.0.0 RC
+
+Testamos o gerador FSR 2× junto de DLSS Qualidade, no Series S em 1080p e sem Reflex, usando a mesma RTX 4090. A cada par de quadros, o motor agenda quando deve apresentar a imagem que ficou na fila. Agora a espera tem uma etapa final de até 2 ms. A tarefa libera o bloqueio antes de dormir e, ao acordar, confere se a imagem ainda vale. Assim a mudança de tamanho, uma troca de gerador ou a própria partida podem ter resolvido a fila nesse intervalo.
+
+A medição compara a hora agendada com a entrada na chamada de apresentação do DXGI. O valor é o atraso médio dessa chamada em cada passagem. O teste não mede a latência do controle nem o instante de exibição no monitor.
+
+| Passagem em ordem | Espera | Pares medidos | Atraso médio | Acima de 2 ms | FPS base | Saída do motor | P99 base global | Quadros acima de 50 ms |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | Nova | 13.510 | 0,730 ms | 1,13% | 46,86 | 87,58 | 33,99 ms | 1 |
+| 2 | Anterior | 13.134 | 1,056 ms | 4,00% | 47,68 | 87,33 | 33,14 ms | 1 |
+| 3 | Anterior | 13.274 | 1,079 ms | 4,05% | 46,25 | 85,22 | 33,15 ms | 0 |
+| 4 | Nova | 13.573 | 0,727 ms | 0,94% | 46,36 | 87,22 | 33,43 ms | 3 |
+
+Usamos os lotes inteiros entre 150 e 490 s de cada abertura, cerca de 333 s por passagem. Dividimos os 340 s em 17 trechos de 20 s e comparamos as duas repetições de cada modo no mesmo trecho. Em sete trechos, a diferença entre a maior e a menor mediana de desenhos por quadro ficou em até 8% e a carga externa de CPU variou até seis pontos percentuais entre as quatro passagens.
+
+Nesses sete trechos, a mediana dos atrasos médios caiu de **1,080 para 0,727 ms** e a fração acima de 2 ms passou de **4,36% para 1,04%**. A direção da melhora nos dois indicadores foi a mesma nos 17 trechos. Nos sete comparáveis, a mediana do FPS base passou de 46,71 para 46,26 e a saída do motor de 84,17 para 86,17. Ainda houve pausas longas. O resultado apoia o ajuste de ritmo e não permite prever ganho de FPS na Radeon.
+
 ## Preparação repetida na 0.9.2 RC
 
 Com a mesma RTX 4090, driver 621.47 e perfil Series S, foram feitas quatro preparações completas seguidas com seis tarefas de compilação. As traduções já estavam em cache. Nas passagens A e D a opção **Reler todos os arquivos** estava ligada. B e C reutilizaram o índice construído em A. Os números vêm de uma instalação de teste em NTFS e não representam a primeira compilação.

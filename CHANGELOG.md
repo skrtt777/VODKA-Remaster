@@ -2,6 +2,25 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.0 RC • canal beta
+
+- **Cidade leve e Cidade detalhada** ajustam trânsito, pedestres, distância e prioridade de texturas próximas. As duas partem de 1080p, sem FG e sem mods.
+- **Imagem FSR** aceita seleção automática ou preferência por 4 ou 3.1. O motor consulta as versões oferecidas para o dispositivo.
+- **Testes DLSS 3× e 4×** nas RTX 30 e 40 respeitam o limite do driver. O relatório compara o pedido com a contagem de quadros e informa o maior limite observado quando há dados suficientes.
+- **Atualização da 0.5.9** no canal principal corrige o mouse e mantém o motor anterior.
+
+
+- **Mouse** começa com o movimento vertical normal. É possível inverter em Geral ou na aba Câmera do F4. A correção automática preserva os arquivos de controles personalizados.
+
+- **Diagnóstico e privacidade** aparece antes da instalação e na primeira abertura após a atualização de versões anteriores. Confira os dados locais e as consultas ao GitHub em **Meu PC → Privacidade**. Em **Ver prévia**, você pode conferir o resumo com e sem os dados opcionais antes de salvar.
+- **RTX 30 e 20** recebem **NVIDIA primeiro** no painel e no F4. O motor consulta o Streamline para DLSS-G 2× e pode usar FSR se necessário. Há testes separados para cada gerador e um componente de terceiros opcional para a campanha local. [Leia os limites antes de ativar](README.md#geração-de-quadros-nas-rtx-30). Na Radeon o perfil mantém FSR.
+- Em **Meu PC → Recursos da placa**, é possível impedir que o motor altere o perfil local de memória de shaders na NVIDIA. A opção preserva configurações já aplicadas no driver.
+- **Meu PC** informa quantos quadros extras o motor gerou a cada 100 quadros de base quando há contagens completas em primeiro plano. Com FSR abaixo de 60 FPS de base, o painel sugere comparar a resposta dos comandos com a geração desligada.
+- **Perfis** traz o carregamento **Seletivo** para testar o adiamento de variações de geometria. O padrão continua antecipado. **Meu PC → Última partida → Detalhes** informa o tempo da fila inicial, as traduções novas e as falhas de gravação no cache.
+- **Preparar shaders** compara estágio, código de saída e informações de uso dos recursos antes de reutilizar um teste de pipeline. A opção **Repetir verificações no driver** permite conferir todos os candidatos compatíveis. Em [oito testes com cache na RTX 4090](RESULTADOS.md#preparação-de-pipelines-na-100-rc), a duração média caiu de 19,32 s para 15,66 s.
+- O FSR 2× ajusta a espera entre os quadros. Em [quatro passagens na RTX 4090](RESULTADOS.md#ritmo-do-fsr-na-100-rc), a chamada de apresentação chegou mais perto da hora prevista pelo motor.
+- **Carga alta** inclui os descartes de comandos indiretos no total. A tela de detalhes separa os dois tipos e informa os pedidos de pipeline ainda sem resposta no momento de desenhar. Os registros anteriores não possuem essa separação.
+
 ## 0.9.2 RC • canal beta
 
 - **Preparar shaders** evita reler arquivos grandes do NTFS sem shaders quando continuam iguais. **Reler todos os arquivos** permite uma conferência completa. O painel separa tempo de busca, volume de leitura evitada e uso do cache.

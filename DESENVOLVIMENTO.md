@@ -32,6 +32,7 @@ python -B -X utf8 teste_metricas.py
 .\tests\recuperacao.ps1
 .\tests\inicio.ps1
 .\tests\graficos.ps1
+.\tests\rtx.ps1
 .\tests\desempenho.ps1
 .\tests\memoria.ps1
 .\tests\carga.ps1
@@ -57,23 +58,37 @@ Use `Arquivos/runtime` do ZIP obtido com `--fontes` como origem de `runtime`. Co
 
 ~~~powershell
 python -X utf8 Empacotar.py
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.9.2.zip -Teste
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.9.2.zip
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-1.0.0.zip -Teste
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-1.0.0.zip
 ~~~
 
 O instalador de teste usa um arquivo de marcação local no lugar do jogo. A abertura do F4 tem um ensaio com processos descartáveis e sem janela. Para a partida, o F4 confirma que o processo corresponde ao motor da sua própria instalação com [QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew). Isso evita depender de [MainModule](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.mainmodule?view=netframework-4.8.1) durante o carregamento.
 
 Se o motor, `runtime` e `motores` estiverem em outra raiz, defina `REMASTER_BUILD` para essa pasta. O ZIP sairá em `Enviar` nessa raiz.
 
+## Diagnóstico local
+
+O instalador chama `Aviso.ps1` antes da localização do jogo. A migração pelo canal principal abre a mesma janela após validar os arquivos e antes de instalar. A primeira abertura sem confirmação apresenta o texto antes de iniciar a detecção do hardware e a consulta de atualização.
+
+O arquivo `.dimas-aviso` é local e fica fora do pacote e da lista de atualização. Contém apenas a revisão do aviso, sem data, nome ou dados da máquina. Se mudar a coleta, a finalidade ou o envio, revise o texto e aumente a revisão em `Test-DiagnosticNotice` e `Save-DiagnosticNotice`. Fechar o aviso ou sair deve preservar a instalação sem gravar a confirmação. Execute `.\tests\aviso.ps1` e `.\tests\transacao.ps1` para verificar os três modos do aviso, a abertura por outro canal e a conferência adiada da atualização.
+
+## Componente opcional para RTX 20 e 30
+
+A seleção `NVIDIA primeiro` usa `frame_generator = default` e `frame_generation = 2x`. O motor tenta o gerador DLSS aceito pelo Streamline e, se indisponível, o FSR. Os IDs dos perfis antigos continuam válidos. O ID 6 foi acrescentado para a seleção automática. O pedido explícito de DLSS usa o ID 0, FSR usa o ID 3 e desligado usa o ID 1. O modo automático não participa da calibração de FPS porque o gerador pode variar. Na linha `DIMAS_GPU_V1`, `nvfg` indica a resposta do runtime. Só `fg` e `generated` informam o gerador observado e os quadros extras apresentados na interface gráfica do motor.
+
+O componente de terceiros fica desligado por padrão. `CompatRTX.ps1` usa o pacote do [autor](https://github.com/sdli1995/dlssg_for_sm86/releases/tag/0.4.3-bugfix2) e as referências do [motor de origem](https://github.com/skuza-oss/vodka/blob/da4549a766325faecbd58d7c0b830b1614d2b44b/launcher/src-tauri/src/runtimes.rs). A pasta `Componentes/RTX` fica fora do instalador e dos perfis. A configuração `fg-only` desliga a alteração da super-resolução, da reconstrução de raios e do registro próprio do componente. O painel só solicita a extensão com imagem DLSS, 2× automático ou DLSS explícito e RTX 20/30. Um arquivo diferente, um redirecionamento ou uma DLL extra impede a ativação. Cada nova revisão pede uma nova confirmação. Os avisos de licença do pacote ficam na mesma pasta dos arquivos conferidos.
+
+Para repetir a verificação em diretório descartável, rode `.\tests\rtx.ps1 -Arquivo "caminho do ZIP"`. Para testar o download diretamente no GitHub do autor, há `.\tests\rtx.ps1 -Online`. O teste confere integridade, seleção e desativação sem iniciar o componente ou o jogo. Consulte as [restrições e os riscos](README.md#geração-de-quadros-nas-rtx-30).
+
 ## Atualização incremental
 
-A versão publicada é numérica dentro do aplicativo. A beta usa a tag `v0.9.2-beta`, com o arquivo `Dimas-Vodka.exe`. O índice da ramificação `beta` contém os intervalos comprimidos e hashes dos arquivos de programa e de `Instalar.ps1`. A 0.5.7 valida o índice, reaproveita arquivos idênticos e baixa as diferenças. O instalador verificado recebe `-SomenteNova` e não altera uma beta já instalada. O canal `main` continua separado. Os perfis, mods locais, controles, saves e caches não entram no índice.
+A versão publicada é numérica dentro do aplicativo. A beta usa a tag `v1.0.0-beta`, com o arquivo `Dimas-Vodka.exe`. O índice da ramificação `beta` contém os intervalos comprimidos e hashes dos arquivos de programa e de `Instalar.ps1`. Desde a 0.5.7, o painel principal valida o índice, reaproveita arquivos idênticos e baixa as diferenças. O instalador verificado recebe `-SomenteNova` e não altera uma beta já instalada. O canal `main` continua separado. Os perfis, mods locais, controles, saves e caches não entram no índice.
 
 O mantenedor gera o índice com `Assinar-Versao.ps1 -Pacote` usando a chave não exportável instalada. Confira a identidade pública e o arquivo da versão antes de publicar o índice. Para a simulação de atualização, mantenha o EXE, o índice e o código da mesma compilação no diretório de trabalho. Use `.\tests\atualizacao.ps1 -Anterior CAMINHO` com o pacote anterior extraído e `-Online` após publicar. O teste usa arquivos pessoais fictícios.
 
-Para reproduzir só a navegação e os textos da RX 7600, use `.\tests\painel.ps1 -SimularPlaca "AMD Radeon RX 7600" -Capturas`. A mesma opção aceita `NVIDIA GeForce RTX 3060`, `NVIDIA GeForce RTX 4090` e `NVIDIA GeForce RTX 5090`. As simulações verificam o formulário sem testar o hardware.
+Para reproduzir só a navegação e os textos da RX 7600, use `.\tests\painel.ps1 -SimularPlaca "AMD Radeon RX 7600" -Capturas`. A mesma opção aceita `NVIDIA GeForce RTX 3060`, `NVIDIA GeForce RTX 4090` e `NVIDIA GeForce RTX 5090`. As simulações verificam o formulário sem testar o hardware. A simulação da RTX 3060 também confirma o perfil misto, os valores enviados ao motor e a reabertura. A suíte do F4 testa separadamente o atalho da aba NVIDIA, as dependências e a persistência do gerador FSR com qualidade DLSS preservada.
 
-Para testar o canal da 0.5.7 com esta versão, veja [as instruções de manutenção](https://github.com/skrtt777/VODKA-Remaster/tree/main#origem-e-compilação). Com o catálogo da versão publicado, `.\tests\catalogo-online.ps1` verifica a assinatura do índice hospedado no GitHub, baixa as duas amostras em uma pasta temporária e confere a instalação. Nenhum mod é ativado no perfil local.
+Para testar o canal da 0.5.9 com esta versão, veja [as instruções de manutenção](https://github.com/skrtt777/VODKA-Remaster/tree/main#origem-e-compilação). Com o catálogo da versão publicado, `.\tests\catalogo-online.ps1` verifica a assinatura do índice hospedado no GitHub, baixa as duas amostras em uma pasta temporária e confere a instalação. Nenhum mod é ativado no perfil local.
 
 ## Ler um resumo de teste da RX 7600
 
@@ -107,3 +122,23 @@ Se compilar o motor em um segundo checkout limpo, confirme que os arquivos coinc
 Mantenha console, driver e modo de preparação iguais. Faça uma passagem com **Reler todos os arquivos** ativado, repita com a caixa desmarcada e faça uma terceira conferência com a releitura ativada. Copie o arquivo `resultados/preparo.txt` para outro nome entre as passagens. Compare `prepared`, `canaries`, `pipelines`, `scan_cache` e `timing`. A versão de linha de comando usa `REMASTER_SCAN_RECHECK=1` para ignorar o índice de busca. Os milissegundos de `shader_worker_ms` e `pipeline_worker_ms` são somas de tempos em tarefas paralelas. Use `wall_ms` para a duração dessa etapa do motor e o relógio do painel para o tempo total.
 
 O índice `runtime/cache/dimas-empty-files-v1.bin` só afeta a descoberta local. A seleção de arquivos respeita o limite do leitor. O mecanismo exige uma leitura completa e estável sem emitir nenhum candidato. O teste de arquivo substituído inclui uma regravação do mesmo tamanho com restauração da última data de escrita.
+
+### Comparar a fila de início
+
+O painel usa `REMASTER_QUAD_HISTORY=1` apenas no carregamento seletivo. O motor conserva os pipelines base, as variações já usadas, as previsões, os efeitos que exigem sincronização e os casos de descarte de geometria. A seleção adia variações especulativas cuja criação pode ocorrer em paralelo. A reprodução estrita, o modo sob demanda, a telemetria de evidências e a espera obrigatória pelas variações desativam o adiamento.
+
+Para reproduzir, use diretórios isolados e o mesmo estado inicial do cache, do progresso e das opções em cada passagem. Alterne seletivo, padrão, padrão e seletivo. Registre `selective`, `deferred_quads`, `their_target_sets`, `shader_misses`, `made_without` e `manifest_skipped`. Compare o tempo até `startup queue drained`, a primeira janela válida em campanha e as primeiras janelas de carga alta, incluindo pausas e descartes. A primeira abertura de cada perfil após a troca de driver ou jogo pode exigir novas traduções.
+
+O resumo `preparoInicial` usa os marcos do início, da consulta do cache e do fim da fila. Omite marcadores incompletos, duplicados ou fora de ordem. Exporta somente contagens e o tempo decorrido. Para conferir os testes de métricas usando um checkout em outro diretório, defina `REMASTER_COMPILATION_ROOT` também antes de executar `teste_metricas.py`.
+
+### Comparar o ritmo do FSR
+
+Em um processo de teste, use `REMASTER_FSR_TRACE=1` para registrar os totais `DIMAS_FSR_V1` por lote. Divida a soma de `delay_us` pela de `pairs` para o atraso médio em microssegundos. Divida a soma de `over2` pela de `pairs` para a fração que ultrapassou 2 ms. Descarte trechos sem pares e lotes fora da campanha ou em segundo plano. A primeira e a última borda do lote podem separar eventos do mesmo par.
+
+A espera curta é padrão. Para comparar com o comportamento anterior use `REMASTER_FSR_TIMING=0` somente no processo do teste e inicie outra partida. Não altere as opções de geração, o driver nem a resolução entre as passagens. Os contadores especiais ficam desligados nas partidas comuns. Veja o [protocolo e os resultados](RESULTADOS.md#ritmo-do-fsr-na-100-rc).
+
+### Perfis de cidade e multiplicador medido
+
+A preferência de imagem FSR é opcional em perfis antigos. Os índices 0, 1 e 2 significam automático, 4 e 3.1. O motor consulta apenas as versões anunciadas para ampliação. A geração usa outro contexto. Em perfis de cidade, a memória precisa permanecer com folga por dois segundos antes de promover texturas próximas de um quarto para metade da resolução. Pressão, sinal inválido ou recusa de alocação suspendem a promoção. O orçamento da placa continua igual.
+
+O relatório precisa de pelo menos cinco intervalos válidos com o mesmo gerador, versão e pedido. Usa contagem de quadros, inclusive intervalos sem extras. O relatório aceita limitação explícita do driver para um pedido múltiplo, mas essa medição continua fora das previsões de um modo sem limitação. Um teto do Streamline só entra com estado de sucesso e pelo menos dois quadros apresentados na leitura. A estimativa de 3× ou 4× nas RTX 30 e 40 fica pendente.

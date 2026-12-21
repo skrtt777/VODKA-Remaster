@@ -20,11 +20,12 @@ function Read-IniMap([string]$path) {
 $script:gpuFields=@(
     '(?<key>scale|fg|reflex|scale_req|fg_req|reflex_req|antilag|antilag_req|fallback)=(?<v>dlss|off|fsr|xess|mixed|on|auto|boost|yes|no|unknown)'
     '(?<key>reason|reflex_reason|antilag_reason)=(?<v>none|scale_unavailable|native_limit|fg_unavailable|fg_stopped|driver_cap|fg_capped|pending|xell|reflex_unavailable|dlss_requires_reflex|unsupported|not_amd|conflict|driver_error|stopped)'
+    '(?<key>nvfg)=(?<v>unused|ready|compat|driver|windows|scheduling|files|gpu|unavailable)'
     '(?<key>focus)=(?<v>active|background|mixed|unknown)'
     '(?<key>gameplay)=(?<v>playing|inactive|mixed|unknown)'
     '(?<key>render|output)=(?<v>[0-9]{2,5}x[0-9]{2,5})'
     '(?<key>scale_ver|fg_ver)=(?<v>[0-9]{1,4}(\.[0-9]{1,4}){1,3})'
-    '(?<key>base_fps|present_fps|generated|vram_mib|budget_mib|cpu_total|cpu_game|cpu_other|nr_frames|frames|intervals|p50_ms|p95_ms|p99_ms|window_ms|batch|draws|min_draws|dropped|making|over50|over100|fg_extra_req)=(?<n>[0-9]{1,9}(\.[0-9]{1,6})?)'
+    '(?<key>base_fps|present_fps|generated|vram_mib|budget_mib|cpu_total|cpu_game|cpu_other|nr_frames|frames|intervals|p50_ms|p95_ms|p99_ms|window_ms|batch|draws|min_draws|dropped|indirect_drops|unfinished_pso|early_pso|making|over50|over100|fg_extra_req)=(?<n>[0-9]{1,9}(\.[0-9]{1,6})?)'
 )
 $script:gpuPattern=[regex]('(?:^| )(?:'+($script:gpuFields -join '|')+')(?= |$)')
 function ConvertFrom-GpuLine([string]$fields){
@@ -178,6 +179,47 @@ function Update-SessionEnd([hashtable]$state,[string]$line){
     $result=Get-SessionEnd $line
     if($result -eq 'gravacao' -or ($result -ne 'pendente' -and $state.exit -notin 'gravacao','erro')){$state.exit=$result}
 }
+# Reuse the log pass. Keep the four milestones private and expose only counts
+# and elapsed time from a complete, ordered startup, never wall clock values.
+function Get-PipelineStartup([hashtable]$events){
+    if($events.invalid -or !$events.start -or !$events.cache -or !$events.ready){return}
+    $times=@{}
+    foreach($key in 'start','plan','cache','ready'){
+        if(!$events[$key]){continue}
+        $line=$events[$key]
+        if($line.Length -gt 2048 -or $line -cnotmatch '^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{1,7}Z) '){return}
+        [datetime]$t=[datetime]::MinValue
+        if(![datetime]::TryParseExact($Matches[1],'yyyy-MM-ddTHH:mm:ss.FFFFFFFZ',[Globalization.CultureInfo]::InvariantCulture,[Globalization.DateTimeStyles]::RoundtripKind,[ref]$t)){return}
+        $times[$key]=$t
+    }
+    $seconds=($times.ready-$times.start).TotalSeconds
+    if($seconds -lt 0 -or $seconds -gt 14400 -or $times.cache -lt $times.start -or $times.cache -gt $times.ready){return}
+    if($events.plan -and ($times.plan -lt $times.start -or $times.plan -gt $times.cache)){return}
+    $counts=@{}
+    foreach($e in @(
+        @{line=$events.cache;keys=@('shader_hits','shader_misses','shader_store_failures','made_without','write_failed')}
+        @{line=$events.ready;keys=@('made')}
+    )){
+        foreach($key in $e.keys){
+            $hits=[regex]::Matches($e.line,"(?:^| )$key=([^ ]+)")
+            if($hits.Count -ne 1 -or $hits[0].Groups[1].Value -cnotmatch '^[0-9]{1,9}$'){return}
+            $counts[$key]=[int]$hits[0].Groups[1].Value
+        }
+    }
+    $deferred=$null
+    if($events.plan -cmatch ' selective=(true|false) deferred_quads=([0-9]{1,9})(?: |$)'){
+        if($Matches[1] -ceq 'true'){$deferred=[int]$Matches[2]}
+    }
+    [pscustomobject][ordered]@{
+        segundosAteFilaPronta=[math]::Round($seconds,2)
+        acertosDeShader=$counts.shader_hits
+        traducoesNovas=$counts.shader_misses
+        pipelinesSemCache=$counts.made_without
+        pipelinesPreparados=$counts.made
+        variacoesAdiadas=$deferred
+        falhasDeGravacaoNoCache=$counts.shader_store_failures+$counts.write_failed
+    }
+}
 function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$false,[hashtable]$state=@{}) {
     if(![IO.File]::Exists($path)){return}
     $counts=@{}
@@ -191,6 +233,11 @@ function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$fals
     $state.drained=$false
     $state.profileChanged=$false
     $state.saves=$null
+    $state.startup=$null
+    $state.dlssMax=$null
+    $state.near=$null
+    $state.fsr=$null
+    $events=@{}
     $marker='DIMAS_GPU_V1 '
     $seen=@{}
     $stream=[IO.File]::Open($path,'Open','Read',([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
@@ -200,6 +247,27 @@ function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$fals
             while($null -ne ($line=$reader.ReadLine())){
                 $at=$line.IndexOf($marker,[StringComparison]::Ordinal)
                 if($at -lt 0){
+                    if($line.Contains(' INFO vodka: Dimas Vodka ') -or $line.Contains('pipelines: ')){
+                        $event=$null
+                        if($line.Contains(' INFO vodka: Dimas Vodka ')){$event='start'}
+                        elseif($line.Contains(' their_target_sets=')){$event='plan'}
+                        elseif($line.Contains('pipelines: startup cache reuse checkpoint="startup" ')){$event='cache'}
+                        elseif($line.Contains('pipelines: startup queue drained,')){$event='ready'}
+                        if($event){
+                            if($events[$event] -or $line.Length -gt 2048){$events.invalid=$true}
+                            else{$events[$event]=$line}
+                        }
+                    }
+                    if($line.Contains('DLSS frame generation: running ') -and $line -cmatch 'DLSS frame generation: running status=0x0 presented_each=([2-4]) most_generated=([1-3]) hudless=(?:true|false)\s*$'){
+                        $max=1+[int]$Matches[2]
+                        if([int]$Matches[1] -le $max -and $max -gt $state.dlssMax){$state.dlssMax=$max}
+                    }
+                    if($line.Contains('DIMAS_NEAR_V1 ') -and $line -cmatch '(?:^|\s)DIMAS_NEAR_V1 active=([01]) requests=(\d{1,15})\s*$'){
+                        $state.near=[ordered]@{ativa=$Matches[1] -ceq '1';pedidos=[long]$Matches[2]}
+                    }
+                    if($line.Contains('DIMAS_FSR_V1 ') -and $line -cmatch '(?:^|\s)DIMAS_FSR_V1 preference=(4|3\.1) selection=(matched|automatic|retry)\s*$'){
+                        $state.fsr=[ordered]@{preferencia=$Matches[1];selecao=$Matches[2]}
+                    }
                     if($line.Contains('DIMAS_SETTINGS_V1 live_profile_changed=1')){$state.profileChanged=$true}
                     if($line -match 'title: ending|game save:|DIMAS_SAVE_V1 |panicked|DXGI_ERROR_DEVICE|fatal error'){
                         Update-SessionEnd $state $line
@@ -223,6 +291,7 @@ function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$fals
             }
         }finally{$reader.Dispose()}
     }finally{$stream.Dispose()}
+    $state.startup=Get-PipelineStartup $events
 }
 function Get-Median($numbers) {
     $sorted=@($numbers | Where-Object {$null -ne $_} | Sort-Object)
@@ -240,6 +309,7 @@ function Get-HeavyReport($rows,[string]$trace='') {
     $low=$null
     $batches=@{}
     $worst=$use[0]
+    $detailsOK=$true;$indirect=[long]0;$early=[long]0;$unfinished=[long]0
     $compiling=0;$missing=0;$dropped=[long]0;$maxMaking=0;$spikes=0;$frames=0;$secs=0.0
     foreach($w in $use){
         $g=$w.GPU
@@ -251,6 +321,16 @@ function Get-HeavyReport($rows,[string]$trace='') {
         if($g.dropped -gt 0){$missing++}
         if($g.making -gt $maxMaking){$maxMaking=$g.making}
         $dropped+=[long]$g.dropped
+        foreach($field in 'indirect_drops','early_pso','unfinished_pso'){
+            $v=$g.$field
+            if($null -eq $v -or $v -lt 0 -or $v -gt 999999999 -or $v -ne [long]$v){$detailsOK=$false}
+        }
+        if($g.indirect_drops -gt $g.dropped){$detailsOK=$false}
+        if($detailsOK){
+            $indirect+=[long]$g.indirect_drops
+            $early+=[long]$g.early_pso
+            $unfinished+=[long]$g.unfinished_pso
+        }
         $frames+=[long]$g.intervals
         $spikes+=[int]$w.Over100
         $secs+=$w.Seconds
@@ -277,6 +357,14 @@ function Get-HeavyReport($rows,[string]$trace='') {
         janelasComDescartes=$missing
         picoEmCompilacao=$maxMaking
         desenhosDescartados=$dropped
+        pipelines=if($detailsOK){
+            [pscustomobject][ordered]@{
+                descartesDiretos=$dropped-$indirect
+                descartesIndiretos=$indirect
+                pedidosAntecipados=$early
+                pedidosSemRespostaImediata=$unfinished
+            }
+        }else{$null}
     }
 }
 # Médias ponderadas pela duração aceita. São intervalos de tempo de CPU,
@@ -393,6 +481,88 @@ function Confirm-SessionExit([string]$file,$meta,[hashtable]$state){
     if($null -ne $code -and $code -ne 0){$state.exit='erro';return}
     if($null -eq $code -or !$state.saves -or !$state.drained){$state.exit='pendente'}
 }
+# Use a contagem de quadros das mesmas janelas em primeiro plano.
+# A diferença entre duas medianas de FPS não mede os quadros gerados.
+function Get-GenerationReport([object[]]$rows){
+    if($rows.Count -lt 5){return}
+    $provider=$rows[0].GPU.fg
+    $version=$rows[0].GPU.fg_ver
+    $extra=$rows[0].GPU.fg_extra_req
+    $requested=$rows[0].GPU.fg_req
+    if($requested -ceq 'auto'){
+        if($extra -ne 1 -or $provider -cnotin 'dlss','fsr'){return}
+    }elseif($requested -cne $provider){return}
+    if($provider -cnotin 'fsr','dlss','xess' -or $extra -notin 1,2,3 -or ($provider -cne 'dlss' -and $extra -ne 1)){return}
+    [long]$frames=0
+    [long]$generated=0
+    $limited=$false
+    foreach($row in $rows){
+        $g=$row.GPU
+        $cap=$provider -ceq 'dlss' -and $requested -ceq 'dlss' -and $extra -in 2,3 -and $g.fallback -ceq 'yes' -and $g.reason -cin 'fg_capped','driver_cap'
+        if($cap){$limited=$true}
+        if(!$row.Valid -or $g.focus -cne 'active' -or (!$cap -and $g.fallback -cne 'no') -or $g.fg -cne $provider -or
+            $g.fg_req -cne $requested -or $g.fg_extra_req -ne $extra -or $g.fg_ver -cne $version -or $row.Presented -le 0){return}
+        if($g.frames -lt 2 -or $g.frames -ne [long]$g.frames -or $null -eq $g.generated -or
+            $g.generated -lt 0 -or $g.generated -ne [long]$g.generated -or $g.generated -gt $g.frames*$extra){return}
+        $frames+=[long]$g.frames
+        $generated+=[long]$g.generated
+    }
+    if(!$generated){return}
+    [pscustomobject][ordered]@{
+        tecnologia=$provider
+        selecao=if($requested -ceq 'auto'){'automatica'}else{'manual'}
+        versao=if($version -cmatch '^[0-9]{1,4}(\.[0-9]{1,4}){1,3}$'){$version}else{$null}
+        quadrosBase=$frames
+        quadrosGerados=$generated
+        extrasPorCem=[math]::Round(100.0*$generated/$frames,1)
+        pedido=1+[int]$extra
+        fatorMedido=[math]::Round(1.0+$generated/[double]$frames,3)
+        limitado=$limited
+    }
+}
+function Format-GenerationReport($report){
+    if(!$report){return}
+    $name=Format-GraphicsState $report.tecnologia
+    if($report.versao){$name+=" $($report.versao)"}
+    $amount=$report.extrasPorCem.ToString('0.#',[Globalization.CultureInfo]::GetCultureInfo('pt-BR'))
+    $detail=if($report.fatorMedido){
+        $factor=([double]$report.fatorMedido).ToString('0.##',[Globalization.CultureInfo]::GetCultureInfo('pt-BR'))
+        "   ·   Pedido $($report.pedido)×   ·   Medido $factor×$(if($report.limitado){' (limitado)'})"
+    }
+    "$name   ·   $amount extras a cada 100 quadros de base$detail"
+}
+# A API distingue o motivo da recusa. A confirmação exige contagens reais.
+function Format-InactiveGeneration($summary){
+    $g=$summary.ultimaEmJogo
+    if(!$summary.primeiroPlano -or $summary.perfilAlteradoDuranteJogo -or $summary.janelasComGeracao -or
+        $g.fg -cne 'off' -or $g.reason -cne 'fg_unavailable' -or $null -eq $g.generated -or $g.generated -ne 0){return}
+    if($g.fg_req -ceq 'dlss' -and $g.fg_extra_req -in 2,3){return 'O teste de geração múltipla não produziu quadros extras. Experimente 2×.'}
+    if($g.fg_req -ceq 'dlss'){return 'Última leitura em jogo sem geração. Em Só DLSS 2×, o motor não troca para FSR automaticamente.'}
+    return 'Última leitura em jogo sem quadros extras. O motor informou que a geração estava indisponível.'
+}
+function Format-NvidiaPath($summary){
+    $g=$summary.ultimaEmJogo
+    if(!$summary.primeiroPlano -or $summary.perfilAlteradoDuranteJogo -or
+       $g.fg_req -cnotin 'auto','dlss' -or $summary.gpu -notmatch 'NVIDIA.*RTX'){return}
+    $route=$summary.geracaoMedida
+    if($route.tecnologia -eq 'dlss'){
+        if($g.nvfg -eq 'compat'){return 'O motor informou DLSS-G com uma camada de compatibilidade ativa.'}
+        if($summary.gpu -match 'RTX\s*(?:20|30)(?!00)\d{2}(?!\d)'){return 'O motor informou DLSS-G. O uso nesta RTX é experimental.'}
+        return
+    }
+    $why=switch($g.nvfg){
+        'gpu' {'O Streamline não aceitou esta GPU para DLSS-G.'}
+        'scheduling' {'O Streamline indicou que falta o agendamento de GPU por hardware do Windows.'}
+        'driver' {'O Streamline indicou que o driver precisa de atualização.'}
+        'windows' {'O Streamline indicou que o Windows precisa de atualização.'}
+        'files' {'Faltam componentes do Streamline.'}
+        'unavailable' {'O motor não conseguiu ativar o DLSS-G.'}
+    }
+    if($route.tecnologia -eq 'fsr' -and $route.selecao -eq 'automatica'){
+        return ("$why O modo automático usou FSR 2× para gerar quadros.").Trim()
+    }
+    if(!$summary.janelasComGeracao -and $why){return "$why Experimente FSR 2×."}
+}
 function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashtable]$state=@{}) {
     if(!$id){$id=Get-SessionId $base}
     if(!$id -or $id -cnotmatch '^\d{8}-\d{6}-\d{3}-modo[0-3]$'){return}
@@ -404,10 +574,16 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
     foreach($k in 'upscaler','upscaler_mode','frame_generator','frame_generation','frame_rate','reflex','neural_rendering','display_mode'){
         if($ini[$k] -cmatch '^(off|on|dlss|fsr|xess|default|boost|[234]x|20|30|40|60|120|native|quality|performance|balanced|ultra quality|ultra performance|windowed|borderless)$'){$request[$k]=$ini[$k]}
     }
-    if($ini.texture_detail -cin 'default','full','1 level down','2 levels down'){$request.texture_detail=$ini.texture_detail}
+    if($ini.texture_detail -cin 'default','full','1 level down','2 levels down','near priority'){$request.texture_detail=$ini.texture_detail}
+    foreach($key in 'draw_scale','crowd_density','traffic_density'){
+        if($ini[$key] -cmatch '^(default|(?:0|10|20|25|30|40|45|50|60|65|70|75|80|85|90|100|125|150)%)$'){$request[$key]=$ini[$key]}
+    }
     $meta=$null
     if([IO.File]::Exists("$file.json")){try{$meta=[IO.File]::ReadAllText("$file.json") | ConvertFrom-Json}catch{}}
     $header=[string]::Join("`n",([string[]]@(Get-Content -LiteralPath $log -Encoding UTF8 -TotalCount 800)))
+    if($request.upscaler -eq 'fsr'){
+        $request.fsrVersion=if($meta.fsrVersion -is [int] -and $meta.fsrVersion -in 1,2){@('auto','4','3.1')[$meta.fsrVersion]}else{'auto'}
+    }
     $resol=Get-OutputSize $header
     $actual=Get-ReportedAdapter $header
     $gpu=$actual.Name
@@ -438,11 +614,16 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
         encerramento=$exit
         filaDeSavesConcluida=if($state.drained){$true}elseif($exit -eq 'gravacao'){$false}else{$null}
         atividadeDeSaves=$state.saves
+        preparoInicial=$state.startup
+        texturasProximas=$(if($request.texture_detail -eq 'near priority'){$state.near})
+        escolhaFsr=$(if($request.fsrVersion -in '4','3.1' -and $state.fsr.preferencia -ceq $request.fsrVersion){$state.fsr})
         foraDaCampanha=@($windows | Where-Object {$_.GPU.gameplay -in 'inactive','mixed'}).Count
         cenaIndefinida=@($windows | Where-Object {$_.GPU.gameplay -eq 'unknown' -or ($state.requireScene -and !$_.GPU.gameplay)}).Count
         primeiroPlano=$active.Count
         segundoPlano=$background
         focoIndefinido=$transition
+        geracaoMedida=$(if(!$state.profileChanged){Get-GenerationReport $active})
+        limiteDlssInformado=$(if(!$state.profileChanged -and $state.dlssMax -in 2,3,4 -and ($active | Where-Object {$_.GPU.fg -ceq 'dlss' -and $_.GPU.generated -gt 0} | Select-Object -First 1)){$state.dlssMax})
         janelasComGeracao=$confirmed.Count
         quadrosGeradosConfirmados=[long](($confirmed | ForEach-Object {$_.GPU.generated} | Measure-Object -Sum).Sum)
         schema=1
@@ -451,9 +632,9 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
         adaptador=Get-AdapterMatch $actual $meta
         gpu=$gpu;driver=$driver;resolucao=$resol;console=if($console -cin 'series-s','series-x'){$console}else{'—'}
         modo=[int]$id.Substring($id.Length-1)
-        cenario=if($meta.scenario -cin 'base','quality','fg','safe','custom','recommended','city','night','road'){$meta.scenario}else{'—'}
+        cenario=if($meta.scenario -cin 'base','quality','fg','safe','custom','recommended','city','citydetail','night','road'){$meta.scenario}else{'—'}
         mods=$(if($meta.mods -is [bool]){$meta.mods}else{$null})
-        carregamento=$(if($meta.pipelineMode -eq 1){'sob demanda'}elseif($meta.pipelineMode -eq 2){'sob demanda com histórico'}else{'padrão'})
+        carregamento=$(if($meta.pipelineMode -eq 1){'sob demanda'}elseif($meta.pipelineMode -eq 2){'sob demanda com histórico'}elseif($meta.pipelineMode -eq 3){'seletivo'}else{'padrão'})
         limiteVramMiB=if($meta.cardMiB -is [int] -and $meta.cardMiB -in 0,6144,7168,8192,10240,12288,16384,20480){$meta.cardMiB}else{$null}
         metaCarregamentoMiB=if($meta.streamMiB -is [int] -and $meta.streamMiB -in 0,2048,3072,4096,5120,6144){$meta.streamMiB}else{$null}
         solicitado=$request
@@ -509,6 +690,14 @@ function Format-SessionSummary($summary) {
     $rows=@(
         "$($summary.gpu)   ·   $($summary.resolucao)   ·   $console"
         if($summary.resolucaoSolicitada -and $summary.resolucaoSolicitada -ne $summary.resolucao){"Saída solicitada   $($summary.resolucaoSolicitada)   ·   saída confirmada   $($summary.resolucao)"}
+        if($summary.preparoInicial){
+            $initial=$summary.preparoInicial
+            $elapsed=$initial.segundosAteFilaPronta.ToString('0.##',[Globalization.CultureInfo]::GetCultureInfo('pt-BR'))
+            "Abertura   ·   Fila gráfica pronta em $elapsed s desde o início do motor"
+            "Shaders   $($initial.acertosDeShader) acertos no cache   ·   $($initial.traducoesNovas) traduções novas   ·   $($initial.pipelinesSemCache) pipelines criados sem cache"
+            if($null -ne $initial.variacoesAdiadas){"Seletivo   ·   $($initial.variacoesAdiadas) variações adiadas até o primeiro uso"}
+            if($initial.falhasDeGravacaoNoCache){"Falhas ao gravar o cache gráfico   $($initial.falhasDeGravacaoNoCache). A próxima abertura pode repetir parte da preparação."}
+        }
         if($summary.cargaAlta){
             $h=$summary.cargaAlta
             "Carga alta   ·   $($h.janelas) janelas em primeiro plano   ·   $($h.segundos) s de campanha"
@@ -516,10 +705,27 @@ function Format-SessionSummary($summary) {
             "Pior média   $($h.fpsBaseMinimo) FPS durante $($h.segundosDoLote) s no lote $($h.loteMaisLento)."
             if($h.fpsUmPorCento){"1% low   $($h.fpsUmPorCento) FPS sobre os intervalos de base mais lentos. Pior intervalo   $($h.maiorIntervaloMs) ms."}
             "$($h.acimaDe50ms) intervalos acima de 50 ms e $($h.acimaDe100ms) acima de 100 ms."
-            "$($h.janelasEmCompilacao) janelas com pipelines em construção e $($h.janelasComDescartes) com descartes. $($h.desenhosDescartados) chamadas sem pipeline pronto."
+            "$($h.janelasEmCompilacao) janelas com pipelines em construção e $($h.janelasComDescartes) com descartes. $($h.desenhosDescartados) chamadas descartadas."
+            if($h.pipelines){
+                $flow=$h.pipelines
+                "Descartes diretos   $($flow.descartesDiretos)   ·   indiretos   $($flow.descartesIndiretos)"
+                "Preparações antecipadas   $($flow.pedidosAntecipados)   ·   pedidos ainda sem pipeline no momento de desenhar   $($flow.pedidosSemRespostaImediata)"
+            }
         }
         if($summary.perfilAlteradoDuranteJogo){'Opções de imagem ou de cena alteradas durante a partida. Os números acima incluem mais de uma configuração.'}
         if($summary.adaptador -in 'placa','driver','desconhecido'){'A placa ou o driver do motor não corresponde ao detectado no início ou não foi identificado. Medição fora das estimativas.'}
+        if($req.draw_scale -like '*%' -and $req.crowd_density -like '*%' -and $req.traffic_density -like '*%'){
+            "Cidade   ·   Distância $($req.draw_scale)   ·   Pedestres $($req.crowd_density)   ·   Trânsito $($req.traffic_density)"
+        }
+        if($summary.texturasProximas){
+            $near=$summary.texturasProximas
+            "Texturas próximas   ·   $($near.pedidos) pedidos com mais detalhe   ·   prioridade $(if($near.ativa){'ativa'}else{'em espera'}) na última leitura"
+        }
+        if($req.fsrVersion -in '4','3.1'){
+            $image+=" (preferência FSR $($req.fsrVersion))"
+            if($summary.escolhaFsr.selecao -eq 'automatic'){'A AMD não ofereceu a versão pedida. O motor usou a seleção automática.'}
+            elseif($summary.escolhaFsr.selecao -eq 'retry'){'A versão escolhida não iniciou. O motor tentou novamente no modo automático.'}
+        }
         "Pedido   $image   ·   FG $fg   ·   Reflex $(Format-GraphicsState $req.reflex)"
         if($eff){
             if($played){
@@ -578,7 +784,14 @@ function Format-SessionSummary($summary) {
             else{'Foco instável ou desconhecido. Para comparar, mantenha o jogo em primeiro plano.'}
         }
         if($played -and $req.frame_generation -in '2x','3x','4x'){
+            Format-NvidiaPath $summary
+            if($summary.limiteDlssInformado){"Maior limite informado pelo Streamline durante a geração   $($summary.limiteDlssInformado)×"}
+            if($summary.geracaoMedida){
+                "$(Format-GenerationReport $summary.geracaoMedida)   ·   $($summary.geracaoMedida.quadrosBase) quadros de base"
+            }
+            $inactive=Format-InactiveGeneration $summary
             if($summary.janelasComGeracao){"Geração confirmada   $($summary.quadrosGeradosConfirmados) quadros extras em $($summary.janelasComGeracao) de $($summary.janelas) amostras"}
+            elseif($inactive){$inactive}
             elseif(!$summary.segundoPlano -or $summary.primeiroPlano){'Geração sem confirmação. Verifique se o jogo está em primeiro plano e se a placa e o driver são compatíveis.'}
             else{'A geração pode ser pausada quando o jogo fica em segundo plano.'}
         }
@@ -627,14 +840,17 @@ function Get-SharedSpecs($pc){
     }
     return $out
 }
-function Export-SessionSummary($summary,[string]$path,$Machine=$null) {
+function ConvertTo-SessionJson($summary,$Machine=$null) {
     if(!$summary){throw 'Jogue uma partida antes de exportar.'}
     $export=$summary
     if($Machine -and $summary.gpu -eq $Machine.GPU -and $summary.driver -eq $Machine.Driver){
         $export=$summary.PSObject.Copy()
         $export | Add-Member -NotePropertyName pcAtual -NotePropertyValue (Get-SharedSpecs $Machine)
     }
-    $txt=$export | ConvertTo-Json -Depth 6
+    return ($export | ConvertTo-Json -Depth 6)
+}
+function Export-SessionSummary($summary,[string]$path,$Machine=$null) {
+    $txt=ConvertTo-SessionJson $summary $Machine
     [IO.File]::WriteAllText($path,$txt,[Text.UTF8Encoding]::new($false))
 }
 
@@ -642,13 +858,18 @@ function Export-SessionSummary($summary,[string]$path,$Machine=$null) {
 function Test-SampleMatch($sample,$cfg){
     $g=$sample.GPU
     if(!$sample.Valid -or $g.fallback -ne 'no' -or (($g.focus -or $g.gameplay) -and $g.focus -ne 'active')){return $false}
+    if($cfg.fsrVersion -eq 1 -and ($g.scale -ne 'fsr' -or $g.scale_ver -notmatch '^4\.')){return $false}
+    if($cfg.fsrVersion -eq 2 -and ($g.scale -ne 'fsr' -or $g.scale_ver -notmatch '^3\.1(?:\.|$)')){return $false}
     if($cfg.upscaler -eq 'off'){
         if($g.scale_req -ne 'off' -or $g.scale -notin 'off','unknown'){return $false}
     }elseif($cfg.upscaler -in 'fsr','dlss','xess' -and $g.scale -ne $cfg.upscaler){return $false}
     if($cfg.frame_generation -eq 'off'){
         if($g.fg_req -ne 'off' -or $g.fg -ne 'off'){return $false}
     }elseif($cfg.frame_generation -in '2x','3x','4x'){
-        if($g.fg -ne $cfg.frame_generator -or $g.fg_extra_req -ne ([int]($cfg.frame_generation.Substring(0,1))-1)){return $false}
+        if($g.fg_extra_req -ne ([int]($cfg.frame_generation.Substring(0,1))-1)){return $false}
+        if($cfg.frame_generator -eq 'default'){
+            if($cfg.frame_generation -ne '2x' -or $g.fg_req -ne 'auto' -or $g.fg -notin 'dlss','fsr'){return $false}
+        }elseif($g.fg -ne $cfg.frame_generator -or $g.fg_req -ne $cfg.frame_generator){return $false}
     }
     if($cfg.reflex -in 'on','boost' -and $g.reflex -ne $cfg.reflex){return $false}
     if($cfg.antilag -and $g.antilag -ne 'on'){return $false}
@@ -657,12 +878,12 @@ function Test-SampleMatch($sample,$cfg){
 }
 function Get-TestResult($meta,$cfg,$rows,[bool]$complete,[hashtable]$defaults) {
     if($meta.scenario -cnotin 'base','quality','fg' -or $meta.mods -or !$meta.record -or !$complete){return}
-    if($cfg.console -ne 'series-s' -or $cfg.resolution -ne '1920x1080' -or $cfg.engine -ne '1' -or $cfg.antilag -or $cfg.pipelineMode -or $cfg.cardMiB -or $cfg.streamMiB -or $cfg.frame_rate -ne 'default'){return}
+    if($cfg.console -ne 'series-s' -or $cfg.resolution -ne '1920x1080' -or $cfg.engine -ne '1' -or $cfg.antilag -or $cfg.pipelineMode -or $cfg.fsrVersion -or $cfg.cardMiB -or $cfg.streamMiB -or $cfg.frame_rate -ne 'default'){return}
     if($meta.scenario -eq 'base'){
         if($cfg.upscaler -ne 'off'){return}
     }elseif($cfg.upscaler -notin 'dlss','fsr' -or $cfg.upscaler_mode -ne 'quality'){return}
     if($meta.scenario -eq 'fg'){
-        if($cfg.frame_generation -ne '2x' -or $cfg.frame_generator -notin 'dlss','fsr'){return}
+        if($cfg.frame_generation -ne '2x' -or $cfg.frame_generator -notin 'dlss','fsr','default'){return}
     }elseif($cfg.frame_generation -ne 'off'){return}
     foreach($k in $defaults.Keys){
         if($k -in 'upscaler','upscaler_mode','frame_rate','frame_generator','frame_generation'){continue}
@@ -671,11 +892,14 @@ function Get-TestResult($meta,$cfg,$rows,[bool]$complete,[hashtable]$defaults) {
     }
     $use=@($rows | Where-Object { $_.Presented -gt 0 -and ($meta.scenario -ne 'fg' -or $_.GPU.generated -gt 0) -and (Test-SampleMatch $_ $cfg)})
     if($use.Count -lt 6){return}
+    if($meta.scenario -eq 'fg' -and $cfg.frame_generator -eq 'default'){
+        if(@($use|Where-Object {$_.GPU.fg -ne $use[0].GPU.fg}).Count){return}
+    }
     $seconds=($use|Measure-Object Seconds -Sum).Sum
     [pscustomobject][ordered]@{
         teste=$meta.scenario
         imagem=$cfg.upscaler
-        geracao=if($meta.scenario -eq 'fg'){$cfg.frame_generator}else{'off'}
+        geracao=if($meta.scenario -eq 'fg'){$use[0].GPU.fg}else{'off'}
         janelas=$use.Count
         segundos=[math]::Round($seconds,2)
         usoDeCPU=Get-CpuReport $use
@@ -731,6 +955,7 @@ function Get-RecentSessions([string]$homeDir,$gpu){
         $cfg.engine=$id.Substring($id.Length-1)
         $cfg.antilag=[bool]$meta.antilag
         $cfg.pipelineMode=[int]$meta.pipelineMode
+        $cfg.fsrVersion=if($meta.fsrVersion -is [int] -and $meta.fsrVersion -in 1,2 -and $cfg.upscaler -eq 'fsr'){$meta.fsrVersion}else{0}
         $cfg.cardMiB=[int]$meta.cardMiB
         $cfg.streamMiB=[int]$meta.streamMiB
         $state=@{requireScene=$meta.tracking -eq 2}
@@ -743,6 +968,9 @@ function Get-RecentSessions([string]$homeDir,$gpu){
             $result=Get-TestResult $meta $cfg $rows $complete $defaults
             if($result){$tests[$meta.scenario]=$result}
         }
+        # A different automatic provider may be picked at the next launch.
+        # Keep its result in the test list but do not blend it with predictions.
+        if($cfg.frame_generator -eq 'default' -and $cfg.frame_generation -eq '2x'){continue}
         $samples=@($rows | Where-Object {Test-SampleMatch $_ $cfg})
         $fps=@($samples|ForEach-Object FPS)
         if($fps.Count -lt 6){continue}

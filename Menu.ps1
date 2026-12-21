@@ -14,6 +14,18 @@ try{
     if($startup -ne 'opening'){$bootLock.Dispose()}
 }catch{$bootLock.Dispose();throw}
 
+. "$PSScriptRoot\Aviso.ps1"
+. "$PSScriptRoot\Mouse.ps1"
+if(!$Teste -and !(Test-DiagnosticNotice $PSScriptRoot)){
+    if(!(Show-DiagnosticNotice Abrir)){
+        if($startup -eq 'opening'){
+            try{Defer-LocalOpen $PSScriptRoot}finally{$bootLock.Dispose()}
+        }
+        return
+    }
+    Save-DiagnosticNotice $PSScriptRoot
+}
+
 . "$PSScriptRoot\Campanha.ps1"
 if([IO.File]::Exists((Get-LocalPath $PSScriptRoot 'Backups/Progresso/.troca'))){
     try{
@@ -192,9 +204,14 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
     <StackPanel Margin="17,15,14,0">
      <TextBlock Text="02    Clique em Jogar campanha" FontSize="16" FontWeight="SemiBold"/>
      <TextBlock Text="A primeira abertura pode levar vários minutos. Aguarde a preparação dos shaders. Na tela do jogador, aperte Enter ou A no controle. Use F4 durante a partida para ajustar o jogo." TextWrapping="Wrap" LineHeight="20" FontSize="14" Margin="0,5,0,14" Foreground="#CFC9DF"/>
+     <DockPanel Name="GuideCityRow" Visibility="Collapsed" LastChildFill="True" Margin="0,0,0,14">
+      <Button Name="GuideCity" DockPanel.Dock="Right" Content="Cidade leve" Tag="city" FontSize="13" Padding="16,0" Height="36" Margin="12,0,0,0" Background="#144451" Foreground="#75FBFE" VerticalAlignment="Center"/>
+      <TextBlock Text="Radeon com 8 GB? Teste a cidade em 1080p com menos trânsito. Depois, compare o FSR 2× em Geral." TextWrapping="Wrap" FontSize="14" Foreground="#B3E6EA" LineHeight="20"/>
+     </DockPanel>
      <TextBlock Text="03    Compare a geração de quadros" FontSize="16" FontWeight="SemiBold"/>
      <TextBlock Name="GuideFG" TextWrapping="Wrap" LineHeight="20" FontSize="14" Margin="0,5,0,12" Foreground="#CFC9DF"/>
      <WrapPanel>
+      <Button Name="GuideUseFG" Height="34" Tag="fg" FontSize="13" Padding="13,0" Background="#125461" Foreground="#BEFCFF" Margin="0,0,8,0" ToolTip="Prepara o teste com geração 2×, perfil S a 1080p, sem limite e sem mods. Clique em Jogar campanha para aplicar."/>
       <Button Name="GuideGeneral" Height="34" Content="Ajustar gráficos" Background="#32243F" Foreground="#F6DAEF" FontSize="13" Padding="13,0"/>
       <Button Name="GuideTests" Height="34" Content="Comparar perfis" Background="#32243F" Foreground="#F6DAEF" FontSize="13" Padding="13,0" Margin="8,0,0,0"/>
       <Button Name="GuideGraphics" Height="34" Content="Recursos da placa" Background="#163747" Foreground="#75FBFE" FontSize="13" Padding="13,0" Margin="8,0,0,0"/>
@@ -219,13 +236,15 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         <TextBlock FontSize="21" FontWeight="SemiBold" Text="Perfis de partida"/>
       </DockPanel>
       <TextBlock Name="ProfileNote" Text="Escolha um perfil e confira as opções antes de salvar ou jogar." TextWrapping="Wrap" FontSize="13" Margin="0,6,0,14" Foreground="#C8C1D8"/>
-      <UniformGrid Columns="2" Rows="3">
+      <UniformGrid Columns="2" Rows="4">
         <Button Name="Suggested" Background="#12343D" Margin="0,0,5,9" Height="62" Tag="recommended"><StackPanel><TextBlock Text="Recomendado" Foreground="#6AEFF1" FontWeight="SemiBold"/><TextBlock Text="1080p  ·  40 FPS  ·  sem FG" FontSize="12" Foreground="#C4D8E6"/></StackPanel></Button>
         <Button Name="SafeMode" Background="#33243A" Margin="5,0,0,9" Height="62" Tag="safe"><StackPanel><TextBlock Text="Modo seguro" Foreground="#FFC4DB" FontWeight="SemiBold"/><TextBlock Text="Janela  ·  30 FPS  ·  sem mods" FontSize="12" Foreground="#E8CEE3"/></StackPanel></Button>
         <Button Name="StandardTest" Background="#221C32" Margin="0,0,5,9" Height="62" Tag="base"><StackPanel><TextBlock Text="01    Teste comum"/><TextBlock Text="1080p  ·  TAAU  ·  sem limite" FontSize="12" Foreground="#BFB9D0"/></StackPanel></Button>
         <Button Name="QualityTest" Background="#221C32" Margin="5,0,0,9" Height="62" Tag="quality"><StackPanel><TextBlock Text="02    Teste de qualidade"/><TextBlock Text="FSR ou DLSS  ·  sem FG" FontSize="12" Foreground="#BFB9D0"/></StackPanel></Button>
         <Button Name="GenerationTest" Background="#221C32" Margin="0,0,5,9" Height="62" Tag="fg"><StackPanel><TextBlock Text="03    Teste com FG"/><TextBlock Text="Mesma rota  ·  geração 2×" FontSize="12" Foreground="#BFB9D0"/></StackPanel></Button>
         <Button Name="LastGood" Background="#221C32" Margin="5,0,0,9" Height="62"><StackPanel><TextBlock Text="Última partida encerrada"/><TextBlock Text="Recuperar ajustes de abertura" FontSize="12" Foreground="#BFB9D0"/></StackPanel></Button>
+        <Button Name="CityLight" Background="#14313D" Foreground="#8BF4EF" Margin="0,0,5,9" Height="62" Tag="city" ToolTip="1080p, distância 60%, pedestres 50%, trânsito 45%. Prioridade para texturas próximas. Sem mods e sem geração de quadros."><StackPanel><TextBlock Text="Cidade leve   ·   8 GB"/><TextBlock Text="Menos trânsito e pedestres" FontSize="12" Foreground="#BADBE7"/></StackPanel></Button>
+        <Button Name="CityDetail" Background="#2D213E" Foreground="#F1C8FF" Margin="5,0,0,9" Height="62" Tag="citydetail" ToolTip="1080p, distância, pedestres e trânsito em 75%. Prioridade para texturas próximas. Sem mods e sem geração de quadros."><StackPanel><TextBlock Text="Cidade detalhada"/><TextBlock Text="Mais alcance e movimento" FontSize="12" Foreground="#DACBE6"/></StackPanel></Button>
       </UniformGrid>
       <DockPanel Margin="0,8,0,7"><TextBlock Text="Meus perfis" FontWeight="SemiBold" FontSize="16"/><TextBlock Name="ProfileGPU" Foreground="#9BDBE8" TextTrimming="CharacterEllipsis" FontSize="13" TextAlignment="Right" Margin="8,2,0,0"/></DockPanel>
       <Grid>
@@ -263,12 +282,15 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
          <ComboBox Name="PrepareMode" AutomationProperties.Name="Modo de preparação"/>
          <Button Name="Prepare" Grid.Column="2" Background="#205261" Foreground="#AEFFFD" Content="Salvar e preparar" Height="42"/>
         </Grid>
-        <CheckBox Name="PrepareRecheck" Foreground="#E2E1F8" FontSize="13" Margin="0,11,0,0" Content="Reler todos os arquivos" ToolTip="Refaz a busca de shaders em todos os arquivos elegíveis. O cache de shaders compatíveis é preservado."/>
+        <WrapPanel>
+         <CheckBox Name="PrepareRecheck" Foreground="#E2E1F8" FontSize="13" Margin="0,11,24,0" Content="Reler todos os arquivos" ToolTip="Refaz a busca de shaders em todos os arquivos elegíveis. O cache de shaders compatíveis é preservado."/>
+         <CheckBox Name="PrepareDriver" Foreground="#E2E1F8" FontSize="13" Margin="0,11,0,0" Content="Repetir verificações no driver" ToolTip="Para diagnóstico, testa cada combinação compatível, até as repetidas. Preserva o cache e pode demorar mais."/>
+        </WrapPanel>
         <ProgressBar Height="5" Foreground="#56EAF6" Background="#27364A" BorderThickness="0" Name="PrepareBar" Margin="0,12,0,6" Minimum="0" Maximum="100"/>
         <TextBlock Name="PrepareNote" Text="Use o mesmo perfil de console da partida." Foreground="#B8F0EE" TextWrapping="Wrap" FontSize="13" LineHeight="19"/>
         <TextBlock Style="{StaticResource Label}" Text="Carregamento ao iniciar a partida" Margin="0,12,0,7"/>
-        <ComboBox Name="PipelineMode" ToolTip="O modo com histórico também antecipa combinações usadas nas partidas anteriores."/>
-        <TextBlock Text="Sob demanda pode reduzir a espera inicial e causar pausas na primeira vez que uma cena aparece. Se isso acontecer, volte ao padrão." Foreground="#CCC5DB" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,6,0,0"/>
+        <ComboBox Name="PipelineMode" ToolTip="Seletivo mantém a preparação principal e deixa algumas variações de geometria para o primeiro uso."/>
+        <TextBlock Text="Seletivo prepara os efeitos já usados e reduz variações previstas. Sob demanda adia mais trabalho. Se notar pausas ou falhas visuais em áreas novas, volte ao padrão." Foreground="#CCC5DB" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,6,0,0"/>
        </StackPanel>
       </Border>
       <Border Background="#201932" CornerRadius="10" Padding="14,12" Margin="0,12,0,2">
@@ -339,8 +361,19 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
  </Grid>
  <ScrollViewer Grid.Row="1" Name="Pc" Visibility="Collapsed" Margin="30,0,28,18" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="0,0,14,0">
-   <DockPanel Margin="0,0,0,8"><Button Name="ExportReport" DockPanel.Dock="Right" Content="Exportar resumo" FontSize="13" Height="34" Padding="14,0" IsEnabled="False"/><TextBlock FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Text="Última partida"/></DockPanel>
-   <CheckBox Name="ReportPC" Content="Incluir CPU, RAM, VRAM, Windows e Hz no arquivo" ToolTip="Opcional. O resumo já inclui a GPU e o driver. Nenhum arquivo é enviado automaticamente." FontSize="13" Foreground="#C8C1D8" IsEnabled="False" IsChecked="False" Margin="0,1,0,12"/>
+   <DockPanel Margin="0,0,0,8"><Button Name="ExportReport" DockPanel.Dock="Right" Content="Exportar resumo" FontSize="13" Height="34" Padding="14,0" IsEnabled="False"/><Button Name="Privacy" DockPanel.Dock="Right" Content="Privacidade" FontSize="13" Height="34" Padding="12,0" Margin="0,0,8,0" Background="#302541" ToolTip="Ver o aviso de diagnóstico e privacidade"/><TextBlock FontSize="20" FontWeight="Bold" VerticalAlignment="Center" Text="Última partida"/></DockPanel>
+   <DockPanel Margin="0,0,0,10">
+    <Button Name="PreviewReport" DockPanel.Dock="Right" Content="Ver prévia" FontSize="12" Height="28" Width="112" Padding="8,0" Background="#302541" IsEnabled="False" ToolTip="Conferir o conteúdo do resumo antes de salvar"/>
+    <CheckBox Name="ReportPC" Content="Incluir CPU, RAM, VRAM, Windows e Hz no arquivo" ToolTip="Opcional. O resumo já inclui a GPU e o driver. Nenhum arquivo é enviado automaticamente." FontSize="13" Foreground="#C8C1D8" IsEnabled="False" IsChecked="False" VerticalAlignment="Center" Margin="0,0,8,0"/>
+   </DockPanel>
+   <Border Name="PreviewPanel" Background="#162533" CornerRadius="9" Padding="14,10" Margin="0,0,0,12" Visibility="Collapsed">
+    <StackPanel>
+     <TextBlock Text="Prévia do resumo" FontSize="15" FontWeight="SemiBold" Foreground="#72EADC"/>
+     <TextBlock Name="PreviewHint" Foreground="#E4E2ED" TextWrapping="Wrap" Margin="0,4,0,8" FontSize="13"/>
+     <TextBox Name="PreviewJson" FontFamily="Consolas" FontSize="13" TextWrapping="Wrap" Height="148" IsReadOnly="True" IsUndoEnabled="False"
+       AutomationProperties.Name="Dados do resumo em JSON" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="8" Background="#0D1421" BorderThickness="0" Foreground="#DEF1FF"/>
+    </StackPanel>
+   </Border>
    <Border Background="#201A30" CornerRadius="9" Padding="15,12" Margin="0,0,0,16">
     <StackPanel>
      <StackPanel Name="SessionOverview" Visibility="Collapsed">
@@ -364,6 +397,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
        <Button Name="ShowSession" Content="Detalhes   ▾" DockPanel.Dock="Right" FontSize="13" Background="#3D2A4C" Padding="13,0" Height="32" Margin="8,0,0,0"/>
        <TextBlock Name="SessionLine" Foreground="#DAD7E9" TextWrapping="Wrap" FontSize="13" LineHeight="19" VerticalAlignment="Center"/>
       </DockPanel>
+      <TextBlock Name="SessionFG" Visibility="Collapsed" Foreground="#70E2D2" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,6,0,0" ToolTip="Média calculada pelas contagens do motor em primeiro plano. O monitor pode exibir menos quadros."/>
       <StackPanel Name="CpuLoad" Visibility="Collapsed" Margin="0,10,0,2" ToolTip="Tempo médio de processador em jogo. Outros inclui o Windows e os demais aplicativos. Não identificamos esses programas.">
        <Grid Margin="0,0,0,5">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -448,6 +482,16 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
     <Button Name="PickGraphics" DockPanel.Dock="Right" Content="Ajustar gráficos" Height="32" FontSize="13" Padding="14,0" Background="#166170" Foreground="#F2FFFF"/>
     <TextBlock FontWeight="Bold" FontSize="20" VerticalAlignment="Center" Text="Recursos da placa"/>
    </DockPanel>
+   <Border Name="RtxCard" Visibility="Collapsed" CornerRadius="9" Background="#172936" Padding="15,11" Margin="0,0,0,10">
+    <StackPanel>
+     <DockPanel>
+      <Button Name="RtxAction" DockPanel.Dock="Right" Content="Ver opção" Height="31" FontSize="13" Background="#14606D" Foreground="#F0FFFF" Padding="12,0"/>
+      <TextBlock Text="DLSS-G nas RTX 20 e 30" Foreground="#73EAE1" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15"/>
+     </DockPanel>
+     <TextBlock Name="RtxStatus" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,5,0,0" Foreground="#E8E5F2"/>
+     <ProgressBar Name="RtxProgress" Visibility="Collapsed" Height="6" Minimum="0" Maximum="100" Margin="0,8,0,0" Foreground="#5AEADE" Background="#21232E"/>
+    </StackPanel>
+   </Border>
    <Border CornerRadius="10" Background="#121E2C" BorderBrush="#224452" BorderThickness="1" Padding="15,13" Margin="0,0,0,18">
     <StackPanel>
      <TextBlock Name="GraphicsName" FontSize="14" FontWeight="SemiBold" Foreground="#68F6F2" TextWrapping="Wrap"/>
@@ -465,6 +509,10 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
       <TextBlock Grid.Row="3" FontWeight="SemiBold" Foreground="#C2C4D7" Text="DLSS 5 · Neural"/>
       <TextBlock Name="GraphicsNeural" Grid.Row="3" Grid.Column="1"/>
      </Grid>
+     <StackPanel Name="NvidiaProfileCard" Visibility="Collapsed" Margin="0,11,0,1">
+      <CheckBox Name="NvidiaProfile" FontSize="13" Foreground="#E6F3FF" VerticalContentAlignment="Center" Content="Permitir ajuste de memória de shaders no perfil NVIDIA"/>
+      <TextBlock TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,5,0,0" Foreground="#C5CDDE" Text="Ao preparar shaders ou jogar, o motor pode ajustar o perfil deste programa no driver para evitar falhas. Desmarcar impede novas alterações e mantém o que já foi aplicado."/>
+     </StackPanel>
     </StackPanel>
    </Border>
    <DockPanel><Button Name="BrowseGame" DockPanel.Dock="Right" Height="32" FontSize="13" Padding="12,0" Content="Localizar jogo" ToolTip="Se moveu a pasta do jogo, escolha o executável novamente."/><TextBlock FontSize="20" VerticalAlignment="Center" FontWeight="Bold" Text="Hardware detectado"/></DockPanel>
@@ -486,11 +534,19 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
   <StackPanel Grid.Row="1"><TextBlock Style="{StaticResource Label}" Text="Modo de exibição"/><ComboBox Name="Display"/></StackPanel>
   <StackPanel Grid.Row="1" Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Limite de FPS"/><ComboBox Name="Frames"/></StackPanel>
   <StackPanel Grid.Row="3"><TextBlock Style="{StaticResource Label}" Text="Qualidade de imagem"/><ComboBox Name="Scale"/></StackPanel>
-  <StackPanel Grid.Row="3" Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Geração de quadros"/><ComboBox Name="Generation"/></StackPanel>
-  <StackPanel Grid.Row="2" Grid.ColumnSpan="3"><TextBlock Style="{StaticResource Label}" Text="Tecnologia gráfica"/><ComboBox Name="Brand"/></StackPanel>
+  <StackPanel Grid.Row="3" Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Geração de quadros"/><ComboBox Name="Generation" ToolTip="Em RTX 30 e 40, os testes de 3× e 4× dependem do que o Streamline aceitar. Confira os FPS de base e de saída em Meu PC. Se houver falhas, escolha 2× ou Desligada."/></StackPanel>
+  <StackPanel Name="BrandRow" Grid.Row="2" Grid.ColumnSpan="3"><TextBlock Style="{StaticResource Label}" Text="Tecnologia gráfica"/><ComboBox Name="Brand"/></StackPanel>
+  <StackPanel Name="FsrRow" Grid.Row="2" Grid.Column="2" Visibility="Collapsed">
+   <TextBlock Style="{StaticResource Label}" Text="Versão da imagem FSR"/>
+   <ComboBox Name="FsrVersion" AutomationProperties.Name="Versão da imagem FSR" ToolTip="Só para a imagem. Se a versão escolhida estiver indisponível, a AMD escolhe automaticamente. Confira em Meu PC após jogar. A geração de quadros é independente."/>
+  </StackPanel>
   <StackPanel Grid.Row="4"><TextBlock Style="{StaticResource Label}" Text="Motor e processamento"/><ComboBox Name="Engine"/></StackPanel>
-  <StackPanel Grid.Row="4" Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Diagnóstico"/><CheckBox Name="Record" Foreground="#BCF0E6" FontSize="13" Margin="0,1,0,0" Content="Registrar tempos de quadro"/>
+  <StackPanel Grid.Row="4" Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Diagnóstico"/><CheckBox Name="Record" Foreground="#BCF0E6" FontSize="13" Margin="0,1,0,0" Content="Registrar tempos de quadro" ToolTip="Grava os intervalos dos quadros em CSV neste PC. Os registros básicos de diagnóstico continuam ativos se você desmarcar esta opção."/>
      <CheckBox Name="AntiLag" Foreground="#E5CDFA" FontSize="13" Margin="0,7,0,0" Content="AMD Anti-Lag 2  ·  experimental" ToolTip="Disponível para teste em Radeon. Exige Reflex desligado e suporte do driver."/></StackPanel>
+  <DockPanel Grid.Row="5" Grid.ColumnSpan="3" LastChildFill="False" VerticalAlignment="Center" Margin="0,0,0,4">
+   <CheckBox Name="MouseY" Content="Inverter eixo vertical do mouse" FontSize="13" Foreground="#D7D0EB" VerticalAlignment="Center" ToolTip="Salva ao clicar. Desmarque para olhar para cima ao mover o mouse para cima. Não altera o controle."/>
+   <TextBlock Name="MouseYSense" Foreground="#81EDE2" FontSize="12" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
+  </DockPanel>
  </Grid>
  <Border Grid.Row="2" BorderBrush="#352743" BorderThickness="0,1,0,0" Padding="30,0">
   <DockPanel LastChildFill="False" VerticalAlignment="Center">
@@ -526,7 +582,8 @@ if(!$Teste){
     $win.Height=679*$factor
 }
 $labels=@{
- PipelineMode=@('Padrão   ·   Antecipado','Sob demanda   ·   Experimental','Sob demanda com histórico   ·   Experimental')
+ FsrVersion=@('Automática','Preferir FSR 4','Preferir FSR 3.1')
+ PipelineMode=@('Padrão   ·   Antecipado','Sob demanda   ·   Experimental','Sob demanda com histórico   ·   Experimental','Seletivo   ·   Experimental')
  PadBackend=@('Automático','XInput')
  PadTouch=@('Completo','Só mapa','Dividido','Desligado')
  PadTriggers=@('Automático','Desligados')
@@ -536,7 +593,7 @@ $labels=@{
  Display=@('Padrão do jogo','Sem bordas','Janela')
  Frames=@('Sem limite','60 FPS','40 FPS','30 FPS','120 FPS','20 FPS')
  Scale=@('DLSS   ·   Qualidade','DLSS   ·   Equilibrado','DLSS   ·   Desempenho','DLAA   ·   Nativa','Padrão do jogo · TAAU','Manter ajustes do painel','AMD FSR · Qualidade','AMD FSR · Equilibrado','AMD FSR · Desempenho','AMD FSR · Nativo','DLSS · Ultra qualidade','DLSS · Ultra desempenho','FSR · Ultra qualidade','FSR · Ultra desempenho')
- Generation=@('DLSS Frame Generation   ·   2×','Desligada','Manter ajustes do painel','AMD FSR · 2×','DLSS · 3× (RTX 50)','DLSS · 4× (RTX 50)')
+ Generation=@('DLSS Frame Generation   ·   2×','Desligada','Manter ajustes do painel','AMD FSR · 2×','DLSS · 3× (RTX 50)','DLSS · 4× (RTX 50)','NVIDIA primeiro  ·  2×')
 }
 $engine=$win.FindName("Engine")
 $engine.ItemsSource=@("1 · Dimas Vodka · CPU local","2 · Tarefas automáticas","3 · Envio antecipado")
@@ -549,6 +606,23 @@ $guideScale=switch($initialGraphics.Scale){0{'DLSS Qualidade'}6{'FSR Qualidade'}
 $win.FindName('GuidePreset').Text="Series S em 1080p com $guideScale. Limite de 40 FPS, sem geração e sem mods."
 $support=Get-GraphicsSupport $script:graphics.GPU.Name
 $win.FindName('GuideFG').Text=$support.Hint
+$script:nvidiaGenerators=@(Get-NvidiaGenerators $support)
+if($support.Generation -eq 1){
+    $win.FindName('GuideUseFG').Visibility='Collapsed'
+}else{
+    if($support.FSR -and $script:graphics.GPU.Name -match 'Radeon'){$win.FindName('GuideCityRow').Visibility='Visible'}
+    $win.FindName('GuideUseFG').Content=if($support.Generation -eq 6){'Testar RTX 2×'}elseif($support.Generation -eq 0){'Testar DLSS 2×'}else{'Testar FSR 2×'}
+}
+if($support.AutoFG){
+    $win.FindName('Generation').ToolTip='NVIDIA primeiro tenta DLSS-G 2×. Se o runtime recusar, o motor tenta FSR 2×. Só DLSS não usa FSR. Veja o resultado em Meu PC.'
+    $win.FindName('GenerationTest').Content.Children[1].Text='NVIDIA primeiro  ·  2×'
+}elseif($support.TrialFG){
+    $win.FindName('Generation').ToolTip='DLSS-G é experimental nesta RTX. A disponibilidade depende do runtime.'
+    $win.FindName('GenerationTest').Content.Children[1].Text='Só DLSS 2×  ·  teste'
+}elseif($support.OlderRtx -and $support.DLSS -and $support.FSRFG){
+    $win.FindName('Generation').ToolTip='Para gerar quadros nesta RTX, combine DLSS ou DLAA com FSR 2×. Em Meu PC, confira se o jogo gerou quadros extras.'
+    $win.FindName('GenerationTest').Content.Children[1].Text='DLSS Qualidade  +  FSR 2×'
+}
 $win.FindName('GraphicsName').Text=$win.FindName('GuideGpu').Text
 $win.FindName('GraphicsAMD').Text=$support.AMD
 $win.FindName('GraphicsNVIDIA').Text=$support.NVIDIA
@@ -592,24 +666,38 @@ foreach($k in $fields.Keys){
     $ctrl.SelectedIndex=$choice[$k]
 }
 $brand=$win.FindName('Brand')
-$brand.ItemsSource=@('NVIDIA   ·   DLSS','AMD   ·   FSR','Personalizado   ·   Todas as opções')
+$brand.ItemsSource=@('NVIDIA   ·   DLSS','AMD   ·   FSR','Todas as opções')
 $mapping=@{}
+function Sync-FsrSelector {
+    $index=$win.FindName('Scale').SelectedIndex
+    $available=$index -ge 0 -and $mapping.Scale[$index] -in 6,7,8,9,12,13
+    $span=if($available){1}else{3}
+    [Windows.Controls.Grid]::SetColumnSpan($win.FindName('BrandRow'),$span)
+    $win.FindName('FsrRow').Visibility=if($available){'Visible'}else{'Collapsed'}
+}
+$win.FindName('Scale').Add_SelectionChanged({Sync-FsrSelector})
 function Show-GpuOptions([int]$index,[int]$scale,[int]$generation){
     switch($index){
-        0 {$mapping.Scale=@(10,0,1,2,11,3,4);$mapping.Generation=@(0,1);if($script:graphics.GPU.Name -match 'RTX\s*50\d\d' -or $generation -in 4,5){$mapping.Generation=@(0,1,4,5)}}
+        0 {$mapping.Scale=@(10,0,1,2,11,3,4);$mapping.Generation=$script:nvidiaGenerators}
         1 {$mapping.Scale=@(12,6,7,8,13,9,4);$mapping.Generation=@(3,1)}
-        2 {$mapping.Scale=@(0..13);$mapping.Generation=@(0..5)}
+        2 {$mapping.Scale=@(0..13);$mapping.Generation=@(0..6)}
     }
     foreach($k in 'Scale','Generation'){
         $ctrl=$win.FindName($k)
-        $ctrl.ItemsSource=@(foreach($i in $mapping[$k]){$labels[$k][$i]})
+        $ctrl.ItemsSource=@(foreach($i in $mapping[$k]){
+            if($k -eq 'Generation' -and $support.MultiTrial -and $i -in 4,5){"Testar DLSS   ·   $($i-1)×"}
+            elseif($k -eq 'Generation' -and $support.OlderRtx -and $i -eq 0){'Só DLSS 2×  ·  experimental'}
+            elseif($index -eq 0 -and $k -eq 'Generation' -and $i -eq 3 -and $support.OlderRtx){'FSR  ·  2× na GeForce RTX'}
+            else{$labels[$k][$i]}
+        })
         $id=if($k -eq 'Scale'){$scale}else{$generation}
         $ctrl.SelectedIndex=[array]::IndexOf($mapping[$k],[int]$id)
     }
+    Sync-FsrSelector
 }
 function Sync-Brand {
     $b=2
-    if($choice.Scale -in 0,1,2,3,10,11 -and $choice.Generation -in 0,1,4,5){$b=0}
+    if($choice.Scale -in 0,1,2,3,10,11 -and $choice.Generation -in $script:nvidiaGenerators){$b=0}
     if($choice.Scale -in 6,7,8,9,12,13 -and $choice.Generation -in 1,3){$b=1}
     $brand.SelectedIndex=$b
     Show-GpuOptions $b $choice.Scale $choice.Generation
@@ -640,7 +728,7 @@ function Get-ConsoleChoice {
     return 'series-s'
 }
 Set-ConsoleChoice $choice
-$win.FindName('Reset').Add_Click({$script:restoreDefaults=$false;$script:settingsStamp=Get-SettingsStamp;$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode'){$win.FindName($k).SelectedIndex=$choice[$k]}})
+$win.FindName('Reset').Add_Click({$script:restoreDefaults=$false;$script:settingsStamp=Get-SettingsStamp;$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion'){$win.FindName($k).SelectedIndex=$choice[$k]}})
 function Update-OutputHint {
     $idx=$win.FindName('Scale').SelectedIndex
     $native4k=$idx -ge 0 -and ($mapping.Scale[$idx] -eq 9 -or ($mapping.Scale[$idx] -eq 3 -and $win.FindName('Resolution').SelectedIndex -notin 1,2,3,4,5,6,7))
@@ -660,6 +748,7 @@ $win.FindName('Scale').Add_SelectionChanged({Update-OutputHint})
 Update-OutputHint
 
 $inGame=[bool](Get-Process vodka -ErrorAction SilentlyContinue)
+Set-DimasMouseControl $PSScriptRoot ([bool]$Teste) $inGame
 if($inGame){
     $win.FindName('Play').Content='Feche o jogo para testar'
     $win.FindName('Play').IsEnabled=$false
@@ -683,6 +772,7 @@ function Invoke-Options([bool]$saveOnly){
     $saveLock=$null
     $updateLock=$null
     try{
+        if($script:rtxTask.job){throw 'Aguarde o componente RTX ou cancele o download em Meu PC.'}
         if(!$saveOnly -and !$Teste){
             $script:titlePath=Read-GamePath
             if(![IO.File]::Exists($script:titlePath) -or [IO.Path]::GetFileName($script:titlePath) -ine 'game_scarlett_master.exe'){
@@ -701,7 +791,7 @@ function Invoke-Options([bool]$saveOnly){
         foreach($k in $fields.Keys){$choice[$k]=$win.FindName($k).SelectedIndex}
         $choice.Scale=$mapping.Scale[$choice.Scale]
         $choice.Generation=$mapping.Generation[$choice.Generation]
-        if($choice.Scale -eq 4 -and $choice.Generation -in 0,3,4,5){throw "Escolha uma qualidade de imagem para usar geração de quadros."}
+        if($choice.Scale -eq 4 -and $choice.Generation -in 0,3,4,5,6){throw "Escolha uma qualidade de imagem para usar geração de quadros."}
         if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'Feche o jogo antes de aplicar os ajustes de abertura.'}
         if($choice.Scale -in 0,1,2,3 -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){throw 'DLSS indisponível neste PC. Escolha AMD FSR.'}
         if($choice.Generation -eq 0 -and !(Test-Path "$runner\streamline\nvngx_dlssg.dll")){throw 'Geração de quadros DLSS indisponível. Escolha FSR ou desligue a geração.'}
@@ -840,11 +930,13 @@ $win.Add_StateChanged({
 })
 $win.FindName('Reset').Add_Click({Show-Intro $motionState.Active})
 
+$win.FindName('Privacy').Add_Click({[void](Show-DiagnosticNotice Consultar $win)})
 . "$PSScriptRoot\Personalizar.ps1"
 . "$PSScriptRoot\ModsUI.ps1"
 . "$PSScriptRoot\Perfis.ps1"
 . "$PSScriptRoot\AtualizacaoUI.ps1"
 . "$PSScriptRoot\Shaders.ps1"
+Initialize-RtxOptions
 Initialize-ShaderControls
 . "$PSScriptRoot\Controles.ps1"
 if($Teste){
@@ -874,7 +966,7 @@ if($Teste){
     $brand.SelectedIndex=1
     if($win.FindName("Scale").Items.Count -ne 7 -or $win.FindName("Generation").Items[0] -notlike "AMD*"){throw "AMD"}
     $brand.SelectedIndex=0
-    if($win.FindName("Scale").Items.Count -ne 7 -or $win.FindName("Generation").Items[0] -notlike "DLSS*"){throw "NVIDIA"}
+    if($win.FindName("Scale").Items.Count -ne 7 -or ($mapping.Generation -join ',') -ne ($script:nvidiaGenerators -join ',') -or (Get-FormProfile).Generation -ne 1){throw "NVIDIA"}
     $brand.SelectedIndex=2
     $win.ShowInTaskbar=$false
     $win.ShowActivated=$false

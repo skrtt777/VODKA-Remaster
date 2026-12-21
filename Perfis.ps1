@@ -47,7 +47,7 @@ function Read-PortableProfile([string]$path){
 function Set-FormProfile($o,$advanced,[string]$kind='custom'){
     $ui.settingProfile=$true
     try{
-        $script:restoreDefaults=$kind -in 'safe','base','quality','fg','recommended'
+        $script:restoreDefaults=$kind -in 'safe','base','quality','fg','city','citydetail','recommended'
         Read-Advanced
         foreach($key in $catalog.Keys){
             if($advanced -and $advanced.ContainsKey($key) -and $advanced[$key] -cin $catalog[$key].items -and $advanced[$key] -cne $ui.saved[$key]){
@@ -62,12 +62,12 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
         $choice.ConsoleModel=$o.ConsoleModel
         Set-ConsoleChoice $choice
         Sync-Brand
-        foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode'){$win.FindName($k).SelectedIndex=$choice[$k]}
+        foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion'){$win.FindName($k).SelectedIndex=$choice[$k]}
         $engine.SelectedIndex=if($o.Engine -in 1,2,3){[int]$o.Engine-1}else{0}
         $win.FindName('Record').IsChecked=[bool]$o.Record
         $win.FindName('SkipMods').IsChecked=$true
         $win.FindName('AntiLag').IsChecked=[bool]$o.AntiLag -and $win.FindName('AntiLag').IsEnabled
-        if($kind -in 'safe','base','quality','fg'){
+        if($kind -in 'safe','base','quality','fg','city','citydetail'){
             foreach($key in 'frame_warp','reflex','neural_rendering','ray_reconstruction','hdr'){
                 if('off' -cin $catalog[$key].items){$script:edits[$key]='off'}
             }
@@ -82,7 +82,7 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
 function Get-ProfileChanges {
     $o=Get-FormProfile
     $old=Read-MenuOptions
-    $fieldsText=@{PipelineMode='Carregamento';PadBackend='Controles';PadTriggers='Gatilhos';PadTouch='Touchpad';CardBudget='Limite de VRAM';StreamBudget='Texturas e geometria';Frames='Limite';Resolution='Resolução';Scale='Imagem';Generation='Geração';Display='Janela'}
+    $fieldsText=@{FsrVersion='Versão da imagem FSR';PipelineMode='Carregamento';PadBackend='Controles';PadTriggers='Gatilhos';PadTouch='Touchpad';CardBudget='Limite de VRAM';StreamBudget='Texturas e geometria';Frames='Limite';Resolution='Resolução';Scale='Imagem';Generation='Geração';Display='Janela'}
     if($o.ConsoleModel -ne $old.ConsoleModel){"Console   $($old.ConsoleModel) → $($o.ConsoleModel)"}
     foreach($k in $fields.Keys){
         if($o.$k -ne $old.$k){"$($fieldsText[$k])   $($labels[$k][$old.$k]) → $($labels[$k][$o.$k])"}
@@ -190,14 +190,14 @@ function Invoke-ProfileAction([string]$action){
                     Show-Review
                 }
             }
-            default {Set-FormProfile (Get-SessionPlan $action $script:graphics.GPU.Name) @{} $action}
+            default {Set-FormProfile (Get-SessionPlan $action $script:graphics.GPU.Name) (Get-CityOptions $action) $action}
         }
     }catch{
         if($Teste){throw}
         [void][Windows.MessageBox]::Show($win,$_.Exception.Message,'Perfis')
     }
 }
-foreach($name in 'Suggested','SafeMode','StandardTest','QualityTest','GenerationTest','GuideUse','GuideSafe'){
+foreach($name in 'Suggested','SafeMode','StandardTest','QualityTest','GenerationTest','CityLight','CityDetail','GuideCity','GuideUse','GuideUseFG','GuideSafe'){
     $win.FindName($name).Add_Click({Invoke-ProfileAction $this.Tag})
 }
 foreach($name in 'LastGood','Compare','LoadProfile','RemoveProfile','StoreProfile','ExportProfile','ImportProfile'){

@@ -12,6 +12,11 @@ try{
     Copy-Item "$repo\Pacotes" $base -Recurse
     Copy-Item "$repo\*.ps1","$repo\opcoes.json","$repo\versao.txt","$repo\tema.png","$repo\logo.ico","$repo\logo.png","$repo\assinatura.pub" $base
     [IO.File]::WriteAllText("$base\Atualizar.ps1","throw 'offline'")
+    # A primeira leitura do aviso é testada em aviso.ps1.
+    . "$base\Transacao.ps1"
+    . "$base\Aviso.ps1"
+    Save-DiagnosticNotice $base
+    if(!(Test-DiagnosticNotice $base)){throw 'Marcador de teste não gravado'}
     if($Caso -in 'video','pausado'){Copy-Item "$repo\NightDrive.mp4" $base}
     if($Caso -eq 'pausado'){[IO.File]::WriteAllText("$base\sem-animacao.txt",'1')}
     if($Caso -eq 'corrompido'){[IO.File]::WriteAllText("$base\NightDrive.mp4",'fixture')}

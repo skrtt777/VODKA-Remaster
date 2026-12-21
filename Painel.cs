@@ -224,6 +224,23 @@ sealed class Painel : Form {
  static bool IsRtx(string model,string series){
     return Regex.IsMatch(model,@"\bNVIDIA\b.*\bRTX\s*"+series,RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
  }
+ bool TrialMulti(){
+    return IsRtx(adapter,@"(?:30|40)(?!00)\d{2}(?!\d)");
+ }
+ bool TrialDlss(){
+    return IsRtx(adapter,@"(?:20|30)(?!00)\d\d(?!\d)");
+ }
+ // The runtime's default tries Streamline first and then FSR. A manual
+ // choice in the advanced tab must stay explicit, even if refused in play.
+ string NvidiaShortcut(){
+    if(!TrialDlss())return "dlss";
+    if(Missing("nvFG")!=null)return "fsr";
+    return Missing("amdFG")==null?"default":"dlss";
+ }
+ string RowIssue(string key){
+    if(key=="nvFG"&&TrialDlss())return Missing("nvQuality")??Missing(ProviderKey(NvidiaShortcut(),true));
+    return Missing(key);
+ }
  static string GpuBlock(string model,string key,bool anti,bool nr,bool rr,bool warp){
     if(key=="reflex"&&anti)return "Anti-Lag 2 está selecionado. Mantenha Reflex desligado.";
     if(key=="neural_rendering"||key=="neural_rendering_scale"){
@@ -235,7 +252,7 @@ sealed class Painel : Form {
        if(model.Length==0)return "GPU ainda sem confirmação. Reabra o F4 após o carregamento.";
        if(key=="reflex"&&model.IndexOf("NVIDIA",StringComparison.OrdinalIgnoreCase)>=0)return null;
        if(!IsRtx(model,""))return "Este recurso requer uma placa NVIDIA compatível.";
-       if(key=="nvFG"&&!IsRtx(model,@"(?:40|50)\d\d"))return "Esta geração DLSS exige RTX 40 ou RTX 50. Confira FSR 2×.";
+       if(key=="nvFG"&&!IsRtx(model,@"(?:(?:20|30)(?!00)|40|50)\d\d(?!\d)"))return "Geração DLSS indisponível nesta placa. Confira FSR 2×.";
     }
     return null;
  }
@@ -302,6 +319,10 @@ sealed class Painel : Form {
     }
  }
  string Caption(string k,string fallback){
+    if(k=="nvFG"&&TrialDlss()){
+       string route=NvidiaShortcut();
+       return route=="default"?"NVIDIA primeiro · 2×":route=="fsr"?"FSR 2× com imagem DLSS":"Só DLSS 2× · teste";
+    }
     Definition def;
     return catalog.TryGetValue(k,out def)?def.label:fallback;
  }
@@ -342,7 +363,7 @@ sealed class Painel : Form {
              for(int n=int.Parse(range.Groups[1].Value);n<=end&&vals.Count<200;n++)vals.Add(n.ToString());
           }else vals.Add(v);
        }
-       if(k=="frame_generation" && !IsRtx(adapter,@"50\d\d")){vals.Remove("3x");vals.Remove("4x");}
+       if(k=="frame_generation" && !TrialMulti() && !IsRtx(adapter,@"50\d\d")){vals.Remove("3x");vals.Remove("4x");}
        choices[k]=vals.ToArray();values[k]=content[k];
        if(!known.Contains(k)){experimental.Add(k);advanced.Add(k);}
        if(k=="texture_detail"||m.Groups[2].Value.Contains("next start")||m.Groups[2].Value.Contains("renderer's resources again"))restart.Add(k);
@@ -355,7 +376,7 @@ sealed class Painel : Form {
  readonly Dictionary<string,string> values=new Dictionary<string,string>();
  readonly HashSet<string> restart=new HashSet<string>();
  readonly Dictionary<string,string> labels=new Dictionary<string,string>{
- {"default","Padrão"},{"off","Desligado"},{"on","Ligado"},{"native","Nativo"},{"auto","Auto"},{"always","Sempre"},{"full","Completo"},{"linear","Linear"},{"quadratic","Quadrática"},{"quality","Qualidade"},{"balanced","Equilibrado"},{"ultra quality","Ultra qualidade"},{"performance","Desempenho"},{"ultra performance","Ultra desempenho"},{"windowed","Janela"},{"borderless","Sem bordas"},{"dlss","DLSS"},{"fsr","AMD FSR"},{"xess","XeSS"},{"rcas","RCAS"},{"nis","NIS"},{"cas","CAS"},{"1 level down","−1 nível"},{"2 levels down","−2 níveis"},{"low","Baixa"},{"medium","Média"},{"high","Alta"},{"ultra","Ultra"},{"top-left","Superior esq."},{"bottom-left","Inferior esq."},{"top-right","Superior dir."},{"bottom-right","Inferior dir."},{"2x","2×"},{"3x","3×"},{"4x","4×"},{"boost","Boost"}};
+ {"default","Padrão"},{"off","Desligado"},{"on","Ligado"},{"native","Nativo"},{"auto","Auto"},{"always","Sempre"},{"full","Completo"},{"linear","Linear"},{"quadratic","Quadrática"},{"quality","Qualidade"},{"balanced","Equilibrado"},{"ultra quality","Ultra qualidade"},{"performance","Desempenho"},{"ultra performance","Ultra desempenho"},{"windowed","Janela"},{"borderless","Sem bordas"},{"dlss","DLSS"},{"fsr","AMD FSR"},{"xess","XeSS"},{"rcas","RCAS"},{"nis","NIS"},{"cas","CAS"},{"1 level down","−1 nível"},{"2 levels down","−2 níveis"},{"near priority","Priorizar texturas próximas"},{"low","Baixa"},{"medium","Média"},{"high","Alta"},{"ultra","Ultra"},{"top-left","Superior esq."},{"bottom-left","Inferior esq."},{"top-right","Superior dir."},{"bottom-right","Inferior dir."},{"2x","2×"},{"3x","3×"},{"4x","4×"},{"boost","Boost"}};
  const int perfTab=7;
  static readonly string[] worldKeys={"draw_scale","crowd_density","traffic_density","texture_detail"};
  static readonly string[] plans={"Início da sessão","Equilibrado","Menos CPU","Menos VRAM","Desempenho"};
@@ -371,7 +392,7 @@ sealed class Painel : Form {
        int baseline,proposed;
        if(int.TryParse(sessionStart[worldKeys[i]].TrimEnd('%'),out baseline)&&int.TryParse(a[i].TrimEnd('%'),out proposed)&&baseline<proposed)a[i]=sessionStart[worldKeys[i]];
     }
-    if(n==3||n==4)a[3]=a[3]=="2 levels down"?a[3]:"1 level down";
+    if(n==3||n==4)a[3]=(a[3]=="2 levels down"||a[3]=="near priority")?"2 levels down":"1 level down";
     return a;
  }
  int CurrentPlan(){
@@ -738,6 +759,7 @@ sealed class Painel : Form {
  void BrandEdit(string key,int dir){
     bool amd=key.StartsWith("amd");
     string brand=amd?"fsr":"dlss";
+    string generator=amd?"fsr":NvidiaShortcut();
     bool quality=key.EndsWith("Quality");
     
     var changes=new Dictionary<string,string>();
@@ -745,7 +767,7 @@ sealed class Painel : Form {
     bool active=values["upscaler"]==brand;
     if(!active){
        changes["upscaler"]=brand;changes["upscaler_mode"]="quality";
-       changes["frame_generator"]=brand;changes["frame_generation"]="off";
+       changes["frame_generator"]=generator;changes["frame_generation"]="off";
        changes["reflex"]=amd?"off":"on";
        changes["frame_warp"]="off";changes["ray_reconstruction"]="off";changes["neural_rendering"]="off";
        changes["upscaler_sharpener"]=amd?"rcas":"default";
@@ -757,9 +779,11 @@ sealed class Painel : Form {
        changes["upscaler_mode"]=levels[targetLevel];
     }
     if(!quality){
-       changes["frame_generator"]=brand;
-       changes["frame_generation"]=active&&values["frame_generator"]==brand&&values["frame_generation"]=="2x"?"off":"2x";
-       if(amd)changes["frame_warp"]="off";
+       bool turnOff=active&&values["frame_generation"]=="2x"&&
+          (values["frame_generator"]==generator||(!amd&&TrialDlss()&&values["frame_generator"]!="xess"));
+       if(!turnOff)changes["frame_generator"]=generator;
+       changes["frame_generation"]=turnOff?"off":"2x";
+       if(!turnOff&&(generator=="fsr"||generator=="default"))changes["frame_warp"]="off";
     }
     foreach(var e in changes)if(Array.IndexOf(choices[e.Key],e.Value)<0)throw new IOException(e.Key);
     foreach(var e in changes)values[e.Key]=e.Value;
@@ -769,7 +793,10 @@ sealed class Painel : Form {
     foreach(string b in new[]{"amd","nv"}){
        string vendor=b=="amd"?"fsr":"dlss";
        values[b+"Quality"]=values["upscaler"]==vendor?values["upscaler_mode"]:"Inativo";
-       values[b+"FG"]=values["frame_generator"]==vendor?values["frame_generation"]:"Inativo";
+       bool selected=values["frame_generator"]==vendor;
+       if(b=="nv"&&values["upscaler"]=="dlss"&&(values["frame_generator"]=="default"||
+          (TrialDlss()&&values["frame_generator"]=="fsr")))selected=true;
+       values[b+"FG"]=selected?values["frame_generation"]:"Inativo";
     }
  }
 
@@ -798,7 +825,7 @@ sealed class Painel : Form {
     values["counter"]=choices["counter"][hud];values["corner"]=choices["corner"][corner];
     values["speed"]=Snapshot(speedFile,false).Trim()=="off"?"off":"on";
     ScanMods();QueryGraphics();ReadExternal();
-    if(game!=null&&IsRtx(adapter,@"50\d\d")&&Missing("nvFG")==null)
+    if(game!=null&&(IsRtx(adapter,@"50\d\d")||TrialMulti())&&Missing("nvFG")==null)
        choices["frame_generation"]=new[]{"default","off","2x","3x","4x"};
     initial.Clear();foreach(var pair in values)initial[pair.Key]=pair.Value;
     foreach(var pair in values)if(!sessionStart.ContainsKey(pair.Key))sessionStart[pair.Key]=pair.Value;
@@ -823,7 +850,12 @@ sealed class Painel : Form {
  }
  string Hint(string k){
     if(!ready)return "Pressione Descartar para ler os ajustes novamente.";
-    if(Missing(k)!=null)return "Recurso indisponível · confira os detalhes abaixo.";
+    if(RowIssue(k)!=null)return "Recurso indisponível · confira os detalhes abaixo.";
+    if(k=="nvFG"&&TrialDlss()){
+       string route=NvidiaShortcut();
+       if(route=="fsr")return "Imagem DLSS + FSR 2×. Aplique e reinicie o jogo.";
+       return route=="default"?"Tenta DLSS-G e depois FSR. Veja o gerador em Meu PC.":"DLSS-G experimental. Sem suporte, a geração fica desligada.";
+    }
     if(k=="speed")return "Aplicar salva o mostrador de condução.";
     if(HasNoConsumer(k))return "Experimental · sem efeito identificado no motor.";
     if(IsExperimental(k))return restart.Contains(k)?"Experimental · requer reinício · efeito sem confirmação.":"Experimental · efeito visual sem confirmação.";
@@ -835,6 +867,7 @@ sealed class Painel : Form {
     if(tab==modsTab&&sel>=2)return "Mods nativos · Aplicar salva para a próxima abertura.";
     if(tab==perfTab)return PerfHint(k);
 
+    if(k=="frame_generation"&&TrialMulti())return "Testes 3× e 4× com DLSS. O driver pode limitar a 2× ou desligar.";
     if(k=="amdFG"||k=="nvFG")return "Ativar 2× também seleciona a tecnologia desta aba.";
     if(k=="gpu")return "Experimental   ·   Base sem FSR e FG. − volta ao anterior.";
     if(k=="Sensitivity")return "Para o mouse nativo, ajuste a sensibilidade da mira.";
@@ -946,16 +979,20 @@ sealed class Painel : Form {
     if(keys.Contains("upscaler")||keys.Contains("upscaler_mode"))reason=Missing(ProviderKey(values["upscaler"],false));
     bool explicitFG=values["frame_generation"]=="2x"||values["frame_generation"]=="3x"||values["frame_generation"]=="4x";
     bool changingFG=keys.Contains("frame_generator")||keys.Contains("frame_generation");
-    if(changingFG&&explicitFG&&values["frame_generation"]!="2x"&&(values["frame_generator"]!="dlss"||!IsRtx(adapter,@"50\d\d")))
-       reason="Selecione DLSS em uma RTX 50 ou use 2×.";
-    if(reason==null&&changingFG&&explicitFG)
-       reason=Missing(ProviderKey(values["frame_generator"],true));
+    if(changingFG&&explicitFG&&values["frame_generation"]!="2x"&&(values["frame_generator"]!="dlss"||(!IsRtx(adapter,@"50\d\d")&&(!TrialMulti()||values["upscaler"]!="dlss"))))
+       reason="Escolha DLSS para imagem e geração ou use 2×.";
+    if(reason==null&&changingFG&&explicitFG){
+       if(values["frame_generator"]=="default"){
+          reason=Missing("amdFG");
+          if(IsRtx(adapter,""))reason=Missing("nvFG")??reason;
+       }else reason=Missing(ProviderKey(values["frame_generator"],true));
+    }
     if((keys.Contains("upscaler_mode")||keys.Contains("upscaler")||keys.Contains("Resolution"))&&values["upscaler_mode"]=="native"&&values["upscaler"]!="off"&&!NativeAllowed(values["upscaler"]))
        reason="Nativo indisponível neste perfil S. Escolha Qualidade.";
     if((changingFG||keys.Contains("upscaler"))&&explicitFG&&(values["upscaler"]=="off"||values["upscaler"]=="default"))
        reason="Ative DLSS, FSR ou XeSS para gerar quadros.";
-    if((keys.Contains("frame_warp")||keys.Contains("frame_generator")||keys.Contains("frame_generation"))&&values["frame_warp"]=="on"&&values["frame_generation"]=="2x"&&(values["frame_generator"]=="fsr"||values["frame_generator"]=="xess"))
-       reason="Desative Frame Warp para usar geração FSR ou XeSS.";
+    if((keys.Contains("frame_warp")||keys.Contains("frame_generator")||keys.Contains("frame_generation"))&&values["frame_warp"]=="on"&&values["frame_generation"]=="2x"&&(values["frame_generator"]=="fsr"||values["frame_generator"]=="xess"||values["frame_generator"]=="default"))
+       reason="Desative Frame Warp para geração automática, FSR ou XeSS.";
     if((keys.Contains("upscaler_sharpener")||keys.Contains("upscaler"))&&values["upscaler_sharpener"]=="cas"&&values["upscaler"]!="dlss")
        reason="CAS exige DLSS. Escolha RCAS ou o filtro padrão.";
     if(reason==null)return true;
@@ -1080,7 +1117,7 @@ sealed class Painel : Form {
        color=r[3]=="running"&&!Problem(b)?"56EAF6":"FFD790";
     }else if(!HasBridge())b="Versão sem comunicação direta. Reinicie para conferir.";
     else if(waiting)b="Consultando o motor…";
-    string missing=Missing(names[sel]);
+    string missing=RowIssue(names[sel]);
     if(missing!=null){
        a="Recurso indisponível";
        b=missing;
@@ -1234,7 +1271,7 @@ sealed class Painel : Form {
    if(!values.TryGetValue(k,out old))return;
    try{
     if(k=="amdQuality"||k=="nvQuality"||k=="amdFG"||k=="nvFG"){
-       if(Missing(k)!=null){
+       if(RowIssue(k)!=null){
           if(k.EndsWith("FG")&&values[k]=="2x"){values["frame_generation"]="off";Pending();return;}
           Feedback("Recurso indisponível. Confira os detalhes abaixo.");return;
        }
@@ -1603,7 +1640,7 @@ sealed class Painel : Form {
        bool dirtyRow=initial.TryGetValue(shown,out start)&&values.ContainsKey(shown)&&start!=values[shown];
        if(dirtyRow)Box(g,mint,474,y+6,4,row-12);
        else if(actual.TryGetValue(RealKey(shown),out engineRow)&&engineRow[3]=="restart")Box(g,"FFD790",474,y+6,4,row-12);
-       bool absent=Missing(names[i])!=null;
+       bool absent=RowIssue(names[i])!=null;
        if(ready&&absent&&(!values.ContainsKey(names[i])||values[names[i]]=="off"||values[names[i]]=="default"||values[names[i]]=="Inativo"))value="Indisponível";
        using(var f=new Font("Segoe UI",value.Length>=16?12:14,FontStyle.Bold,GraphicsUnit.Pixel))
        using(var brush=new SolidBrush(C(absent?"FFBC95":mint)))
@@ -1631,13 +1668,65 @@ sealed class Painel : Form {
     string line="INFO host device: selected hardware adapter name="+amd+" luid=0:2 usage=Gameplay vendor=0x1002";
     if(ActiveAdapter(line)!=amd||ActiveAdapter(line.Replace("Gameplay","Preparation"))!=null||
        GpuBlock(amd,"nvQuality",false,false,false,false)==null||GpuBlock(amd,"amdQuality",false,false,false,false)!=null||
-       GpuBlock(rtx30,"nvFG",false,false,false,false)==null||GpuBlock(rtx40,"nvFG",false,false,false,false)!=null||
+       GpuBlock(rtx30,"nvFG",false,false,false,false)!=null||GpuBlock(amd,"nvFG",false,false,false,false)==null||GpuBlock(rtx40,"nvFG",false,false,false,false)!=null||
        GpuBlock(rtx40,"reflex",true,false,false,false)==null||GpuBlock(rtx40,"reflex",false,false,false,false)!=null||
        GpuBlock(rtx40,"neural_rendering",false,true,false,false)==null||GpuBlock(rtx50,"neural_rendering",false,false,false,false)==null||
        GpuBlock(rtx50,"neural_rendering",false,true,false,false)!=null||GpuBlock(rtx50,"ray_reconstruction",false,true,false,false)==null||
        GpuBlock(rtx50,"frame_warp",false,true,true,false)==null||GpuBlock(rtx50,"frame_warp",false,false,false,true)!=null)
        throw new Exception("Seleção de adaptador");
     Log("Adaptadores simulados e compatibilidade de recursos verificados");
+ }
+ static void VerifyMixedProfile(Painel t,Bitmap bmp,Graphics g){
+    string saved=File.ReadAllText(t.video),prefsBefore=File.ReadAllText(t.prefs),previous=t.adapter;
+    int oldTab=t.tab;
+    try{
+       foreach(string model in new[]{"NVIDIA GeForce RTX 3060 Ti","NVIDIA GeForce RTX 3070 Laptop GPU","NVIDIA GeForce RTX 2080"}){
+          t.adapter=model;t.ReadValues();t.SetTab(2);t.sel=1;
+          t.unsupported["nvFG"]=GpuBlock(model,"nvFG",false,false,false,false);
+          if(t.names[t.sel]!="nvFG"||!t.items[t.sel].Contains("NVIDIA primeiro")||t.RowIssue("nvFG")!=null||t.Missing("nvFG")!=null)throw new Exception("Prioridade RTX");
+          t.values["upscaler"]="dlss";t.values["upscaler_mode"]="balanced";
+          t.values["frame_generation"]="off";t.values["frame_generator"]="dlss";t.RefreshAliases();
+          t.unsupported["amdFG"]="FSR ausente";
+          if(t.NvidiaShortcut()!="dlss")throw new Exception("Só DLSS em teste");
+          t.unsupported["nvFG"]="Streamline ausente";t.Edit(1);
+          if(t.values["frame_generation"]!="off"||t.RowIssue("nvFG")==null)throw new Exception("Faltam os dois geradores");
+          t.unsupported.Remove("amdFG");
+          if(t.NvidiaShortcut()!="fsr")throw new Exception("Só FSR disponível");
+          t.unsupported.Remove("nvFG");
+          t.unsupported["nvQuality"]="DLSS ausente";t.Edit(1);
+          if(t.values["frame_generation"]!="off"||t.RowIssue("nvFG")==null)throw new Exception("Falta DLSS");
+          t.unsupported.Remove("nvQuality");
+          t.values["frame_warp"]="on";t.Edit(1);
+          if(t.values["frame_generator"]!="default"||t.values["frame_generation"]!="2x"||t.values["upscaler"]!="dlss"||
+             t.values["upscaler_mode"]!="balanced"||t.values["nvFG"]!="2x"||t.values["frame_warp"]!="off"||
+             !t.Compatible(t.Changes()))throw new Exception("Combinação RTX");
+          t.Commit();t.ReadValues();t.SetTab(2);t.sel=1;
+          if(t.values["upscaler"]!="dlss"||t.values["frame_generator"]!="default"||t.values["frame_generation"]!="2x"||
+             t.values["nvFG"]!="2x"||t.values["upscaler_mode"]!="balanced")throw new Exception("Persistência do perfil misto");
+          if(model.EndsWith("Ti")){t.PaintPanel(g);bmp.Save(Path.Combine(home,"rtx30.png"));}
+          t.unsupported["nvFG"]=GpuBlock(model,"nvFG",false,false,false,false);
+          t.values["frame_generator"]="dlss";
+          if(!t.Compatible(new List<string>{"frame_generator"}))throw new Exception("Teste DLSS-G 2× bloqueado");
+          t.values["frame_generation"]="3x";
+          if(t.Compatible(new List<string>{"frame_generation"})!=t.TrialMulti())throw new Exception("Teste 3× de acordo com a placa");
+          t.values["frame_generator"]="default";
+          if(t.Compatible(new List<string>{"frame_generator"}))throw new Exception("Múltiplos quadros exigem escolha explícita");
+          t.values["frame_generation"]="2x";
+          t.values["frame_generator"]="default";t.values["frame_warp"]="on";
+          if(t.Compatible(new List<string>{"frame_generator"}))throw new Exception("Auto e Frame Warp");
+          t.values["frame_warp"]="off";
+          t.values["frame_generator"]="fsr";t.Edit(-1);
+          if(t.values["frame_generation"]!="off"||t.values["upscaler"]!="dlss")throw new Exception("Desativar FSR mantendo DLSS");
+          t.values["upscaler"]="off";t.Edit(1);
+          if(t.values["upscaler"]!="dlss"||t.values["upscaler_mode"]!="quality"||t.values["frame_generator"]!="default"||
+             t.values["frame_generation"]!="2x")throw new Exception("Iniciar a partir da imagem padrão");
+          File.WriteAllText(t.video,saved);File.WriteAllText(t.prefs,prefsBefore);
+       }
+       Log("Geração automática, DLSS e FSR na aba NVIDIA verificados");
+    }finally{
+       File.WriteAllText(t.video,saved);File.WriteAllText(t.prefs,prefsBefore);
+       t.adapter=previous;t.ReadValues();t.SetTab(oldTab);t.RecheckRestart();t.Result();
+    }
  }
  static void VerifyLayout(Painel t,Bitmap screen){
     foreach(Size dim in new[]{new Size(1280,720),new Size(1920,1080),new Size(3840,2160),new Size(380,280)}){
@@ -1859,7 +1948,7 @@ sealed class Painel : Form {
        t.opened=true;t.hud=0;t.actual.Clear();
        using(var bmp=new Bitmap(width,height))using(var g=Graphics.FromImage(bmp)){
         g.Clear(t.BackColor);t.PaintPanel(g);bmp.Save(Path.Combine(home,"painel.png"));
-        VerifyAdapters();VerifyLayout(t,bmp);VerifyTelemetry(t,bmp,dir);VerifyBridge(t);VerifyConflicts(t);
+        VerifyAdapters();VerifyMixedProfile(t,bmp,g);VerifyLayout(t,bmp);VerifyTelemetry(t,bmp,dir);VerifyBridge(t);VerifyConflicts(t);
         string ini0=File.ReadAllText(t.video),pref0=File.ReadAllText(t.prefs);
         t.SetTab(3);t.Edit(1);t.SetTab(1);t.Edit(1);
         if(t.Changes().Count<2||File.ReadAllText(t.video)!=ini0||File.ReadAllText(t.prefs)!=pref0)throw new Exception("Rascunho");

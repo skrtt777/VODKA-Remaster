@@ -149,6 +149,21 @@ function Resume-LocalWrite([string]$base){
         }finally{$lock.Dispose()}
     }finally{$gate.Dispose()}
 }
+# O usuário escolheu sair antes do primeiro acesso. O próximo início
+# precisa conferir a atualização de novo, sem tratá-lo como falha de abertura.
+# O chamador ainda detém a trava de abertura.
+function Defer-LocalOpen([string]$base){
+    $gate=Lock-Local $base 'update'
+    try{
+        $lock=Lock-Local $base
+        try{
+            $doc=Get-PendingWrite $base
+            if(!$doc -or $doc.kind -ne 'package' -or $doc.state -ne 'opening'){throw 'Não há uma atualização aguardando abertura.'}
+            $doc.state='checking'
+            Write-LocalText (Get-LocalPath $base '.dimas-transaction.json') ($doc|ConvertTo-Json -Depth 5 -Compress)
+        }finally{$lock.Dispose()}
+    }finally{$gate.Dispose()}
+}
 function Complete-LocalWrite([string]$base){
     $doc=Get-PendingWrite $base
     if($doc -and $doc.state -eq 'opening'){[IO.File]::Delete((Get-LocalPath $base '.dimas-transaction.json'))}

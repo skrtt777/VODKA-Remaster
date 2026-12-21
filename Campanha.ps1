@@ -1,4 +1,5 @@
 ﻿. "$PSScriptRoot\Graficos.ps1"
+. "$PSScriptRoot\CompatRTX.ps1"
 . "$PSScriptRoot\Recuperacao.ps1"
 . "$PSScriptRoot\Diagnostico.ps1"
 . "$PSScriptRoot\Progresso.ps1"
@@ -87,12 +88,12 @@ $prefs=Join-Path $PSScriptRoot 'preferencias.json'
 $res=@('3840x2160','2560x1440','1920x1080','1280x720','1280x800','1664x936','1680x1050','1920x1200','2560x1600','3440x1440','3840x2400')
 $fps=@('1000','60','40','30','120','20')
 $dlss=@('quality','balanced','performance','native','off','keep','quality','balanced','performance','native','ultra quality','ultra performance','ultra quality','ultra performance')
-$fg=@('2x','off','keep','2x','3x','4x')
+$fg=@('2x','off','keep','2x','3x','4x','2x')
 $windowModes=@('default','borderless','windowed')
 $cardMiB=@(0,6144,7168,8192,10240,12288,16384,20480)
 $streamMiB=@(0,2048,3072,4096,5120,6144)
-$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=$dlss.Count;Generation=$fg.Count;Display=3;CardBudget=$cardMiB.Count;StreamBudget=$streamMiB.Count;PadBackend=2;PadTouch=4;PadTriggers=2;PipelineMode=3}
-$optionalSelectors=@('PipelineMode','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers')
+$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=$dlss.Count;Generation=$fg.Count;Display=3;CardBudget=$cardMiB.Count;StreamBudget=$streamMiB.Count;PadBackend=2;PadTouch=4;PadTriggers=2;PipelineMode=4;FsrVersion=3}
+$optionalSelectors=@('PipelineMode','FsrVersion','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers')
 function Read-Options {
     $result=[ordered]@{Campaign=0;ConsoleModel='series-s'}
     $script:profileInvalid=$false
@@ -133,6 +134,7 @@ function Sync-Video($o){
     if($map.frame_generator -eq 'dlss' -and $map.frame_generation -eq '2x'){$o.Generation=0}
     elseif($map.frame_generator -eq 'dlss' -and $map.frame_generation -in '3x','4x'){$o.Generation=[array]::IndexOf($fg,$map.frame_generation)}
     elseif($map.frame_generator -eq 'fsr' -and $map.frame_generation -eq '2x'){$o.Generation=3}
+    elseif($map.frame_generator -eq 'default' -and $map.frame_generation -eq '2x'){$o.Generation=6}
     elseif($map.frame_generation -eq 'off'){$o.Generation=1}
 }
 function Get-LastSave([int]$id){
@@ -176,6 +178,7 @@ function Write-SessionMetadata($o){
         antilag=[bool]$o.AntiLag
         scenario=$script:scenario
         pipelineMode=[int]$o.PipelineMode
+        fsrVersion=$(if($o.Scale -in 6,7,8,9,12,13){[int]$o.FsrVersion}else{0})
         cardMiB=$cardMiB[[int]$o.CardBudget]
         streamMiB=$streamMiB[[int]$o.StreamBudget]
         mods=($native -or [bool]$script:hasDataMods)
@@ -206,22 +209,27 @@ function Get-LaunchSettings($o,[switch]$BeforeInstall){
         if([IO.File]::Exists("$runner\$name")){throw "Verifique o arquivo extra $name na pasta do VODKA."}
     }
     $enable=$o.Scale -ne 4
+    if($null -ne $o.FsrVersion -and ($o.FsrVersion -isnot [int] -or $o.FsrVersion -notin 0,1,2)){throw 'Versão de imagem FSR inválida.'}
+    $fsrImage=$o.Scale -in 6,7,8,9,12,13
     $launch=[ordered]@{
         LARP_NO_MODS='1'
         LARP_LAZY_PIPELINES=$(if($o.PipelineMode -in 1,2){'1'}else{'0'})
         LARP_LAZY_DRAWN_REPLAY=$(if($o.PipelineMode -eq 2){'1'}else{'0'})
+        REMASTER_QUAD_HISTORY=$(if($o.PipelineMode -eq 3){'1'}else{'0'})
         LARP_DATA_DIR=$data
         LARP_CACHE_DIR="$runner\cache"
         LARP_RESOLUTION=$res[$o.Resolution]
         LARP_FRAME_RATE=$fps[$o.Frames]
         LARP_DISPLAY_MODE=$windowModes[$o.Display]
-        LARP_UPSCALER=$(if($o.Scale -in 6,7,8,9,12,13){'fsr'}elseif($enable){'dlss'}else{'off'})
+        REMASTER_FSR_IMAGE=$(if($fsrImage){@('auto','4','3.1')[[int]$o.FsrVersion]}else{'auto'})
+        LARP_UPSCALER=$(if($fsrImage){'fsr'}elseif($enable){'dlss'}else{'off'})
         LARP_UPSCALER_SCALE=$(if($enable){$dlss[$o.Scale]}else{'default'})
         LARP_FRAME_GENERATION=$fg[$o.Generation]
-        LARP_FRAME_GENERATOR=$(if($o.Generation -eq 3){'fsr'}else{'dlss'})
+        LARP_FRAME_GENERATOR=$(if($o.Generation -eq 3){'fsr'}elseif($o.Generation -eq 6){'default'}else{'dlss'})
         LARP_FSR_PATH=$(if(Test-Path "$PSScriptRoot\AMD\amd_fidelityfx_loader_dx12.dll"){"$PSScriptRoot\AMD"}else{"$runner\fsr"})
         LARP_DLSS_PATH="$runner\dlss"
         LARP_STREAMLINE_DIR="$runner\streamline"
+        REMASTER_NV_PROFILE=(Get-NvidiaProfileOption $PSScriptRoot)
         LARP_IN_WORLD_PIPELINE_WORKERS=$(if($script:mode -lt 2){'2'}else{'auto'})
         LARP_SUBMIT_AHEAD=$(if($script:mode -eq 3){'1'}else{'0'})
     }
@@ -255,8 +263,8 @@ function Set-VideoOptions($settings){
     $activeFG=$settings.LARP_FRAME_GENERATION
     if($activeFG -eq 'keep' -and $content -match '(?m)^frame_generation = (\w+)'){$activeFG=$Matches[1]}
     if($activeUpscale -eq 'off' -and $activeFG -match '^[234]x$'){throw 'Ative um ampliador de imagem ou desligue a geração de quadros.'}
-    if($script:edits['frame_warp'] -eq 'on' -and $settings.LARP_FRAME_GENERATOR -eq 'fsr' -and $activeFG -eq '2x'){throw 'Desative Frame Warp antes de usar geração de quadros AMD.'}
-    if($settings.LARP_FRAME_GENERATOR -eq 'fsr' -and $settings.LARP_FRAME_GENERATION -eq '2x'){
+    if($script:edits['frame_warp'] -eq 'on' -and $settings.LARP_FRAME_GENERATOR -in 'fsr','default' -and $activeFG -eq '2x'){throw 'Desative Frame Warp antes de usar geração FSR ou automática.'}
+    if($settings.LARP_FRAME_GENERATOR -in 'fsr','default' -and $settings.LARP_FRAME_GENERATION -eq '2x'){
         if($settings.LARP_UPSCALER -eq 'off'){throw 'Selecione FSR, DLSS ou XeSS antes da geração de quadros.'}
         $values.frame_warp='off'
     }
@@ -285,12 +293,12 @@ function Start-Campaign($o){
     $runArguments=Get-RunArguments $o
     if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'O Dimas Vodka já está aberto. Feche o jogo antes de iniciar outra sessão.'}
     if($o.Scale -in 0,1,2,3,10,11 -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){throw 'DLSS não está instalado. Selecione AMD FSR em Tecnologia gráfica.'}
-    if($o.Generation -in 0,4,5 -and !(Test-Path "$runner\streamline\nvngx_dlssg.dll")){throw 'DLSS Frame Generation ausente. Desligue a geração ou escolha AMD FSR.'}
+    if($o.Generation -in 0,4,5,6 -and !(Test-Path "$runner\streamline\nvngx_dlssg.dll")){throw 'DLSS Frame Generation ausente. Desligue a geração ou escolha AMD FSR.'}
     if([IO.File]::Exists((Get-LocalPath $PSScriptRoot 'Backups/Progresso/.troca'))){throw 'Reabra o painel para concluir a recuperação dos saves.'}
     $settings=Get-LaunchSettings $o -BeforeInstall
     if($settings.LARP_IN_WORLD_PIPELINE_WORKERS -eq 'auto'){$settings.Remove('LARP_IN_WORLD_PIPELINE_WORKERS')}
 
-    if($settings.LARP_UPSCALER -eq 'fsr' -or $settings.LARP_FRAME_GENERATOR -eq 'fsr'){
+    if($settings.LARP_UPSCALER -eq 'fsr' -or $settings.LARP_FRAME_GENERATOR -in 'fsr','default'){
         foreach($lib in 'loader','upscaler','framegeneration'){
             if($lib -eq 'framegeneration' -and $settings.LARP_FRAME_GENERATION -eq 'off'){continue}
             if(!(Test-Path -LiteralPath "$($settings.LARP_FSR_PATH)\amd_fidelityfx_$($lib)_dx12.dll")){throw "Falta AMD FidelityFX ($lib). Reinstale o pacote completo."}
@@ -323,10 +331,22 @@ function Start-Campaign($o){
     [IO.File]::WriteAllText("$script:runFile.pending",'Aguardando encerramento da partida')
     # Informe ao motor o instante da escolha Jogar. Só a janela do próprio
     # jogo pode tentar receber o foco e apenas se não houve nova interação.
+    $rtx=Get-RtxLaunch $PSScriptRoot $script:graphics.GPU.Name (Read-IniMap "$script:runFile.ini") $script:graphics.GPU.Driver
+    $savedEnv=@{}
     $env:REMASTER_PLAY_TICK=[Environment]::TickCount.ToString([Globalization.CultureInfo]::InvariantCulture)
     try{
+        # A extensão é local e opcional. Uma variável global não pode habilitá-la
+        # por acidente, nem combinar duas extensões no mesmo processo.
+        foreach($name in 'LARP_MFG_UNLOCKER','LARP_DLSS_INT8','LARP_DLSS_INT8_DIR','LARP_DLSS_INT8_FG'){
+            $savedEnv[$name]=[Environment]::GetEnvironmentVariable($name,'Process')
+            $value=if($rtx){$rtx[$name]}
+            [Environment]::SetEnvironmentVariable($name,$value,'Process')
+        }
         $p=Start-Process -FilePath $exe -WorkingDirectory $runner -ArgumentList $runArguments -RedirectStandardOutput "$PSScriptRoot\saida.log" -RedirectStandardError "$PSScriptRoot\jogo.log" -PassThru
-    }finally{[Environment]::SetEnvironmentVariable("REMASTER_PLAY_TICK",$null,"Process")}
+    }finally{
+        foreach($name in $savedEnv.Keys){[Environment]::SetEnvironmentVariable($name,$savedEnv[$name],'Process')}
+        [Environment]::SetEnvironmentVariable("REMASTER_PLAY_TICK",$null,"Process")
+    }
     if([IO.File]::Exists("$PSScriptRoot\Painel.exe")){
         Start-Process -FilePath "$PSScriptRoot\Painel.exe" -WorkingDirectory $PSScriptRoot -ArgumentList "$($p.Id) $($o.Campaign) $([IO.Path]::GetFileName($script:runFile))" -WindowStyle Hidden
     }

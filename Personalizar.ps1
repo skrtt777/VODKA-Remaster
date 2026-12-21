@@ -8,7 +8,7 @@ $category.ItemsSource=@('Todos','Exigem reinício','Imagem','Mundo','Tecnologia 
 $category.SelectedIndex=0
 $search=$win.FindName('Search')
 $options=$win.FindName('Options')
-$translations=@{'default'='Padrão';'on'='Ativado';'off'='Desativado';'low'='Baixo';'medium'='Médio';'high'='Alto';'ultra'='Ultra';'full'='Completo';'1 level down'='1 nível abaixo';'2 levels down'='2 níveis abaixo';'auto'='Automático';'linear'='Linear';'quadratic'='Quadrático';'bottom-right'='Inferior direito';'top-right'='Superior direito';'top-left'='Superior esquerdo';'bottom-left'='Inferior esquerdo'}
+$translations=@{'default'='Padrão';'on'='Ativado';'off'='Desativado';'low'='Baixo';'medium'='Médio';'high'='Alto';'ultra'='Ultra';'full'='Completo';'1 level down'='1 nível abaixo';'2 levels down'='2 níveis abaixo';'near priority'='Priorizar texturas próximas';'auto'='Automático';'linear'='Linear';'quadratic'='Quadrático';'bottom-right'='Inferior direito';'top-right'='Superior direito';'top-left'='Superior esquerdo';'bottom-left'='Inferior esquerdo'}
 function Read-Advanced {
     $ui.saved=@{}
     $ini=if($script:restoreDefaults){"$PSScriptRoot\Padrao\settings.ini"}else{"$runner\data\7952987A\settings.ini"}
@@ -199,6 +199,7 @@ function Update-Forecast {
     $cfg.console=Get-ConsoleChoice
     $cfg.engine=[string]($engine.SelectedIndex+1)
     $cfg.pipelineMode=$win.FindName('PipelineMode').SelectedIndex
+    $cfg.fsrVersion=if($sc -in 6,7,8,9,12,13){$win.FindName('FsrVersion').SelectedIndex}else{0}
     $cfg.cardMiB=$cardMiB[$win.FindName('CardBudget').SelectedIndex]
     $cfg.streamMiB=$streamMiB[$win.FindName('StreamBudget').SelectedIndex]
     $cfg.display_mode=$windowModes[$win.FindName('Display').SelectedIndex]
@@ -211,6 +212,7 @@ function Update-Forecast {
     if($gen -ne 2){$cfg.frame_generation=$fg[$gen]}
     if($cfg.upscaler -eq 'fsr' -and $cfg.upscaler_sharpener -eq 'cas'){$cfg.upscaler_sharpener='rcas'}
     if($gen -eq 3){$cfg.frame_generator='fsr';$cfg.frame_warp='off'}
+    if($gen -eq 6){$cfg.frame_generator='default';$cfg.frame_warp='off'}
     if($gen -in 0,4,5){$cfg.frame_generator='dlss'}
     $withMods=!$win.FindName('SkipMods').IsChecked -and !$script:onceClean -and ($script:modPlan.data.Count -gt 0 -or $script:modPlan.native.Count -gt 0)
     $prediction=Get-Forecast $ui.pc $cfg -WithMods:$withMods
@@ -227,6 +229,18 @@ function Update-Forecast {
     if($reason){
         $prediction.real='—';$prediction.generated='—'
         $prediction.note=$reason;$prediction.why=$reason
+    }
+    elseif($cfg.frame_generation -in '3x','4x' -and $cfg.frame_generator -eq 'dlss' -and (Test-DimasMultiTrial $ui.pc.GPU)){
+        $prediction.generated='A confirmar'
+        $prediction.genLabel='Teste DLSS'
+        $prediction.note='Teste experimental. O driver pode limitar a 2× ou desligar a geração.'
+        $prediction.why='O pedido de múltiplos quadros depende da placa e do driver. Veja a saída medida em Meu PC → Última partida. Se a imagem falhar, volte a 2× ou Desligada.'
+    }
+    elseif($cfg.frame_generation -eq '2x' -and $cfg.frame_generator -in 'default','dlss' -and (Test-OlderGeForce $ui.pc.GPU)){
+        $prediction.generated='A confirmar'
+        $prediction.genLabel='Gerador'
+        $prediction.note=if($cfg.frame_generator -eq 'default'){'Tenta DLSS-G e depois FSR. Confira o gerador em Meu PC.'}else{'DLSS-G experimental. Sem suporte, o jogo segue sem geração.'}
+        $prediction.why=$prediction.note
     }
     $win.FindName('GenLabel').Text=if($prediction.genLabel){$prediction.genLabel}else{'FG teórico'}
     $win.FindName('WithFG').ToolTip=$prediction.why
@@ -264,6 +278,7 @@ function Show-CpuLoad($usage){
 function Get-VideoAdvice($session){
     if($session.console -eq 'series-x'){return 'Experimente Series S na próxima partida.'}
     if($session.resolucao -match '^([0-9]+)x([0-9]+)$' -and ([int]$Matches[2] -gt 1080)){return 'Teste a resolução 1920 × 1080.'}
+    if($session.solicitado.texture_detail -eq 'near priority'){return 'Se houver pausas ao se deslocar, teste Detalhe das texturas em 2 níveis abaixo.'}
     if($session.solicitado.texture_detail -in 'full','1 level down','default'){return 'Reduza Detalhe das texturas em Avançado → Mundo e reinicie.'}
     if($session.janelasComGeracao){return 'Compare a mesma cena sem geração de quadros.'}
     return 'Feche outros aplicativos que usam a placa e repita o teste.'
@@ -316,6 +331,10 @@ function Show-SessionOverview($info){
     $win.FindName('SessionReport').Visibility=if($enabled){'Collapsed'}else{'Visible'}
     $win.FindName('SessionReport').Margin=[Windows.Thickness]::new(0,$(if($enabled){10}else{0}),0,0)
     $win.FindName('ShowSession').Content='Detalhes   ▾'
+    $generationView=$win.FindName('SessionFG')
+    $reading=if($enabled -and $info.primeiroPlano -and !$info.perfilAlteradoDuranteJogo){$info.geracaoMedida}
+    $generationView.Text=Format-GenerationReport $reading
+    $generationView.Visibility=if($reading){'Visible'}else{'Collapsed'}
     if(!$enabled){return}
     $win.FindName('MeasuredBase').Text=Format-Reading $info.medianaFPS
     $win.FindName('MeasuredOut').Text=Format-Reading $info.medianaApresentados
@@ -323,7 +342,8 @@ function Show-SessionOverview($info){
     $g=$info.ultimaEmJogo
     $model=switch($info.console){'series-s'{'Series S'}'series-x'{'Series X'}default{'Console indefinido'}}
     $scale=if($g.scale_req -eq 'off'){'Padrão do jogo'}else{Format-GraphicsState $g.scale}
-    $fg=if($info.janelasComGeracao){"FG confirmado em $($info.janelasComGeracao)/$($info.janelas) amostras"}elseif($info.solicitado.frame_generation -eq 'off'){'FG desligado'}else{'FG sem confirmação'}
+    $inactive=Format-InactiveGeneration $info
+    $fg=if($info.janelasComGeracao){"FG confirmado em $($info.janelasComGeracao)/$($info.janelas) amostras"}elseif($info.solicitado.frame_generation -eq 'off'){'FG desligado'}elseif($inactive){'FG indisponível'}else{'FG sem confirmação'}
     $win.FindName('SessionLine').Text="$model   ·   $($info.resolucao)   ·   $scale`n$(Format-Reading $info.duracaoSegundos) s de jogo   ·   $fg"
     $warnings=@(
         if($info.encerramento -eq 'gravacao'){'Falha com os saves. Preserve uma cópia em Perfis antes de jogar.'}
@@ -333,9 +353,14 @@ function Show-SessionOverview($info){
         if($info.perfilAlteradoDuranteJogo){'O perfil mudou durante a partida. Para medir os ajustes atuais, reinicie a campanha e repita o teste sem editar a imagem.'}
         if($info.adaptador -in 'placa','driver','desconhecido'){'Placa ou driver diferente ou sem confirmação. Este resultado ficou fora da previsão de FPS.'}
         if(!$info.primeiroPlano -and ($info.segundoPlano -or $info.focoIndefinido)){'Fora da comparação. Repita com a janela do jogo em primeiro plano.'}
+        elseif($inactive){$inactive}
         elseif($g.fallback -eq 'yes'){'O motor ajustou uma opção gráfica. Veja o motivo em Detalhes.'}
         elseif(!$info.janelasComGeracao -and $info.solicitado.frame_generation -in '2x','3x','4x'){'O motor não confirmou quadros extras. Consulte Detalhes.'}
         elseif($info.mods){'Partida com mods. O histórico de testes usa apenas partidas sem mods.'}
+        Format-NvidiaPath $info
+        if($reading.tecnologia -eq 'fsr' -and $info.medianaFPS -gt 0 -and $info.medianaFPS -lt 60){
+            'A base ficou abaixo dos 60 FPS recomendados pela AMD para gerar quadros. Se os comandos parecerem lentos, compare com a geração desligada.'
+        }
     )
     $win.FindName('SessionNotice').Text=$warnings -join ' '
     $win.FindName('SessionNotice').Visibility=if($warnings.Count){'Visible'}else{'Collapsed'}
@@ -346,12 +371,48 @@ $win.FindName('ShowSession').Add_Click({
     $report.Visibility=if($open){'Visible'}else{'Collapsed'}
     $this.Content=if($open){'Recolher   ▴'}else{'Detalhes   ▾'}
 })
+function Get-ReportMachine{
+    $box=$win.FindName('ReportPC')
+    if($box.IsEnabled -and $box.IsChecked){return $ui.pc}
+}
+function Set-ReportPreview([bool]$show){
+    $panel=$win.FindName('PreviewPanel')
+    $button=$win.FindName('PreviewReport')
+    $text=$win.FindName('PreviewJson')
+    $hint=$win.FindName('PreviewHint')
+    $button.Content='Ver prévia'
+    $panel.Visibility='Collapsed'
+    $text.Clear()
+    $hint.Text=''
+    if(!$show -or !$ui.pc.Summary){return}
+    try{
+        $text.Text=ConvertTo-SessionJson $ui.pc.Summary (Get-ReportMachine)
+        $text.ScrollToHome()
+        $hint.Text=if($text.Text -cmatch '"pcAtual"\s*:'){
+            'Inclui os dados opcionais do PC. Desmarque a caixa acima para retirá-los.'
+        }else{
+            'Inclui a GPU, o driver, os ajustes e o desempenho. Os dados opcionais do PC ficam de fora.'
+        }
+        $hint.Text+=' A prévia não salva nem envia o arquivo.'
+        $button.Content='Ocultar prévia'
+        $panel.Visibility='Visible'
+    }catch{
+        $text.Clear()
+        [void][Windows.MessageBox]::Show($win,'Não foi possível montar a prévia do resumo.','Dimas Vodka')
+    }
+}
+$win.FindName('PreviewReport').Add_Click({Set-ReportPreview ($win.FindName('PreviewPanel').Visibility -ne 'Visible')})
+$win.FindName('ReportPC').Add_Checked({if($win.FindName('PreviewPanel').Visibility -eq 'Visible'){Set-ReportPreview $true}})
+$win.FindName('ReportPC').Add_Unchecked({if($win.FindName('PreviewPanel').Visibility -eq 'Visible'){Set-ReportPreview $true}})
 function Show-Hardware($hw){
+    Set-ReportPreview $false
+    $win.FindName('ReportPC').IsChecked=$false
     $ui.pc=$hw
     $win.FindName('TestsTitle').Text="Testes desta placa   $($hw.Tests.Count)/3"
     $win.FindName('TestResults').Text=Format-TestResults $hw.Tests
     Show-SessionOverview $hw.Summary
     $win.FindName('ExportReport').IsEnabled=[bool]$hw.Summary
+    $win.FindName('PreviewReport').IsEnabled=[bool]$hw.Summary
     $win.FindName('ReportPC').IsEnabled=($hw.Summary -and $hw.GPU -and $hw.Summary.gpu -eq $hw.GPU -and $hw.Summary.driver -eq $hw.Driver)
     $panel=$win.FindName('Specs')
     if($hw.GPU){$win.FindName('Real').ToolTip=$hw.GPU;$win.FindName('WithFG').ToolTip='Total teórico com quadros gerados, se o recurso estiver ativo.'}
@@ -457,12 +518,13 @@ $win.FindName('ExportRuns').Add_Click({
 })
 $win.FindName('ExportReport').Add_Click({
     try{
+        $summary=$ui.pc.Summary
+        $machine=Get-ReportMachine
         $picker=[Microsoft.Win32.SaveFileDialog]::new()
         $picker.Filter='Resumo de desempenho (*.json)|*.json'
         $picker.FileName='Dimas-Vodka-desempenho.json'
         if($picker.ShowDialog($win)){
-            $machine=if($win.FindName('ReportPC').IsEnabled -and $win.FindName('ReportPC').IsChecked){$ui.pc}
-            Export-SessionSummary $ui.pc.Summary $picker.FileName -Machine $machine
+            Export-SessionSummary $summary $picker.FileName -Machine $machine
         }
     }catch{[void][Windows.MessageBox]::Show($win,$_.Exception.Message,'Dimas Vodka')}
 })
@@ -493,7 +555,7 @@ $filterDelay.Add_Tick({$filterDelay.Stop();if($ui.stage -eq 'Advanced'){Show-Opt
 $search.Add_TextChanged({$filterDelay.Stop();$filterDelay.Start()})
 $win.Add_Closed({$filterDelay.Stop()})
 $win.FindName('Reset').Add_Click({Read-Advanced;Read-Extras;Open-Page $ui.stage;Request-Forecast})
-foreach($id in 'Resolution','Frames','Scale','Generation','Engine','Display','Brand','CardBudget','StreamBudget','PipelineMode'){$win.FindName($id).Add_SelectionChanged({Request-Forecast})}
+foreach($id in 'Resolution','Frames','Scale','Generation','Engine','Display','Brand','CardBudget','StreamBudget','PipelineMode','FsrVersion'){$win.FindName($id).Add_SelectionChanged({Request-Forecast})}
 foreach($id in 'SeriesS','SeriesX','SkipMods','Record','AntiLag'){$win.FindName($id).Add_Click({Request-Forecast})}
 if($inGame){$win.FindName('Save').IsEnabled=$false}
 if($Teste){

@@ -10,7 +10,7 @@ class Instalador {
      Version installed;
      if(!File.Exists(current)||new FileInfo(current).Length>96||
         !Version.TryParse(File.ReadAllText(current).Trim(),out installed)||installed<new Version(minimum))return false;
-     foreach(string relative in new[]{"Painel.exe","Estabilidade.ps1","Diagnostico.ps1","Atualizar.ps1","assinatura.pub","Transacao.ps1",
+     foreach(string relative in new[]{"Painel.exe","Aviso.ps1","Estabilidade.ps1","Diagnostico.ps1","Atualizar.ps1","assinatura.pub","Transacao.ps1",
        @"motores\remaster.exe",@"runtime\dlss\nvngx_dlss.dll",@"AMD\amd_fidelityfx_upscaler_dx12.dll",
        @"AMD\amd_fidelityfx_loader_dx12.dll",@"AMD\amd_fidelityfx_framegeneration_dx12.dll"}){
          if(!File.Exists(Path.Combine(dir,relative)))return false;
@@ -34,7 +34,7 @@ class Instalador {
   string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VODKA-Remaster-Beta");
   string version=Path.Combine(dir,"versao.txt");
   string menu=Path.Combine(dir,"Menu.ps1");
-  if(argv.Length==0 && !File.Exists(Path.Combine(dir,".dimas-transaction.json")) && File.Exists(menu) && CanOpen(dir,version,"0.9.2")){
+  if(argv.Length==0 && !File.Exists(Path.Combine(dir,".dimas-transaction.json")) && File.Exists(menu) && CanOpen(dir,version,"1.0.0")){
     var open=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),
         "-NoProfile -STA -ExecutionPolicy RemoteSigned -File \""+menu+"\"");
     open.WorkingDirectory=dir;
@@ -43,7 +43,7 @@ class Instalador {
     Process.Start(open);
     return 0;
   }
-  if(MessageBox.Show("Instalar ou atualizar o Dimas Vodka Beta?\n\nVocê só precisa ter o jogo neste PC. AMD FSR e NVIDIA DLSS estão no mesmo painel. Feche o jogo antes de continuar.\n\nA beta é de teste. Ela cria o atalho Dimas Vodka Beta e mantém a versão anterior separada.",title,MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return 0;
+  // Facil.ps1 presents the shared privacy notice and confirmation before discovery.
 #endif
   string temp=Path.Combine(Path.GetTempPath(),"Remaster-"+Guid.NewGuid().ToString("N"));
   try {

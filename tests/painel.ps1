@@ -8,6 +8,8 @@ try{
     }
     Copy-Item "$repo\Padrao\settings.ini" "$base\runtime\data\7952987A\settings.ini"
     Copy-Item "$repo\Padrao\settings.ini" "$base\Padrao\settings.ini"
+    Copy-Item "$repo\Padrao\bindings.ini" "$base\runtime\bindings.ini"
+    Copy-Item "$repo\Padrao\bindings.ini" "$base\Padrao\bindings.ini"
     Copy-Item "$repo\Pacotes" $base -Recurse
     foreach($file in 'AMD\amd_fidelityfx_loader_dx12.dll','AMD\amd_fidelityfx_upscaler_dx12.dll','AMD\amd_fidelityfx_framegeneration_dx12.dll','runtime\dlss\nvngx_dlss.dll','runtime\streamline\nvngx_dlssg.dll','runtime\streamline\sl.interposer.dll','runtime\streamline\sl.common.dll','runtime\streamline\sl.dlss_g.dll','dummy.exe'){
         [IO.File]::WriteAllText("$base\$file",'fixture')

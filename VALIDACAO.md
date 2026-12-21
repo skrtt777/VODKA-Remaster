@@ -1,8 +1,27 @@
-# Dimas Vodka 0.9.2 RC • testes e limites
+# Dimas Vodka 1.0.0 RC • testes e limites
 
 [Como começar](README.md) · [Resultados na RTX 4090](RESULTADOS.md) · [Plano da 1.0](ROADMAP.md) · [Reproduzir os testes](DESENVOLVIMENTO.md)
 
-Esta é uma versão de teste. A manutenção 0.5.7 do canal principal oferece o botão **Testar beta** e preserva o motor da 0.5.6. A promoção à 1.0 depende dos resultados físicos nas duas placas de referência e dos critérios do [roadmap](ROADMAP.md#critérios-da-10).
+Esta é uma versão de teste. A manutenção 0.5.9 do canal principal corrige o mouse, informa a coleta de diagnóstico, oferece o botão **Testar beta** e preserva o motor da 0.5.6. A promoção à 1.0 depende dos resultados físicos nas duas placas de referência e dos critérios do [roadmap](ROADMAP.md#critérios-da-10).
+
+## O que falta validar nesta candidata
+
+- **Mouse.** Os controles de fábrica passaram a usar o eixo vertical normal. Testes de migração, alterações manuais e reabertura passaram nos dois canais. A câmera recebeu a configuração normal e a expressão de rotação passou em 288 pares de entradas. O ensaio com controle virtual não comprovou a resposta na imagem. Confirme a pé, ao mirar e dirigindo com um mouse físico.
+- **Radeon.** Perfis de cidade, versão da imagem, sinal de memória e retomada após pressão têm testes de configuração e lógica. As propostas seguem o [teste da RX 6600](https://www.youtube.com/watch?v=_RVy6YQZEbA&t=172s) e a [referência do Radeon City](https://github.com/Motatech2009/RadeonCity/releases/tag/v0.6.0). O vídeo usa outro PC e outro gerador. Veja a [lista da AMD](https://gpuopen.com/learn/amd-fsr-sdk-2-4-rx-6000-ryzen-apus/) e a [consulta de versões do SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/main/Kits/FidelityFX/docs/getting-started/ffx-api.md). Confira os valores efetivos no resumo de cada sessão da RX 7600.
+- **Geração múltipla.** A [demonstração em outros jogos](https://www.youtube.com/watch?v=Iw34eE-bWLA&t=55s) usa arquivos adicionais e mostra uma [falha de compatibilidade](https://www.youtube.com/watch?v=Iw34eE-bWLA&t=203s). O pacote do vídeo não integra esta distribuição. Os pedidos de 3× e 4× nas RTX 30 e 40 são experimentais. Na RTX 4090 medimos 2× com o Streamline normal. Os testes automatizados incluem um pedido de 4× limitado a 2×. Uma mudança do gerador ou do perfil invalida a comparação.
+- **Estabilidade.** Os ensaios reais publicados foram feitos durante o desenvolvimento. Falta terminar a matriz de partidas longas na mesma compilação das duas placas antes de promover a candidata.
+
+## Testes da distribuição
+
+A candidata foi recompilada em uma cópia limpa com o patch aplicado e possui 251 arquivos de programa. Os testes selecionados do motor passaram em 827 casos. O F4 passou nos dois perfis de console, no tema personalizado e em 12 ciclos curtos com processo local de teste. Esses ciclos verificam o painel e não contam como partidas. Na simulação da atualização da 0.9.2 para a 1.0.0 RC, 20 arquivos mudaram, totalizando 12.139.853 bytes. A rota desde a 0.9.0 também passou. Cada rota preservou 19 arquivos pessoais artificiais.
+
+## Privacidade na instalação
+
+O aviso abre no instalador, na primeira execução de quem atualizou uma versão sem aviso e em **Meu PC → Privacidade**. O teste cobre as três janelas, navegação em tela baixa, a via de instalação iniciada por outro canal e o marcador de leitura. Sair antes de abrir mantém a verificação da atualização pendente. A prévia de **Meu PC** usa a mesma conversão do arquivo exportado. Os testes comparam o texto com o arquivo salvo, com e sem os dados opcionais. Desmarcar a opção remove os dados da prévia e do histórico de edição do campo.
+
+A migração online da 0.5.8 para a 0.5.9 trouxe quatro arquivos e 13.058 bytes. Da 0.5.6 para a 0.5.9 foram dez arquivos e 209.239 bytes.
+
+No canal principal, o teste online da 0.5.7 para a 0.5.8 baixou 13.745 bytes em três arquivos. A atualização desde a 0.5.6 baixou 206.468 bytes e desde a 0.5.5 baixou 3.880.699 bytes. Nas três rotas o teste preservou as configurações e arquivos locais e permitiu instalar em paralelo a beta 0.9.2 então disponível.
 
 ## Primeiro teste na Radeon RX 7600
 
@@ -10,12 +29,24 @@ Esta é uma versão de teste. A manutenção 0.5.7 do canal principal oferece o 
 2. Aguarde a preparação da imagem. A contagem de shaders pode iniciar outra etapa quando a campanha carregar. Na tela de seleção do jogador local, use **Enter** ou **A** com os comandos padrão.
 3. Saia do jogo normalmente e abra o painel. Em **Perfis**, escolha **01 Teste comum**. Clique em **Jogar campanha**. Aguarde a fila terminar. Percorra um trajeto por pelo menos dois minutos. Durante a medição, mantenha a janela do jogo em primeiro plano. Feche o F4. Evite abrir menus.
 4. Faça o mesmo em **02 Teste de qualidade** e em **03 Teste com FG**, um por vez. Volte ao mesmo local, horário e clima. Esses testes preparam as opções de partida. Deixe o limite de FPS, o registro de tempos e os demais ajustes como o painel selecionar.
-5. Abra **Meu PC** e confira os três resultados. **Exportar resumo** salva um JSON local. Por padrão ficam de fora o modelo do processador, a memória e os dados do monitor. Use a caixa opcional para incluí-los. Revise o arquivo antes de compartilhar. O programa não envia o relatório.
+5. Abra **Meu PC** e confira os três resultados. **Ver prévia** mostra o conteúdo. **Exportar resumo** salva um JSON local. Por padrão ficam de fora o modelo do processador, a memória e os dados do monitor. Use a caixa opcional para incluí-los. Revise o arquivo antes de compartilhar. O programa não envia o relatório.
 6. Se o jogo não iniciar, use **Guia → Modo seguro**. Se o problema só ocorre com mods, experimente **Jogar uma vez sem mods**. Mantenha uma cópia independente do progresso antes de testar mods que alteram a campanha.
 
 Não mande pastas do jogo, configurações completas, dumps ou saves para uma discussão pública. Ao relatar um problema, informe a versão, o perfil, quando aconteceu e como repetir.
 
 Para quem vai receber os resultados, há um [comparador local para um ou dois resumos](DESENVOLVIMENTO.md#ler-um-resumo-de-teste-da-rx-7600). Quem joga faz tudo pelo painel.
+
+## Primeiro teste nas RTX 30
+
+- Compare **Perfis → 02 Teste de qualidade** com **Guia → Testar RTX 2×** no mesmo percurso. Os dois perfis usam Series S em 1080p com DLSS Qualidade. O teste com FG tenta o DLSS-G e depois o FSR 2× se o primeiro estiver indisponível.
+- Em **Meu PC → Última partida → Detalhes**, confira qual gerador entregou os quadros. Se a imagem está em DLSS e o gerador em FSR, o teste conta como geração FSR. O painel não usa as partidas de seleção automática para calibrar uma previsão futura, pois o gerador pode mudar. A comparação rejeita amostras de geradores diferentes na mesma partida.
+- Para testar só a NVIDIA, selecione **Só DLSS 2×** e reinicie. Se o Streamline não aceitar o pedido, o jogo pode ficar sem geração. Compare os resultados com o perfil explícito de FSR. Anote a base, o 1% low, a saída do motor, a resposta aos comandos e artefatos no HUD ou ao virar a câmera.
+- A [camada de compatibilidade opcional](README.md#geração-de-quadros-nas-rtx-30) exige confirmação e só deve ser avaliada na campanha local. Repita os testes com ela desativada. Verifique a indicação de compatibilidade, os registros de entrega e a resposta em uma partida física antes de recomendar. A mera presença de uma DLL não comprova geração.
+- Ao alterar a geração no F4, aplique e reinicie o jogo. Desligá-la deve preservar a qualidade DLSS. Não use os intervalos em segundo plano como prova de geração.
+
+Os testes de configuração cobrem RTX 3050, 3060 Ti, 3070 Laptop, 3080 Ti, 3090 Ti e 2060. O painel foi navegado com uma RTX 3060 simulada. O F4 também testa a persistência, os componentes ausentes e as restrições dos testes de geração múltipla. O pedido de 3× ou 4× continua bloqueado na RTX 20. Nas RTX 30 e 40 é experimental e exige DLSS escolhido manualmente. A verificação de arquivos do componente opcional não executa suas DLLs. Falta validar a geração em uma RTX 30 física.
+
+Na RTX 4090, a [verificação de escolha do gerador](RESULTADOS.md#escolha-do-gerador-nas-rtx) incluiu um pedido automático com Streamline disponível, o mesmo pedido com o componente ausente e um pedido exclusivo de DLSS-G com o componente ausente. A última combinação permite testar o aviso de indisponibilidade sem trocar a ampliação da imagem.
 
 ## Estabilidade no painel
 
@@ -41,7 +72,7 @@ Abra **Meu PC → Última partida → Detalhes**. Uma leitura confirma acesso a 
 - O filtro exclui o primeiro lote, janelas fora de 4 a 6,5 segundos, janelas com menos de 3.000 desenhos por quadro, descarte de pipelines, fila em preparação e divergências entre número de quadros e intervalos. Quando o perfil exige CSV, ele precisa bater com o lote do motor.
 - O painel informa quando o jogo ficou em segundo plano. O motor verifica o foco aproximadamente uma vez por segundo. Nas sessões com foco registrado, só entram na comparação janelas inteiras em primeiro plano. Se nenhuma restar, a última sessão continua visível, com aviso. O estado não contém nomes de aplicativos, identificadores ou títulos de janela.
 - O botão **Detalhes** distingue a saída no prazo de suspensão do esvaziamento da fila de gravações. O motor permite um segundo para suspender e até três segundos para concluir atualizações aceitas. O esvaziamento da fila não garante que uma gravação foi solicitada pelo jogo. Se aparecer erro de gravação, verifique a data do progresso e guarde uma cópia independente antes de continuar.
-- O teste requer pelo menos seis janelas válidas, cerca de 30 segundos. A triagem usa a mesma versão, GPU e driver, perfil de fábrica S em 1080p, sem mods, limites experimentais de memória ou carregamento sob demanda. O teste de geração exige evidência de quadros adicionais. A exibição de um resultado não comprova a rota nem a estabilidade de duas horas.
+- O teste requer pelo menos seis janelas válidas, cerca de 30 segundos. A triagem usa a mesma versão, GPU e driver, perfil de fábrica S em 1080p, com o carregamento padrão, sem mods nem limites experimentais de memória. O teste de geração exige evidência de quadros adicionais. A exibição de um resultado não comprova a rota nem a estabilidade de duas horas.
 - O histórico de sessões recentes usa a faixa P20 a P80 para estimar a mesma configuração. Na ausência de dados compatíveis, o painel explica quando usa uma projeção. A simulação inicial usa fatores hipotéticos. Não serve como benchmark da RX 7600.
 - O relatório separa a última leitura do motor, que pode incluir menus, da última amostra válida em jogo. Se o processo terminar no limite de suspensão, há um aviso. Em caso de falha, volte ao modo seguro.
 
@@ -59,6 +90,12 @@ A linha **Carga alta** precisa de pelo menos cinco janelas de campanha em primei
 | Maior intervalo | Duração em milissegundos do pior intervalo de base dessas janelas. Não inclui o tempo de carregamento inicial. |
 
 Os resultados dos três perfis e as estimativas continuam seguindo o critério de calibração mais restrito. Para comparar partidas, mantenha a rota, o horário, o clima e o perfil. Confira se o percentual de **Outros** foi parecido. Quedas concentradas em uma esquina podem aparecer no **1% low** mesmo quando a mediana quase não muda.
+
+### Fila gráfica ao entrar na campanha
+
+A seção **Abertura** de **Meu PC → Última partida → Detalhes** usa o intervalo entre o início do motor e o fim da fila gráfica inicial. Ainda pode haver telas de carregamento após esse ponto. O relatório mostra os acertos ao buscar shaders, as traduções novas e as criações de pipeline sem cache. Um shader pode participar de muitos pipelines. Uma partida com cache parcial não mede o custo de uma primeira instalação.
+
+Em **Perfis**, compare **Padrão · Antecipado** e **Seletivo** mantendo a placa, o driver, a cena e o restante do perfil. A contagem de variações adiadas aparece só quando o motor confirma a seleção. Registre as pausas e os descartes de **Carga alta** desde o começo da partida. A mediana de FPS da sessão exclui as janelas com compilação ou descartes.
 
 ### Reaproveitar a busca de shaders
 
@@ -87,13 +124,19 @@ A tabela abaixo mantém as referências da 0.9.0. As seções seguintes detalham
 | Área | Resultado da verificação |
 |---|---|
 | Painel | Abertura em Windows x64 com vídeo reproduzido até o fim, ausente, corrompido e movimento pausado. Navegação nas seis abas em escalas diferentes e início sem rede. |
-| Catálogo de opções | 122 opções, 815 escolhas, 24 com reinício e 81 no grupo experimental. A análise estática ainda não encontrou leitor para `desired_fps`, `graphics_quality_preset`, `texture_quality` e `sharpen_intensity`. O painel sinaliza esses casos. |
+| Catálogo de opções | 122 opções, 819 escolhas, 24 com reinício e 81 no grupo experimental. A análise estática ainda não encontrou leitor para `desired_fps`, `graphics_quality_preset`, `texture_quality` e `sharpen_intensity`. O painel sinaliza esses casos. |
 | Abertura do F4 | Doze ciclos com processos descartáveis em cada canal. A conexão a outro diretório foi recusada. A verificação usa o mesmo caminho do motor em que o painel está instalado. |
 | Controles | Mapeamento de touchpad, gatilhos e alternativa XInput testados com perfis. SDL3 3.4.20 carregado pelo motor na máquina de referência. Ainda falta testar um controle físico com reconexão. |
 | Perfis e recuperação | Testes de arquivo travado, concorrência, gravação interrompida, preferência inválida, restauração, falta de espaço e reinício. As cópias de saves foram testadas em cinco pontos de interrupção da troca, com verificação de conteúdo e retorno à versão anterior. |
 | Mods | Instalação, ativação combinada, seleção de versões, dependências, conflito, assinatura, caminhos inválidos e geração de tema RGB. Dois pacotes de dados de exemplo. Mods nativos desconhecidos requerem revisão própria. |
 | Instalação e atualização | Ensaios local e online com os arquivos públicos. Migração 0.5.6 → 0.5.7 com sete arquivos, 202.818 bytes. Para entrar na beta, a instalação de teste reaproveitou 215 arquivos e transferiu 32 mais o script de instalação, 13.277.061 bytes. Os tamanhos dependem dos arquivos existentes. Foram validados os caminhos com e sem cópia de progresso. Ensaio da migração com dados fictícios e rejeição de índice alterado, cancelamento, trecho inválido e versão anterior. |
 | Gráficos | A seleção de GPU considera o adaptador físico usado na última partida. As telas do guia e de recursos foram exercitadas com RX 7600, RTX 3060, RTX 4090 e RTX 5090 simuladas, inclusive com testes de componentes ausentes. A existência da biblioteca não comprova que o recurso ficou ativo. |
+
+### Contadores da 1.0.0 RC
+
+Nos registros desta candidata, o total de chamadas descartadas inclui comandos diretos e indiretos. A versão anterior informava apenas as perdas diretas no resumo. As contagens correspondem a comandos individuais, não a quadros inteiros. Compare versões levando essa diferença em conta. Os novos detalhes aparecem só quando todos os períodos incluídos têm os três contadores consistentes.
+
+O motor conta pedidos de pipeline de base que ainda não haviam terminado ao chegar o desenho, inclusive se a fila esvaziou antes da amostragem seguinte. Esse valor não mede tempo de espera. Os pedidos antecipados indicam trabalho entregue antes da tradução da lista, sem provar que ele terminou a tempo. Um pedido pode afetar vários comandos.
 
 ### Candidata 0.9.2
 
