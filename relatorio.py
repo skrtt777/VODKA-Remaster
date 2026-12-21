@@ -1,34 +1,60 @@
 from pathlib import Path
-import statistics as st, re, csv, html, sys, math
+import statistics as st, re, csv, html, sys, math, json
 root=Path(__file__).resolve().parent
 data=root/'resultados'
-frame=re.compile(r'host: ([\d.]+) fps, ([\d.]+) ms/frame .*?, (\d+) draws/frame; dropped per frame: (\d+) without a host pipeline \((\d+) being made\)')
-window=re.compile(r'times between presents over (\d+) frames: .*?95th percentile ([\d.]+), 99th ([\d.]+), longest ([\d.]+);.*total interval (\d+) us')
-def summarize(file):
-    rows=[]; last=None
-    for line in file.read_text(errors='replace').splitlines():
-        match=window.search(line)
-        if match:
-            last=match.groups()
-            continue
-        m=frame.search(line)
-        if not m or not last:continue
-        f,ms,n,drop,building=m.groups()
-        count,p95,p99,peak,total=last;last=None
-        if int(n)<1000 or int(drop)>0 or int(building)>0 or not 4000000<=int(total)<=6500000:continue
-        rows.append((float(f),float(p95),float(p99),float(peak),int(n)))
+def trace_data(path):
+    """Keep raw whole-session intervals separate from verified gameplay windows."""
+    values=[]; counts={}; invalid=0; prev=0
+    if path and path.exists():
+        with path.open(encoding='utf-8-sig', errors='replace', newline='') as f:
+            rows=csv.DictReader(f)
+            if rows.fieldnames!=['batch','interval_us']:
+                return [],{},1
+            for rec in rows:
+                try:
+                    us=int(rec['interval_us']);b=int(rec['batch'])
+                    if None in rec or b < max(1,prev) or not 0<=us<=4294967295:raise ValueError()
+                except (KeyError,TypeError,ValueError):
+                    invalid+=1
+                    continue
+                values.append(us); counts[b]=counts.get(b,0)+1;prev=b
+    return values,counts,invalid
+
+def batches(file,trace=None,required=False):
+    if not file or not file.is_file():return []
+    _,counts,invalid=trace_data(trace)
+    validate=required or (trace and trace.is_file())
+    seen=set()
+    rows=[]
+    for line in file.open(encoding='utf-8',errors='replace'):
+        if 'DIMAS_GPU_V1 ' not in line:continue
+        d=dict(pair.split('=',1) for pair in line.split('DIMAS_GPU_V1 ',1)[1].split() if '=' in pair)
+        try:
+            batch=int(d['batch']);frames=int(d['frames']);n=int(d['intervals'])
+            draws=float(d['min_draws']);ms=float(d['window_ms']);fps=float(d['base_fps'])
+            p50,p95,p99=(float(d[k]) for k in ('p50_ms','p95_ms','p99_ms'))
+            over50,over100=int(d['over50']),int(d['over100'])
+            ok=(batch>1 and batch not in seen and frames==n and n>=2 and draws>=3000 and
+                int(d['making'])==int(d['dropped'])==0 and 4000<=ms<=6500 and fps>0 and
+                0<=over100<=over50<=n and 0<=p50<=p95<=p99 and all(map(math.isfinite,(draws,fps,p99))) and
+                (not validate or (not invalid and counts.get(batch)==n)))
+            seen.add(batch)
+            if not ok:continue
+            out=d.get('present_fps','unknown')
+            shown=float(out) if re.fullmatch(r'\d{1,8}(\.\d+)?',out) else None
+            rows.append(dict(batch=batch,fps=fps,p50=p50,p95=p95,p99=p99,draws=draws,ms=ms,shown=shown,over50=over50,over100=over100))
+        except (KeyError,TypeError,ValueError):continue
     return rows
+
+def summarize(file,trace=None,required=False):
+    return [(r['fps'],r['p95'],r['p99'],r['p50'],r['draws']) for r in batches(file,trace,required)]
+
 def analyze_csv(path):
-    vals=[];seen=set()
-    with path.open() as f:
-        for rec in csv.DictReader(f):
-            try: us=int(rec['interval_us']);b=int(rec['batch'])
-            except (KeyError,TypeError,ValueError):continue
-            seen.add(b);vals.append(us)
-    if not vals:return 'Aguardando dados'
+    vals,counts,invalid=trace_data(path)
+    if not vals:return 'CSV inválido ou vazio' if invalid else 'Aguardando dados'
     vals.sort()
-    return ('Sessão inteira, inclusive carregamento • %d intervalos • P99 %.1f ms • %d acima de 33,33 ms • %d acima de 50 ms • %d lotes ausentes' %
-            (len(vals),vals[math.ceil(len(vals)*.99)-1]/1000,sum(x>33333 for x in vals),sum(x>50000 for x in vals),max(seen)-len(seen)))
+    return ('Sessão inteira, inclusive carregamento • %d intervalos • P99 %.1f ms • %d acima de 33,33 ms • %d acima de 50 ms • %d lotes ausentes • %d linhas inválidas' %
+            (len(vals),vals[math.ceil(len(vals)*.99)-1]/1000,sum(x>33333 for x in vals),sum(x>50000 for x in vals),max(counts)-len(counts),invalid))
 def stalls(path):
     pauses=[]
     free=[]
@@ -50,22 +76,28 @@ def stalls(path):
 def main():
     files={p.stem:p for p in data.glob('*-modo?.log')}
     if (root/'ultima.txt').exists() and (root/'jogo.log').exists():files[(root/'ultima.txt').read_text().strip()]=root/'jogo.log'
-    hist=root.parent/'GTAVI-Launcher'/'jogo.log'
-    if hist.exists():files['Histórico do launcher anterior']=hist
     body=['''<!DOCTYPE html><meta charset="utf-8"><title>Remaster • Desempenho</title>
 <style>body{background:#10121c;color:#eef1fa;font:16px/1.55 Segoe UI,sans-serif;margin:5% auto;width:90%;max-width:960px}article{background:#1d2236;padding:18px 26px;margin:18px 0;border-radius:12px}b,h2{color:#82eddb}small,p{color:#bcc7df}strong{font-size:23px;margin-right:24px}</style>
-<b>DIMAS VODKA &nbsp; / &nbsp; 0.5.6</b><h1>Comparação de sessões</h1>
+<b>DIMAS VODKA &nbsp; / &nbsp; 0.9.0 beta</b><h1>Comparação de sessões</h1>
 <p>0 Referência · 1 CPU local · 2 Automático · 3 Envio antecipado</p>
-<p>Medianas de janelas de 4 a 6,5 segundos com pelo menos mil chamadas de desenho por quadro, sem pipelines em construção ou descartes por falta de pipeline. A seleção reduz a influência de menus, mas não identifica a cena. Compare o mesmo trajeto e as mesmas opções. FPS renderizados excluem quadros gerados.</p>''']
+<p>Medianas de janelas de 4 a 6,5 segundos com pelo menos 3 mil chamadas de desenho em cada amostra por quadro, sem pipelines em construção ou descartes por falta de pipeline. A seleção reduz a influência de menus, mas não identifica a cena. Compare o mesmo trajeto e as mesmas opções. FPS renderizados excluem quadros gerados. Os registros antigos sem janelas sincronizadas ficam fora das medianas.</p>''']
     for tag,path in sorted(files.items(),reverse=True):
-        rows=summarize(path)
+        if not re.fullmatch(r'\d{8}-\d{6}-\d{3}-modo[0-3]',tag):continue
+        trace=data/(tag+'.csv')
+        meta=data/(tag+'.json')
+        try:required=json.loads(meta.read_text(encoding='utf-8-sig')).get('record',False)
+        except (OSError,ValueError,AttributeError):required=False
+        rows=batches(path,trace,required)
         body.append('<article><h2>'+html.escape(tag)+'</h2>')
         body.append('<p>'+stalls(path)+'</p>')
         if rows:
-            fps,a,b,peak,draw=[st.median(col) for col in zip(*rows)]
-            summary=f'{len(rows)} janelas · {fps:.1f} FPS · P95 {a:.1f} ms · P99 {b:.1f} ms · {draw:.0f} desenhos/quadro'
-            print(tag,summary)
-            body.append(f'<strong>{fps:.1f} FPS</strong><strong>P95 {a:.1f} ms</strong><strong>P99 {b:.1f} ms</strong><p>{len(rows)} janelas · {draw:.0f} desenhos por quadro</p>')
+            fps,p50,a,b=[st.median(r[k] for r in rows) for k in ('fps','p50','p95','p99')]
+            shown=[r['shown'] for r in rows if r['shown'] is not None]
+            rate=sum(r['ms'] for r in rows)/60000
+            output=f'{st.median(shown):.1f} FPS de saída' if len(shown)==len(rows) else 'Saída sem confirmação completa'
+            print(tag,len(rows),f'janelas · {fps:.1f} FPS base · P99 {b:.1f} ms')
+            body.append(f'<strong>{fps:.1f} FPS base</strong><strong>{output}</strong><p>{len(rows)} janelas · P50 {p50:.1f} ms · P95 {a:.1f} ms · P99 {b:.1f} ms</p>')
+            body.append('<p>Pausas por minuto · '+ ' · '.join(f'{sum(r[k] for r in rows)/rate:.2f} acima de {k[4:]} ms' for k in ('over50','over100'))+'</p>')
         else:body.append('Sem janelas elegíveis neste registro.')
         trace=data/(tag+'.csv')
         if trace.exists():body.append('<small>'+analyze_csv(trace)+'</small>')

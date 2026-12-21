@@ -43,10 +43,16 @@ selected hardware adapter name=AMD Radeon RX 7600 luid=abc driver_umd=1.2.3.4 se
 display: the mode reported to the title width=1920 height=1080
 times between presents over 200 frames: shortest 0.5 ms, median 21.5, 95th percentile 24.0, 99th 39.0, longest 54.1; x total interval 5000000 us
 host: 40.0 fps, 25.0 ms/frame (timing), 3200 draws/frame; dropped per frame: 0 without a host pipeline (0 being made)
-DIMAS_GPU_V1 scale=fsr scale_ver=4.1.2 fg=fsr fg_ver=3.1.5 reflex=off base_fps=40.0 present_fps=79.4 fallback=no secret=segredo
+DIMAS_GPU_V1 scale=fsr scale_ver=4.1.2 fg=fsr fg_ver=3.1.5 reflex=off base_fps=40.0 present_fps=79.4 fallback=no secret=segredo batch=2 frames=200 intervals=200 p50_ms=21.5 p95_ms=24.0 p99_ms=39.0 window_ms=5000.0 min_draws=3200 dropped=0 making=0 over50=1 over100=0
 "@)
     $summary=Get-SessionSummary $root
     Check ($summary.gpu -eq $amd -and $summary.medianaP99ms -eq 39 -and $summary.ultimaJanela.present_fps -eq 79.4) 'Telemetria'
+    Check ($summary.pausas50PorMinuto -eq 12) 'Pausas por minuto'
+    [IO.File]::WriteAllText("$root\resultados\$id.csv","batch,interval_us`n2,20000`n")
+    $bad=Get-SessionSummary $root
+    Check ($bad.lotesIncompletos -eq 1 -and !$bad.janelas) 'CSV incompleto'
+    [IO.File]::WriteAllText("$root\resultados\$id.csv","batch,interval_us`n"+("2,25000`n"*200))
+    Check ((Get-SessionSummary $root).janelas -eq 1) 'CSV válido'
     Export-SessionSummary $summary "$root\export.json"
     Check ((Get-Content "$root\export.json" -Raw) -notmatch 'segredo|luid=|C:\\') 'Dados privados'
     'Perfis, troca de GPU, dependências, diagnóstico e privacidade OK'

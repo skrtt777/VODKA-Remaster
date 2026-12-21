@@ -49,8 +49,9 @@ foreach($f in $logs){
     if(![IO.File]::Exists("$folder\$id.ini") -or ![IO.File]::Exists("$folder\$id.json")){continue}
     try{$meta=[IO.File]::ReadAllText("$folder\$id.json")|ConvertFrom-Json -ErrorAction Stop}catch{continue}
     if($meta.version -ne [IO.File]::ReadAllText("$homeDir\versao.txt").Trim() -or $meta.driver -ne $gpu.Driver -or $meta.mods -or $meta.gpu -ne $gpu.Name){continue}
-    if($lines -match 'DIMAS_GPU_V1 [^\r\n]*fallback=yes'){continue}
-    $fps=@(Read-SessionWindows $f.FullName | Where-Object Valid | ForEach-Object FPS)
+    if($lines -notmatch 'DIMAS_GPU_V1 '){continue}
+    $samples=@(Read-SessionWindows $f.FullName "$folder\$id.csv" ([bool]$meta.record) | Where-Object {$_.Valid -and $_.GPU.fallback -eq 'no'})
+    $fps=@($samples|ForEach-Object FPS)
     if($fps.Count -lt 6){continue}
     $cfg=@{}
     foreach($line in Get-Content "$folder\$id.ini"){if($line -match '^(\w+) = (.+)$'){$cfg[$Matches[1]]=$Matches[2].Trim()}}
@@ -58,7 +59,8 @@ foreach($f in $logs){
     $cfg.resolution="$($Matches[1])x$($Matches[2])"
     $cfg.console=if(Test-Path "$folder\$id.console"){[IO.File]::ReadAllText("$folder\$id.console")}else{'series-s'}
     $cfg.engine=$id.Substring($id.Length-1)
-    $history+=@{config=$cfg;fps=$fps;scenario=$meta.scenario}
+    $cfg.antilag=[bool]$meta.antilag
+    $history+=@{config=$cfg;fps=$fps;scenario=$meta.scenario;presented=@($samples.Presented | Where-Object {$_ -gt 0})}
 }
 $summary=Get-SessionSummary $homeDir
 [pscustomobject]@{GPU=$gpu.Name;Driver=$gpu.Driver;Summary=$summary;VRAM=$gpu.VRAM;Cores=$cpu.NumberOfCores;RAM=$ram;Details=$details;History=$history}

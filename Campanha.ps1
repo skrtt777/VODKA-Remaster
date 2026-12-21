@@ -140,6 +140,8 @@ function Write-SessionMetadata($o){
         version=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         gpu=$script:graphics.GPU.Name
         driver=$script:graphics.GPU.Driver
+        record=[bool]$script:record
+        antilag=[bool]$o.AntiLag
         scenario=$script:scenario
         mods=(!$script:skipNativeMods -and (([IO.File]::Exists("$PSScriptRoot\mods-ativos.txt") -and (Get-Item "$PSScriptRoot\mods-ativos.txt").Length -gt 0) -or $script:hasDataMods))
         resolution=$res[$o.Resolution]

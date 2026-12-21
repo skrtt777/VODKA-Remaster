@@ -194,6 +194,7 @@ function Update-Forecast {
     $gen=$mapping.Generation[$gi]
     $cfg=$ui.saved.Clone()
     foreach($k in $script:edits.Keys){$cfg[$k]=$script:edits[$k]}
+    $cfg.antilag=[bool]$win.FindName('AntiLag').IsChecked
     $cfg.resolution=$res[$win.FindName('Resolution').SelectedIndex]
     $cfg.console=Get-ConsoleChoice
     $cfg.engine=[string]($engine.SelectedIndex+1)
@@ -222,6 +223,8 @@ function Update-Forecast {
         $prediction.real='—';$prediction.generated='—'
         $prediction.note=$reason;$prediction.why=$reason
     }
+    $win.FindName('GenLabel').Text=if($prediction.genLabel){$prediction.genLabel}else{'FG teórico'}
+    $win.FindName('WithFG').ToolTip=$prediction.why
     $win.FindName('Real').Text=$prediction.real
     $win.FindName('WithFG').Text=$prediction.generated
     $win.FindName('Confidence').Text=$prediction.note

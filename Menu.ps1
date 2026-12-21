@@ -140,7 +140,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
    <TextBlock FontWeight="SemiBold" Foreground="#AAA3C0" FontSize="12" Text="ESTIMATIVA DE DESEMPENHO"/>
    <UniformGrid Columns="2" Rows="1" Height="56">
     <StackPanel Orientation="Horizontal"><TextBlock Name="Real" Text="…" FontSize="30" FontWeight="Bold" Foreground="#5DF1F1" VerticalAlignment="Center"/><TextBlock Text="FPS base" VerticalAlignment="Center" Margin="9,6,0,0" FontSize="14"/></StackPanel>
-    <StackPanel Orientation="Horizontal"><TextBlock Name="WithFG" Text="…" FontSize="25" FontWeight="Bold" Foreground="#FF69B2" VerticalAlignment="Center"/><TextBlock Text="FG teórico" VerticalAlignment="Center" Margin="9,6,0,0" FontSize="14"/></StackPanel>
+    <StackPanel Orientation="Horizontal"><TextBlock Name="WithFG" Text="…" FontSize="25" FontWeight="Bold" Foreground="#FF69B2" VerticalAlignment="Center"/><TextBlock Name="GenLabel" Text="FG teórico" VerticalAlignment="Center" Margin="9,6,0,0" FontSize="14"/></StackPanel>
    </UniformGrid>
    <TextBlock Name="Confidence" TextTrimming="CharacterEllipsis" Text="Consultando hardware e sessões locais…" Foreground="#C8C3D7" FontSize="14"/>
    <TextBlock Name="Info" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="14" Margin="0,19,0,0"/>

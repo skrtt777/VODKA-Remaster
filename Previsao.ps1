@@ -23,6 +23,7 @@ function Measure-Load($cfg){
 function Get-Forecast($hw,$cfg){
     if(!$hw.GPU){return @{real='—';generated='—';note='Sem dados da GPU';why='O Windows não informou o adaptador.'}}
     $values=[Collections.Generic.List[double]]::new()
+    $shown=[Collections.Generic.List[double]]::new()
     $compatible=0
     $load=Measure-Load $cfg
     $limited=$cfg.frame_rate -match '^\d+$'
@@ -33,7 +34,9 @@ function Get-Forecast($hw,$cfg){
             if($prior[$k] -ne $cfg[$k]){$same=$false;break}
         }
         if(!$same){continue}
+        if($cfg.scene -and $session.scenario -ne $cfg.scene){continue}
         $compatible++
+        foreach($p in $session.presented){$shown.Add($p)}
         foreach($v in $session.fps){$values.Add($v)}
     }
     if($values.Count -ge 6){
@@ -79,11 +82,18 @@ function Get-Forecast($hw,$cfg){
         if($min -eq $max){return "$max"}
         return "$min–$max"
     }
+    $genLabel='FG teórico'
     $gen='Desligado'
     if($cfg.frame_generation -match '^([234])x$'){
         $mult=[int]$Matches[1]
         $gen=Format-Range ([math]::Round($low)*$mult) ([math]::Round($high)*$mult)
         $why+=" Com FG é o total teórico a $mult×, incluindo os quadros reais. Depende da ativação, do driver e do monitor. Não reduz a latência na mesma proporção."
     }elseif($cfg.frame_generation -eq 'default'){$gen='Auto'}
-    return @{real=(Format-Range $low $high);generated=$gen;note=$note;why=$why}
+    if($cfg.frame_generation -match '^[234]x$' -and $shown.Count -ge 6 -and $shown.Count -eq $values.Count){
+        $shown.Sort()
+        $gen=Format-Range $shown[[math]::Floor(($shown.Count-1)*.20)] $shown[[math]::Floor(($shown.Count-1)*.80)]
+        $genLabel='FPS de saída'
+        $why=($why -split ' Com FG é o total teórico')[0]+' A saída usa os quadros apresentados pelo motor, incluindo os gerados. O monitor pode exibir outro total.'
+    }
+    return @{genLabel=$genLabel;real=(Format-Range $low $high);generated=$gen;note=$note;why=$why}
 }
