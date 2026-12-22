@@ -302,6 +302,7 @@ function Get-RunArguments($o){
 }
 function Start-Campaign($o){
     Confirm-RequestedGraphics $o
+    Confirm-GraphicsReady $script:graphics
     $runArguments=Get-RunArguments $o
     if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'O Dimas Vodka já está aberto. Feche o jogo antes de iniciar outra sessão.'}
     if($o.Scale -in 0,1,2,3,10,11 -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){throw 'DLSS não está instalado. Selecione AMD FSR em Tecnologia gráfica.'}

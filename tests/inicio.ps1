@@ -91,6 +91,27 @@ try{
     $rejeitado=$false
     try{[void](Get-RunArguments $o)}catch{$rejeitado=$true}
     Check $rejeitado 'Índice de orçamento'
+    & {
+        . "$repo\Shaders.ps1"
+        $script:graphics=@{GPU=@{Name='NVIDIA GeForce RTX 4090'}}
+        $script:attempts=0
+        $script:answer='Drain and Reset'
+        function Read-NvidiaRecoveryRows {"NVIDIA GeForce RTX 4090, $script:answer"}
+        function Confirm-RequestedGraphics($o){}
+        function Get-RunArguments($o){$script:attempts++;throw 'Início simulado'}
+        function Invoke-Options([bool]$saveOnly){$script:attempts++;$script:saveSucceeded=$saveOnly}
+        foreach($test in {Start-Campaign $o},{Save-PreparationOptions}){
+            $blocked=$false
+            try{[void](& $test)}catch{$blocked=$_.Exception.Message.Contains('Drain and Reset')}
+            Check ($blocked -and !$script:attempts) 'Interromper antes de gravar opções, mexer nos saves ou iniciar o jogo'
+        }
+        $script:answer='None'
+        $opened=$false
+        try{[void](Start-Campaign $o)}catch{$opened=$_.Exception.Message -ceq 'Início simulado'}
+        Check ($opened -and (Save-PreparationOptions) -and $script:attempts -eq 2) 'Nova consulta nas duas ações'
+        function Invoke-Options([bool]$saveOnly){$script:saveSucceeded=$false}
+        Check (!(Save-PreparationOptions)) 'Falha ao salvar ainda impede o preparo'
+    }
     'Limites de memória, carregamento, controle e modo seguro OK'
 }finally{
     if([IO.Directory]::Exists($base) -and [IO.Path]::GetDirectoryName($base) -eq [IO.Path]::GetTempPath().TrimEnd('\') -and [IO.Path]::GetFileName($base) -match '^DV-Launch-[0-9a-f]{32}$'){Remove-Item -LiteralPath $base -Recurse -Force}

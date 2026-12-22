@@ -132,6 +132,40 @@ DIMAS_GPU_V1 scale=fsr scale_ver=4.1.2 fg=fsr fg_ver=3.1.5 reflex=off base_fps=4
     Check ([IO.File]::ReadAllText("$root\export.json") -ceq (ConvertTo-SessionJson $summary)) 'Prévia diferente do arquivo padrão'
     Check ([IO.File]::ReadAllText("$root\export.json") -notmatch 'pcAtual') 'Exportação padrão após consentimento anterior'
     Check ((Get-Content "$root\export.json" -Raw) -notmatch 'segredo|luid=|C:\\') 'Dados privados'
+    # Sem abrir o driver ou iniciar o jogo. A decisão é renovada a cada tentativa.
+    & {
+        $script:queries=0
+        function Read-NvidiaRecoveryRows {$script:queries++;return $script:lines}
+        $nvCard=@{Name=$nv};$amdCard=@{Name=$amd}
+        $single=@{GPU=$nvCard;Cards=@($nvCard);Confirmed=$false}
+        $script:lines=@("$nv, Drain and Reset")
+        foreach($card in $amdCard,@{Name='Intel Arc A770'},@{Name=''},@{Name=$nv;Driver='Simulação'}){
+            Confirm-GraphicsReady @{GPU=$card;Cards=@($card)}
+        }
+        Confirm-GraphicsReady @{GPU=$nvCard;Cards=@($nvCard,$amdCard);Confirmed=$false}
+        Confirm-GraphicsReady @{GPU=$nvCard;Cards=@($nvCard,$nvCard);Confirmed=$true}
+        Check ($script:queries -eq 0) 'Não consultar placas de outra marca, simuladas ou ambíguas'
+        foreach($state in 'Reset','Reboot','Drain P2P','Drain and Reset','Recover IMEX Domain','Bus Reset','System Reboot'){
+            $script:lines=@('NVIDIA GeForce RTX 3060, None',"  $nv,  $state  ",'')
+            $message=''
+            try{Confirm-GraphicsReady $single}catch{$message=$_.Exception.Message}
+            Check ($message.Contains("($state)") -and $message.Contains($nv) -and $message.Contains('reinicie o Windows')) "Recuperação explícita $state"
+        }
+        $script:lines=@("$nv, None")
+        Confirm-GraphicsReady $single
+        Check ($script:queries -eq 8) 'Sem bloquear depois da recuperação'
+        foreach($line in '','erro',"$nv, None","$nv, [N/A]","$nv, N/A","$nv, ???","$nv Ti, Reset","$nv, Reset, extra","$nv, Reset requested",'NVIDIA GeForce RTX 3060, Reboot'){
+            $script:lines=@($line)
+            Confirm-GraphicsReady $single
+        }
+        $script:lines=@("$nv, None","$nv, Reset")
+        Confirm-GraphicsReady $single
+        $script:lines=@("$nv, Reset","$nv, ???, outra coluna")
+        Confirm-GraphicsReady $single
+        $script:lines=@("$nv, Drain and Reset")
+        $multi=@{GPU=$nvCard;Cards=@($nvCard,$amdCard);Confirmed=$true}
+        Check ((Get-NvidiaRecoveryAction $multi) -ceq 'Drain and Reset') 'Placa confirmada com outro adaptador'
+    }
     'Perfis, troca de GPU, dependências, diagnóstico e privacidade OK'
 }finally{
     if([IO.Directory]::Exists($root) -and [IO.Path]::GetFileName($root) -match '^DV-Fixture-[0-9a-f]{32}$'){Remove-Item -LiteralPath $root -Recurse -Force}

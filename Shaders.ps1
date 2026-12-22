@@ -134,6 +134,11 @@ function Start-ShaderJob($o,[string]$mode,[bool]$recheck=$false,[bool]$verifyDri
         $lock.Dispose()
     }
 }
+function Save-PreparationOptions {
+    Confirm-GraphicsReady $script:graphics
+    [void](Invoke-Options $true)
+    return $script:saveSucceeded
+}
 function Initialize-ShaderControls {
     $script:prep=$null
     $script:prepButton=$win.FindName('Prepare')
@@ -203,8 +208,7 @@ function Initialize-ShaderControls {
             $mode=@('fast','balanced','full')[$prepMode.SelectedIndex]
             $text='Salvar os ajustes atuais e preparar os shaders deste perfil? A preparação pode demorar e usar bastante CPU e disco. É possível minimizar o painel. O jogo ficará indisponível até o fim ou a interrupção.'
             if([Windows.MessageBox]::Show($win,$text,'Dimas Vodka','YesNo','Question') -ne 'Yes'){return}
-            Invoke-Options $true
-            if(!$script:saveSucceeded){return}
+            if(!(Save-PreparationOptions)){return}
             $script:prep=Start-ShaderJob (Get-FormProfile) $mode ([bool]$prepRecheck.IsChecked) ([bool]$prepDriver.IsChecked)
             $prepTimer.Start()
             $prepButton.Content='Interromper'

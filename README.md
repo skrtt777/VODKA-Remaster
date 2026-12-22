@@ -227,6 +227,8 @@ Para comparar percursos com a mesma carga, mantenha o jogo em primeiro plano e d
 
 ### Personalização e recuperação
 
+Se o painel avisar que o **driver pediu recuperação**, salve seu trabalho e reinicie o Windows antes de tentar novamente. Se o aviso persistir, procure o suporte da placa. Nas placas NVIDIA compatíveis, ao clicar em **Jogar campanha** ou **Salvar e preparar**, o painel consulta o [estado de recuperação do driver](https://docs.nvidia.com/deploy/nvidia-smi/index.html#gpu-recovery-action) apenas no PC. Um pedido explícito da placa selecionada pausa a ação antes de salvar o perfil. Você pode editar e salvar os ajustes normalmente. O painel não altera o driver nem envia essa leitura com o resumo.
+
 - **Avançado** oferece busca, favoritos e filtros de reinício e de ajustes experimentais. **Restaurar filtro** afeta a seleção exibida. Use **Revisar mudanças** na aba **Perfis** antes de aplicar.
 - Em **Perfis**, digite um nome e clique em **Guardar**. Use **Exportar** para compartilhar as opções. A seleção local de pacotes fica no PC. **Salvar** grava a configuração de abertura.
 - Em **Perfis**, role para baixo para **Preparar shaders**. O processo é opcional e pode consumir CPU, disco e tempo. **Salvar e preparar** grava primeiro o perfil. A escolha rápida traduz os shaders. A equilibrada testa também parte das etapas gráficas. A completa verifica todas as etapas que o motor consegue preparar. Aguarde o resumo final ou clique em **Interromper**. O cache compatível é reaproveitado.

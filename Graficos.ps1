@@ -10,6 +10,54 @@ function Test-SdlComponent([string]$runtimeDir){
         return (Get-FileHash -LiteralPath $file -ErrorAction Stop).Hash -eq '66844F10251CC1C10619ED5D8E4E3224F564900EE6D69BA87D63DE782ADDAE40'
     }catch{return $false}
 }
+# Consulta local e opcional. Nunca procurar o executável no PATH ou na pasta do jogo.
+function Read-NvidiaRecoveryRows {
+    $process=$null
+    try{
+        $system=[Environment]::SystemDirectory
+        $file=[IO.Path]::Combine($system,'nvidia-smi.exe')
+        if(![IO.File]::Exists($file) -or ([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint)){return}
+        $version=[Diagnostics.FileVersionInfo]::GetVersionInfo($file)
+        if($version.CompanyName -ne 'NVIDIA Corporation' -or $version.ProductName -notmatch '^NVIDIA-SMI\b'){return}
+        $info=[Diagnostics.ProcessStartInfo]::new()
+        $info.FileName=$file
+        $info.WorkingDirectory=$system
+        $info.Arguments='--query-gpu=name,gpu_recovery_action --format=csv,noheader,nounits'
+        $info.UseShellExecute=$false
+        $info.CreateNoWindow=$true
+        $info.RedirectStandardOutput=$true
+        $info.RedirectStandardError=$true
+        $process=[Diagnostics.Process]::Start($info)
+        $output=$process.StandardOutput.ReadToEndAsync()
+        $errors=$process.StandardError.ReadToEndAsync()
+        if(!$process.WaitForExit(1500)){
+            $process.Kill()
+            return
+        }
+        if($process.ExitCode -ne 0 -or !$output.Wait(100) -or !$errors.Wait(100) -or $errors.Result.Trim()){return}
+        return $output.Result -split '\r?\n'
+    }catch{return}
+    finally{if($process){$process.Dispose()}}
+}
+function Get-NvidiaRecoveryAction($graphics){
+    $name=([string]$graphics.GPU.Name).Trim()
+    if($name -notmatch '^NVIDIA\s' -or $graphics.GPU.Driver -eq 'Simulação'){return}
+    $cards=@($graphics.Cards | Where-Object {$_.Name})
+    if($cards.Count -gt 1 -and (!$graphics.Confirmed -or @($cards | Where-Object Name -eq $name).Count -ne 1)){return}
+    $states=@(foreach($row in Read-NvidiaRecoveryRows){
+        if([string]::IsNullOrWhiteSpace($row)){continue}
+        if($row -notmatch '^\s*([^,]+),\s*([^,]+)$'){return}
+        if($Matches[1].Trim() -eq $name){$Matches[2].Trim()}
+    })
+    if($states.Count -eq 1 -and $states[0] -cin 'Reset','Reboot','Drain P2P','Drain and Reset','Recover IMEX Domain','Bus Reset','System Reboot'){
+        return $states[0]
+    }
+}
+function Confirm-GraphicsReady($graphics){
+    $action=Get-NvidiaRecoveryAction $graphics
+    if(!$action){return}
+    throw "O driver da $($graphics.GPU.Name) pediu recuperação ($action). O painel pausou a abertura do jogo e o preparo de shaders.`n`nSalve seu trabalho e reinicie o Windows antes de tentar de novo. Se o aviso persistir, procure o suporte da placa. O painel não reinicia o PC nem altera o driver."
+}
 function Select-GraphicsCard($cards,[string]$previous) {
     $physical=@($cards | Where-Object { $_.Name -and $_.Name -notmatch 'Virtual|Remote Display|Basic (Render|Display)|Mirror Driver|Parsec|Indirect Display' })
     $matched=$physical | Where-Object Name -eq $previous | Select-Object -First 1
