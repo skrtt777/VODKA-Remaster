@@ -211,6 +211,12 @@ function addInfo(row, label, value) {
 }
 function baseInfo(d, group) {
   const version = clean(d.versao,/^\d{1,4}\.\d{1,4}\.\d{1,4}$/);
+  const unknown = group==="session" && d.adaptador==="desconhecido" && d.gpu==="Desconhecida" && d.driver==="—";
+  if (unknown && version) {
+    return {group,version,gpu:"Placa não identificada",driver:null,details:[],
+      warnings:["O motor não identificou a placa e o driver. Confirme o PC antes de comparar os resultados."],
+      base:null,output:null,stats:[]};
+  }
   const gpu = clean(d.gpu,/^(?:NVIDIA|AMD|Intel)[a-zA-Z0-9 .()_-]{1,82}$/);
   const driver = clean(d.driver,/^[0-9]{1,8}(?:\.[0-9]{1,8}){1,4}$/);
   requireValue(version && gpu && driver, "Confira versão, placa e driver. Use um resumo exportado pelo painel.");

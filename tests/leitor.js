@@ -18,6 +18,14 @@ const report = {schema:1,versao:"1.0.0",gpu:"AMD Radeon RX 7600",driver:"32.0.1.
   pcAtual:{processador:"AMD Ryzen 5",ramGiB:16,vramGiB:8,monitorHz:120,usuario:"naoExibir"},
   usoDeCPU:{total:70,jogo:51,outros:19}, pasta:"naoExibir"};
 const decode = d => read(JSON.stringify(d),"json");
+const omitted = {...report,gpu:"Desconhecida",driver:"—",adaptador:"desconhecido"};
+const hidden = decode(omitted)[0];
+assert.equal(hidden.gpu,"Placa não identificada");
+assert.equal(hidden.driver,null);
+assert.equal(hidden.base,33.5);
+assert.match(hidden.warnings.join(" "),/Confirme o PC/);
+assert.throws(()=>decode({...omitted,driver:"pasta"}));
+assert.throws(()=>decode({...omitted,adaptador:"placa"}));
 const initial = decode(report)[0];
 assert.equal(initial.base,33.5);
 assert.equal(initial.output,63.2);

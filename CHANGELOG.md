@@ -2,7 +2,11 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
-## Em desenvolvimento
+## 1.0.2 RC • canal beta
+
+- O leitor abre resumos de partidas sem identificação da placa e alerta sobre a limitação da comparação.
+- O painel avisa quando o driver NVIDIA pede recuperação antes de abrir o jogo ou preparar shaders. Uma falha gráfica preserva o último perfil.
+- O diagnóstico distingue o índice de abertura do cache de shaders. O motor permanece na 1.0.1.
 
 - O botão **Testar nativo** prepara a cidade com distância, pedestres e trânsito a 100% e texturas completas. Usa Series X e DLAA em 1440p na RTX 4090 de mesa. Na RX 7600, pede Series S com FSR Native AA em 1080p. A validação nessa Radeon ainda depende de teste físico.
 - **Perfis → Testar leve** preserva os ajustes de cidade da 1.0.1 RC. O resumo e o leitor diferenciam os dois perfis. Os FPS nativos continuam exigindo confirmação do tamanho da cena e da saída.

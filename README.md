@@ -1,6 +1,6 @@
-# Dimas Vodka 1.0.1 RC
+# Dimas Vodka 1.0.2 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.1-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.2-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e clique em **Verificar atualização** no painel. Salve as opções antes de confirmar. O programa busca apenas o que mudou.
 
@@ -18,7 +18,7 @@ Você precisa de uma cópia local compatível do jogo. Este pacote contém o pai
 | Radeon RX 7600 | 1920 × 1080 | Series S com FSR Native AA, experimental |
 | GeForce RTX 3060 de 12 GB | 1920 × 1080 | Series S com DLAA |
 
-**Qual perfil aparece no painel?** O instalador 1.0.1 RC usa a cidade leve. A próxima versão separa os dois testes.
+**Qual perfil aparece no painel?** A 1.0.2 RC oferece dois testes. O motor continua na versão 1.0.1.
 
 - **Cidade a 100%** usa distância, pedestres e trânsito a 100% com texturas completas. No painel novo, escolha **Guia → Testar nativo**.
 - **Cidade leve** mantém a imagem a 100% e reduz a distância para 60%, os pedestres para 50% e o trânsito para 45%. Usa Series S e prioriza as texturas próximas. No painel novo, escolha **Perfis → Testar leve**.
@@ -87,7 +87,7 @@ Antes de instalar, leia **Coleta de dados de diagnóstico**. Para quem atualiza 
 3. Abra **Meu PC → Ler resumos**. Arraste os arquivos para a página ou clique em **Escolher arquivos**. Também é possível abrir **Ler-resumos.html** na pasta do programa. A leitura funciona sem internet e sem jogo instalado nessa máquina se você já tiver o arquivo do leitor.
 4. Compare **Reais** com **Saída**. Abra **Ver detalhes do teste** para conferir a resolução, o uso de memória e as metas nos trechos pesados. O leitor separa a última partida dos testes 01 a 03 e da estabilidade. Uma mesma partida pode aparecer também no histórico. Um traço indica dado ausente.
 
-Na versão principal 0.5.9, o arquivo **Resumo.cmd** na pasta do programa cria **Resumo-…txt**. O leitor aceita esse TXT. Ele usa um critério mais simples, sem identificar a GPU ou medir os quadros extras. Não envie saves, logs completos nem a pasta do jogo.
+Na versão principal 0.5.10, o arquivo **Resumo.cmd** na pasta do programa cria **Resumo-…txt**. O leitor aceita esse TXT. Ele usa um critério mais simples, sem identificar a GPU ou medir os quadros extras. Não envie saves, logs completos nem a pasta do jogo.
 
 <details>
 <summary>Ver o aviso da instalação</summary>
@@ -107,7 +107,7 @@ A tela usa dados de exemplo.
 
 ### Já tenho Dimas Vodka
 
-Se estiver na versão 0.5.5, 0.5.6, 0.5.7 ou 0.5.8, salve suas opções, feche a campanha e clique em **Atualizar**. Na 0.5.9, clique em **Testar beta**. Confirme que quer testar, decida se deseja copiar o progresso e leia o aviso da instalação da beta. Para continuar, clique em **Instalar ou atualizar**. Use o atalho **Dimas Vodka Beta** para os próximos testes. O atalho **Dimas Vodka** continua abrindo o canal principal. A cópia é única. O que você fizer depois em uma das versões fica só nela.
+Se estiver na versão 0.5.5, 0.5.6, 0.5.7 ou 0.5.8, salve suas opções, feche a campanha e clique em **Atualizar**. Na 0.5.9 ou 0.5.10, clique em **Testar beta**. Confirme que quer testar, decida se deseja copiar o progresso e leia o aviso da instalação da beta. Para continuar, clique em **Instalar ou atualizar**. Use o atalho **Dimas Vodka Beta** para os próximos testes. O atalho **Dimas Vodka** continua abrindo o canal principal. A cópia é única. O que você fizer depois em uma das versões fica só nela.
 
 ### Primeira vez
 
