@@ -2,6 +2,23 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.1 RC • canal beta
+
+- **Meu PC → Ler resumos** compara em uma página local os arquivos enviados pelos jogadores. Aceita o JSON de desempenho ou de estabilidade e o TXT da 0.5.9. O painel explica o envio manual antes da exportação e confirma que o arquivo ficou no PC.
+- O velocímetro fica acima da faixa do mapa e das mensagens do celular. A posição acompanha o lado disponível quando você muda o painel de desempenho.
+- **Testar nativo** pede 1440p na RTX 4090 e 1080p na RX 7600 e na RTX 3060. O motor compara geometria, entrada do filtro e saída. O F4 e a última partida identificam amostras sem geração, a cobertura de imagem a 100% e os intervalos acima de 16,67 ms.
+- O FSR Native AA passa a solicitar 1920 × 1080 completos no Series X. A regra anterior produzia 1920 × 1072. No Series S, o teste exige permissão explícita e reserva de memória para a saída. O botão Testar nativo na Radeon ativa esse perfil experimental. Perfis antigos conservam a proteção anterior.
+- O histórico de FPS para DLAA e FSR Native AA exige comprovação do tamanho da imagem. Recarregar no painel também restaura as duas preferências de FSR.
+- O diagnóstico de envio antecipado no Motor 3 divide o trabalho pelo total de quadros do período. O cálculo anterior usava só a contagem do último segundo. A medição de FPS é independente.
+- **Simular RTX 3060 · 12 GB** prepara a gestão de memória, o perfil Series S e duas combinações em 1080p. A medição continua atribuída à placa que executa o jogo. O F4 e a barra de VRAM levam em conta o teto aceito pelo motor e o orçamento do Windows.
+- O perfil **Cidade com FG 2×** seleciona console, resolução, distância, trânsito e pedestres de acordo com a placa. Ele começa sem mods e sem o registro detalhado por quadro.
+- **F4**, **F10**, **Insert** e **Menu + View** abrem o mesmo painel dentro do jogo. O atalho **Ctrl + F10** preserva o acesso ao menu avançado.
+- O painel identifica a última leitura completa pelo horário e informa quantos quadros extras o motor apresentou. Aplicar uma mudança invalida amostras que misturam configurações.
+- O painel libera os controles se perder comunicação com o jogo. A confirmação de mods e a aplicação de ajustes descartam comandos de uma tela antiga.
+- Em **Perfis**, a cadência experimental da geração FSR 2× pode recuperar quadros prontos cedo e evitar trabalho atrasado. A opção também vale para quem usa DLSS para a imagem e FSR para a geração.
+- **Meu PC** mostra em quantos trechos pesados a partida atingiu 30 FPS reais e, ao mesmo tempo, 60 de saída. Ao gravar intervalos, também conta quadros acima de 33,33 ms.
+- A tradução de desenho reutiliza informações fixas de cada pipeline. O registro de travadas separa a espera direta da GPU e as esperas por listas, resultados ou apresentação.
+
 ## 1.0.0 RC • canal beta
 
 - **Cidade leve e Cidade detalhada** ajustam trânsito, pedestres, distância e prioridade de texturas próximas. As duas partem de 1080p, sem FG e sem mods.

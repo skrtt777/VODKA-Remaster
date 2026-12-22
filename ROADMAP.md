@@ -1,6 +1,8 @@
 # Dimas Vodka • roteiro da 0.5.6 à 1.0
 
-**Marco atual — 1.0.0 RC no canal beta.** A 0.5.9 pública corrige a direção do mouse, preserva o motor da 0.5.6, oferece entrada opcional na beta e informa a coleta de diagnóstico antes de instalar. Os itens de diagnóstico e motor entre 0.5.7 e 0.8.2 são marcos internos da ramificação beta. O [histórico](CHANGELOG.md) distingue as funcionalidades que já chegaram ao programa e a [validação](VALIDACAO.md) registra o que ainda depende de testes. A 1.0 estável depende dos critérios publicados abaixo.
+**Marco atual — 1.0.1 RC no canal beta.** A 0.5.9 pública corrige a direção do mouse, preserva o motor da 0.5.6, oferece entrada opcional na beta e informa a coleta de diagnóstico antes de instalar. Os itens de diagnóstico e motor entre 0.5.7 e 0.8.2 são marcos internos da ramificação beta. O [histórico](CHANGELOG.md) distingue as funcionalidades que já chegaram ao programa e a [validação](VALIDACAO.md) registra o que ainda depende de testes. A 1.0 estável depende dos critérios publicados abaixo.
+
+A 1.0.1 RC reúne F4 e F10 e oferece dois testes no Guia. A meta principal é sustentar **60 FPS nativos em 2560 × 1440 na RTX 4090 e 1920 × 1080 na RX 7600**, na cidade, com a escala em 100% e a geração de quadros desligada. O perfil Cidade com FG 2× continua disponível para avaliar 30 FPS de base e 60 de saída. Cada teste tem sua própria contagem. Avaliamos a pior janela de cinco segundos, os intervalos acima de 16,67 e 33,33 ms, o 1% mais lento e a cobertura das leituras. A promoção ao canal principal depende de medições físicas nas duas placas.
 
 O objetivo da 1.0 é instalar, configurar, jogar, usar mods e voltar a uma configuração funcional sem editar arquivos. Escopo inicial em Windows x64, campanha local, RX 7600 e RTX 4090. Uma GPU só entra na lista de testadas com evidência própria.
 
@@ -84,7 +86,7 @@ A aba **Meu PC → Recursos da placa** usa a mesma verificação de componentes 
 
 | Dimensão | Cobertura mínima proposta |
 |---|---|
-| Máquinas | RX 7600 física e RTX 4090 física. Registrar CPU, RAM, VRAM, driver, Windows, versão do motor e monitor. Simulações verificam apenas a lógica da interface. |
+| Máquinas | RX 7600 física e RTX 4090 física. Registrar CPU, RAM, VRAM, driver, Windows, versão do motor e monitor. Testar também o orçamento de 12 GiB com o perfil de RTX 3060, mantendo a identificação da placa instalada. Registrar os resultados de uma 3060 física à parte. |
 | Base comum | S e X em 1080p, mesma rota, mesmo save de teste, sem mods, FG ou limite. Comparar cada placa com a própria referência. Registrar resolução interna e de saída. |
 | Recursos | Repetir nos perfis recomendados com e sem FG, depois com mods de referência. Incluir HDR e taxa variável quando o monitor permitir. Marcar o que não foi testado. |
 | Rota | Medir abertura e carregamento à parte. Fazer 2 min de aquecimento, 3 passagens de 5 min em rua movimentada, direção rápida e noite com chuva. Registrar horário, clima e desvios. |
@@ -97,7 +99,9 @@ Usar a mediana das três passagens por cena. P99 é o tempo abaixo do qual ficam
 
 - [ ] Zero falhas abertas que impeçam iniciar, salvar, recuperar, atualizar ou jogar nos perfis suportados. Nenhuma perda de saves, preferências ou mods nos testes.
 - [ ] Em **cada placa**, 10 inicializações consecutivas e duas sessões de 2 horas, uma limpa e outra com mods de referência, sem travamento, fechamento inesperado ou perda do dispositivo.
-- [ ] Nas rotas repetíveis, investigar queda acima de 5% no FPS base mediano ou aumento acima de 10% no P99 contra a referência equivalente. Bloquear promoção se a regressão se repetir sem correção ou justificativa publicada. Definir metas absolutas de FPS só após as medições físicas.
+- [ ] Nas rotas repetíveis, investigar queda acima de 5% no FPS base mediano ou aumento acima de 10% no P99 contra a referência equivalente. Bloquear promoção se a regressão se repetir sem correção ou justificativa publicada.
+- [ ] Sustentar **60 FPS renderizados em resolução nativa** na rota urbana em cada placa de referência. A RTX 4090 usa 2560 × 1440 e a RX 7600 usa 1920 × 1080. O jogo deve desenhar a cena e entregar a imagem no mesmo tamanho, sem geração, sem redução dinâmica e sem limite de quadros. Anotar o antisserrilhamento usado. Exigir 60 FPS reais em cada janela completa de cinco segundos da rota em foco, com a dimensão confirmada. Refazer medições com lacunas. Informar o P99, o 1% low e a fração acima de 16,67 ms, mesmo que todas as janelas passem. Uma média de janela não garante cada quadro no prazo.
+- [ ] Em ensaio separado, verificar o perfil **Cidade com FG 2×**. A meta auxiliar de 30 FPS reais e 60 de saída exige as duas medidas no mesmo trecho e a contagem dos quadros gerados. Registrar a tecnologia em uso e a cobertura das amostras.
 - [ ] Todas as opções classificadas. Cada ajuste recomendado tem evidência de aplicação e reversão. Uma opção experimental pode permanecer isolada e desligada por padrão.
 - [ ] Atualização limpa, incremental, interrompida e offline testadas. Índice inválido rejeitado. Restauração do último conjunto funcional demonstrada.
 - [ ] Pelo menos dois mods de exemplo validados juntos, com conflito simulado, atualização seletiva e desinstalação. Jogar sem mods funciona mesmo com um pacote defeituoso.

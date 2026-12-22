@@ -1,12 +1,62 @@
-# Dimas Vodka 1.0.0 RC
+# Dimas Vodka 1.0.1 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.0-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.1-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e clique em **Verificar atualização** no painel. Salve as opções antes de confirmar. O programa busca apenas o que mudou.
 
 **AMD e NVIDIA usam o mesmo instalador.** Basta baixar o EXE. A beta tem pasta, atalho e atualizações próprios. Quem já usa a versão principal pode entrar na beta sem baixar outro instalador.
 
 Você precisa de uma cópia local compatível do jogo. Este pacote contém o painel, o motor e seus componentes. A campanha é local. A arte da abertura é ilustrativa.
+
+### Testar 60 FPS nativos
+
+1. Em **Guia**, clique em **Testar nativo**. Confira a resolução na tela. O teste usa antisserrilhamento a 100%, sem limite de FPS, sem geração de quadros e sem mods.
+
+| Placa | Saída desejada | Perfil de teste |
+|---|---|---|
+| GeForce RTX 4090 de mesa | 2560 × 1440 | Series S com DLAA |
+| Radeon RX 7600 | 1920 × 1080 | Series S com FSR Native AA, experimental |
+| GeForce RTX 3060 de 12 GB | 1920 × 1080 | Series S com DLAA |
+
+2. Clique em **Jogar campanha**. Quando puder andar, vá a uma rua movimentada. Mantenha a janela do jogo em primeiro plano e mova a câmera. Dirija por alguns minutos.
+3. Use **F4 → Vídeo → Resolução** para conferir a imagem. Quando a medição estiver completa, o cartão informa o filtro e o tamanho da cena. Volte à partida com **Esc**.
+4. Ao sair, abra **Meu PC**. **60 FPS reais** conta trechos em que o motor renderizou ao menos 60 quadros por segundo. **60 FPS nativos** exige também escala de 100% verificada e zero geração. Confira o tamanho observado em **Detalhes**. Um traço indica que faltam dados.
+
+**60 FPS é a meta de teste.** A média pode esconder quedas. Veja a pior janela e a contagem de intervalos acima de 16,67 ms em [Resultados](RESULTADOS.md). O modo padrão do jogo pode reduzir a imagem mesmo com o ajuste interno em 1/1. Na RX 7600, **Testar nativo** habilita **Perfis → FSR Native AA no Series S**. A opção começa desligada para quem usa uma configuração antiga. O motor usa Qualidade se não puder confirmar a resolução e a memória reservada para a imagem. Se faltar memória, volte ao **Recomendado** e guarde os dois resultados separadamente.
+
+### Simular a RTX 3060 de 12 GB
+
+Em um PC com GeForce RTX, abra **Perfis → Simular RTX 3060 · 12 GB**. Escolha **DLAA · Sem geração** e clique em **Jogar campanha**. Depois de sair, confira **Meu PC → Detalhes**. Repita o trajeto com **DLSS + FSR 2×** para comparar a imagem em Qualidade e a geração AMD. É uma comparação entre perfis completos.
+
+Os dois perfis usam Series S em 1080p. O motor recebe um orçamento de 12.288 MiB e usa o menor valor entre ele e o orçamento do Windows. Em **Meu PC**, a barra considera o menor orçamento em cada leitura. **Detalhes** separa o valor do Windows do teto confirmado pelo motor. Se aparecer «Teto sem confirmação», repita o teste antes de comparar o uso de VRAM. O consumo total da placa pode variar com o driver e outros aplicativos. O teste conserva a capacidade de processamento, a largura de banda e o driver do PC. **A previsão e os FPS medidos são da placa instalada.** Para saber quanto entrega a RTX 3060, repita a rota em uma placa física. Escolha **Recomendado** para voltar à gestão automática de memória.
+
+![Perfis de 1080p com orçamento de 12 GB e dois modos de imagem](docs/simular-3060.png)
+
+### Jogar na cidade com geração de quadros
+
+1. Abra **Guia** e clique em **Cidade com FG 2×**. Confira a placa e o perfil. Em **Perfis** o mesmo botão mostra a resolução, o console e o tipo de geração. Se a opção estiver indisponível, use **Usar recomendado** e confira **Meu PC → Recursos da placa**.
+2. Clique em **Jogar campanha**. Espere a preparação dos shaders terminar. O perfil abre a partida sem mods. Você pode ajustar o que quiser antes de jogar.
+3. Quando estiver controlando o personagem, aperte **F4** ou **F10**. Na aba **AMD** ou **NVIDIA**, selecione a linha **Geração de quadros**. Espere alguns segundos com o jogo em primeiro plano. O cartão mostra os quadros reais, os gerados e o horário da medição.
+4. Para alterar a geração, escolha o valor e clique em **Aplicar**. Aguarde uma nova medição completa. Trocas de tecnologia ou resolução podem pedir reinício. Use **Esc** para voltar ao jogo.
+
+**FPS base** mede a velocidade da partida. **FPS de saída** inclui os extras informados pelo motor. Por exemplo, 150 quadros reais e 150 gerados em 5 segundos equivalem a 30 FPS base e 60 de saída. Os comandos ainda dependem da taxa base. A meta de 30/60 varia com a cena, o computador e o driver.
+
+O painel indica **ANTERIOR** e o horário quando só há uma amostra recente do mesmo ajuste. Uma leitura com **≈** é uma estimativa. Se aparecer um traço, aguarde a próxima leitura. O painel descarta amostras que atravessam uma troca de configuração.
+
+O velocímetro fica acima da faixa do mapa e das mensagens. Para ocultá-lo, abra **F4 → Mods → Velocímetro e medidores**. Selecione **Desativado** e clique em **Aplicar**.
+
+**Atalhos** — **Insert** e **Menu + View** também abrem o painel. No controle, use **LB/RB** para trocar de aba, **X** para aplicar e **B** para voltar. **Ctrl + F10** abre o menu avançado do motor. Se o painel ficar indisponível, o motor mantém o menu de reserva.
+
+<details>
+<summary>Onde verificar os quadros gerados no F4 ou F10</summary>
+
+Na aba da sua placa, selecione **Geração de quadros**. A primeira tela mostra uma medição completa. A segunda mostra uma leitura anterior. Os números são de um teste de interface.
+
+| Medição atual | Última medição completa |
+|---|---|
+| ![DLSS 2× medido, com 127 quadros reais e 127 gerados](docs/f4-geracao.png) | ![O painel mostra ANTERIOR e a hora da amostra](docs/f4-anterior.png) |
+
+</details>
 
 ### Direção do mouse
 
@@ -24,6 +74,15 @@ Antes de instalar, leia **Coleta de dados de diagnóstico**. Para quem atualiza 
 - A consulta de atualização ao abrir e os downloads de mods ou do componente RTX opcional usam o GitHub. O serviço recebe o IP da conexão. O painel não anexa os diagnósticos a essas consultas. Mods e componentes de terceiros podem ter outras práticas.
 - Em **Meu PC → Ver prévia**, confira os dados do resumo. A caixa **Incluir CPU, RAM, VRAM, Windows e Hz** começa desmarcada. Marcar ou desmarcar atualiza a prévia na hora.
 - **Exportar resumo** salva o arquivo no lugar que você escolher. Compartilhe apenas se quiser. A confirmação do aviso guarda só a revisão do texto em `.dimas-aviso`.
+
+### Como receber e ler os testes dos amigos
+
+1. Peça para cada pessoa abrir **Meu PC → Ver prévia → Exportar resumo** depois de sair do jogo. Se a última partida aparece no painel, dá para exportar o resultado sem repetir o percurso.
+2. O jogador escolhe onde guardar **Dimas-Vodka-desempenho.json** e envia o arquivo em particular. A caixa de hardware só controla o conteúdo do arquivo. O painel não envia os dados ao GitHub.
+3. Abra **Meu PC → Ler resumos**. Arraste os arquivos para a página ou clique em **Escolher arquivos**. Também é possível abrir **Ler-resumos.html** na pasta do programa. A leitura funciona sem internet e sem jogo instalado nessa máquina se você já tiver o arquivo do leitor.
+4. Compare **Reais** com **Saída**. Abra **Ver detalhes do teste** para conferir a resolução, o uso de memória e as metas nos trechos pesados. O leitor separa a última partida dos testes 01 a 03 e da estabilidade. Uma mesma partida pode aparecer também no histórico. Um traço indica dado ausente.
+
+Na versão principal 0.5.9, o arquivo **Resumo.cmd** na pasta do programa cria **Resumo-…txt**. O leitor aceita esse TXT. Ele usa um critério mais simples, sem identificar a GPU ou medir os quadros extras. Não envie saves, logs completos nem a pasta do jogo.
 
 <details>
 <summary>Ver o aviso da instalação</summary>
@@ -50,14 +109,14 @@ Se estiver na versão 0.5.5, 0.5.6, 0.5.7 ou 0.5.8, salve suas opções, feche a
 1. Feche o jogo. Clique em **Baixar** acima. Abra **Downloads** e dê dois cliques em **Dimas-Vodka.exe**. Leia o aviso e clique em **Instalar ou atualizar** para continuar.
 2. Se o programa pedir um arquivo, procure **Game → game → game_scarlett_master.exe** na sua cópia e clique em **Abrir**.
 3. Se aparecer a opção de copiar o progresso, escolha **Sim** para usar uma cópia dos saves da instalação anterior. Depois disso cada instalação guarda seu próprio progresso.
-4. Clique em **Sim** para abrir o painel. Abra **Guia**. Confira a placa, clique em **Usar recomendado** e depois em **Jogar campanha**. A primeira abertura pode demorar. A barra dos shaders pode iniciar outra etapa ao entrar na campanha. Aguarde enquanto a contagem avança. Na tela do jogador local, use **Enter**, **Shift** ou **A** no controle com os comandos padrão. Aguarde o carregamento da campanha. Clique na janela do jogo se ela ficar atrás de outro programa.
-5. Se mudar o jogo de pasta, use **Meu PC → Localizar jogo**. Nas próximas vezes use **Dimas Vodka Beta** na Área de Trabalho. **F4** abre o painel durante a partida.
+4. Clique em **Sim** para abrir o painel. Abra **Guia**. Confira a placa e clique em **Cidade com FG 2×** ou em **Usar recomendado**. Depois clique em **Jogar campanha**. A primeira abertura pode demorar. A barra dos shaders pode iniciar outra etapa ao entrar na campanha. Aguarde enquanto a contagem avança. Na tela do jogador local, use **Enter**, **Shift** ou **A** no controle com os comandos padrão. Aguarde o carregamento da campanha. Clique na janela do jogo se ela ficar atrás de outro programa.
+5. Se mudar o jogo de pasta, use **Meu PC → Localizar jogo**. Nas próximas vezes use **Dimas Vodka Beta** na Área de Trabalho. **F4** e **F10** abrem o painel durante a partida.
 
 O instalador não tem certificado Authenticode. Baixe pela página desta versão. Se o Windows impedir a abertura, mantenha as proteções ativas. O índice de atualização e o catálogo de mods têm assinaturas próprias.
 
 ### Guia do painel
 
-![Aba Guia com o botão Usar recomendado e o botão Jogar campanha](docs/guia-rx7600.png)
+![Aba Guia com as opções Cidade com FG 2× e Usar recomendado acima de Jogar campanha](docs/guia-rx7600.png)
 
 *Exemplo com RX 7600 simulada para demonstrar o menu. A faixa de FPS da imagem é uma estimativa da tela de teste. As medições físicas estão nos [resultados da RTX 4090](RESULTADOS.md).*
 
@@ -65,10 +124,10 @@ O instalador não tem certificado Authenticode. Baixe pela página desta versão
 
 | Objetivo | Escolha |
 |---|---|
-| Começar na RX 7600 | Series S em 1080p, AMD FSR Qualidade e 40 FPS de limite. Primeiro teste sem geração. |
+| Começar na RX 7600 | **Guia → Cidade com FG 2×**. Series S até 1080p, FSR Qualidade, geração FSR 2× e prioridade para texturas próximas. |
 | Testar quadros gerados na RX 7600 | Em **Geral**, escolha **AMD · FSR**, qualidade **FSR Qualidade** e geração **AMD FSR · 2×**. Confira o resultado em **Meu PC** após sair. |
 | Gerar quadros em uma RTX 30 | **Guia → Testar RTX 2×** prepara DLSS Qualidade e tenta a geração NVIDIA primeiro. Clique em **Jogar campanha**. [Veja as telas](#geração-de-quadros-nas-rtx-30). |
-| Começar na RTX 4090 | Experimente DLSS Qualidade primeiro. Depois compare DLSS 2×, DLAA e Series X, mudando uma opção por vez. |
+| Começar na RTX 4090 | **Guia → Cidade com FG 2×**. Series X até 1440p, DLSS Qualidade, geração DLSS 2×, texturas completas e Reflex. |
 | Comparar S e X | No [teste em 1080p na RTX 4090](RESULTADOS.md#series-s-ou-series-x), o S atingiu 49,32 FPS e o X, 44,72 FPS. A diferença depende da placa e da cena. |
 | Recuperar após uma falha | Escolha **Perfis → Modo seguro**. A janela abre em 1080p, com limite de 30 FPS, sem FG e sem mods. |
 | Testar os mods | Abra **Mods**. Marque **Ciano noturno** e **Diagnóstico de quadros**, desmarque **Sem mods** e clique em **Salvar**. Entre no jogo e aperte **F4**. [Veja os dois mods no painel](MODS.md#conferir-os-mods-na-partida). |
@@ -77,7 +136,9 @@ Em **Guia → Recursos da placa**, veja as opções para AMD e NVIDIA. O painel 
 
 ### Cidade e Radeon de 8 GB
 
-Abra **Perfis → Cidade leve**. Clique em **Jogar campanha** e passe por uma rua movimentada. Depois, volte e faça o mesmo percurso com **Cidade detalhada**. Os dois perfis usam Series S, 1080p, texturas próximas com prioridade, VRAM automática, sem limite, sem mods, sem geração e com registro local de tempos de quadro. O painel tenta FSR Qualidade em Radeon ou DLSS Qualidade em GeForce RTX quando os componentes estão disponíveis.
+**Cadência do FSR.** Em **Perfis → Cadência da geração FSR 2×**, compare **Padrão** com **Recuperar quadros**. O ajuste experimental tenta aproveitar uma interpolação que ficou pronta pouco antes da hora e poupa trabalho quando o prazo passou. Só funciona se o FSR estiver gerando os quadros, inclusive em GeForce. É independente da versão de imagem FSR. Se sentir atraso no controle ou vir artefatos, volte a **Padrão** e inicie outra partida. As comparações na RTX 4090 estão em [Resultados](RESULTADOS.md).
+
+Para comparar com a geração desligada, abra **Perfis → Cidade leve**. Clique em **Jogar campanha** e passe por uma rua movimentada. Depois, volte e faça o mesmo percurso com **Cidade detalhada**. Os dois perfis usam Series S, 1080p, texturas próximas com prioridade, VRAM automática, sem limite, sem mods, sem geração e com registro local de tempos de quadro. O painel tenta FSR Qualidade em Radeon ou DLSS Qualidade em GeForce RTX quando os componentes estão disponíveis.
 
 | Perfil | Distância | Pedestres | Trânsito |
 |---|---:|---:|---:|
@@ -92,6 +153,8 @@ Abra **Perfis → Cidade leve**. Clique em **Jogar campanha** e passe por uma ru
 <summary>Ver um exemplo com a RX 7600 simulada</summary>
 
 ![Escolha de FSR na tela Geral](docs/cidade.png)
+
+![Cadência experimental em Perfis, acima da preparação de shaders](docs/cadencia.png)
 
 A faixa de FPS mostrada nesta tela de demonstração é uma estimativa.
 
@@ -109,7 +172,7 @@ Em **Meu PC → Última partida → Detalhes**, compare o pedido e o fator medid
 
 1. Entre em **Guia** e confira o modelo da GeForce. Compare primeiro com **Perfis → 02 Teste de qualidade**, sem geração.
 2. Clique em **Guia → Testar RTX 2×** e em **Jogar campanha**. O perfil usa Series S, 1080p, DLSS Qualidade, registro dos tempos ligado, sem limite de FPS e sem mods. O motor pergunta ao NVIDIA Streamline se o DLSS-G está disponível. Se a resposta for negativa, tenta gerar quadros com FSR 2×. A imagem continua em DLSS.
-3. Feche o F4 e mantenha a janela do jogo em primeiro plano. Ao sair, abra **Meu PC → Última partida**. Confira o gerador e os quadros extras por 100 quadros de base. **Detalhes** mostra o pedido e o resultado. O número 2× no menu não garante que o jogo entregou o dobro de quadros.
+3. Confira o gerador no F4. Feche o painel para comparar percursos e mantenha a janela do jogo em primeiro plano. Ao sair, abra **Meu PC → Última partida**. Confira o gerador e os quadros extras por 100 quadros de base. **Detalhes** mostra o pedido e o resultado. O número 2× no menu não garante que o jogo entregou o dobro de quadros.
 4. Para usar seus próprios ajustes, abra **Geral → NVIDIA · DLSS → Geração de quadros**. A opção **NVIDIA primeiro** permite o retorno a FSR. **Só DLSS 2×** faz a tentativa sem FSR. **FSR · 2× na GeForce RTX** escolhe o FSR diretamente. **Desligada** mantém o ampliador de imagem. No **F4 → NVIDIA** o atalho usa a seleção automática. Aplique e reinicie o jogo se mudar por lá.
 
 **Componente opcional para as RTX 20 e 30.** A [NVIDIA limita o suporte oficial do DLSS Frame Generation às séries 40 e 50](https://www.nvidia.com/en-us/geforce/technologies/dlss/). Nas RTX 20 e 30 com o driver padrão, espere FSR no modo automático. Para testar a geração NVIDIA com uma camada de compatibilidade, use **Guia → Recursos da placa → Ver opção**. A ativação depende da sua confirmação e só vale neste PC. Depois, volte ao Guia e clique em **Testar RTX 2×**. Para desfazer, use **Meu PC → Recursos da placa → Desativar**.
@@ -139,7 +202,7 @@ Exemplos com uma RTX 3060 simulada. Os números das telas são ilustrativos. O t
 
 1. Em **Perfis**, role até **Preparar shaders**. Para antecipar parte do trabalho, escolha **Equilibrada** e clique em **Salvar e preparar**. O painel mostra o tempo de busca e o que já estava em cache. Deixe **Reler todos os arquivos** desmarcado nas próximas vezes, salvo se quiser conferir a busca. **Repetir verificações no driver** é uma opção de diagnóstico nos modos Equilibrada e Completa. Ela refaz as verificações, inclusive as repetidas, e conserva os shaders já traduzidos.
 2. Entre na campanha, mantenha o jogo em primeiro plano e passe por uma área movimentada. Se quiser ver o **1% low**, mantenha a gravação dos intervalos ligada.
-3. Depois de sair, abra **Meu PC → Última partida**. Compare **Carga alta**, **Pior trecho** e **1% low**. Use **Detalhes** para conferir pausas, memória de vídeo e compilação durante o trajeto. [Entenda os números](VALIDACAO.md#cpu-e-carga-alta).
+3. Depois de sair, abra **Meu PC → Última partida**. Confira as barras **30 FPS reais** e **30 reais e 60 de saída**. Se aparecer **23/32**, a meta foi confirmada em 23 dos 32 trechos pesados. Cada trecho dura cerca de cinco segundos. Compare também **Pior trecho** e **1% low** para ver as quedas que a média esconde. Use **Detalhes** para conferir pausas, memória de vídeo e compilação durante o trajeto. [Entenda os números](VALIDACAO.md#cpu-e-carga-alta).
 
 <details>
 <summary>Ver onde ficam a busca de shaders e os resultados da partida</summary>
@@ -150,7 +213,7 @@ Exemplos com uma RTX 3060 simulada. Os números das telas são ilustrativos. O t
 
 **Meu PC → Última partida**
 
-![Barras de CPU e de memória de vídeo com os FPS dos momentos mais pesados](docs/carga.png)
+![CPU, memória de vídeo e trechos que atingiram as metas de 30 FPS reais e 60 de saída](docs/carga.png)
 
 *Exemplos da interface com dados simulados. Consulte os [ensaios na RTX 4090](RESULTADOS.md) para ver as medições reais.*
 
@@ -160,7 +223,7 @@ Exemplos com uma RTX 3060 simulada. Os números das telas são ilustrativos. O t
 
 Em **Perfis** use **01 Teste comum**, **02 Teste de qualidade** e **03 Teste com FG**. Clique em **Jogar campanha** depois de escolher cada um. Faça o mesmo trajeto por pelo menos dois minutos e saia normalmente entre os testes. Preserve as opções preparadas pelo painel.
 
-Para medir, mantenha o jogo em primeiro plano e feche o F4. Em **Meu PC**, consulte os FPS de base, a saída do motor e o P99. **Detalhes** mostra a resolução interna informada, os quadros extras confirmados e os avisos da sessão. Veja o que ainda está pendente e clique em **Exportar resumo**. O JSON reúne a última sessão e os testes válidos recentes da placa. Se quiser, marque a caixa para incluir também processador, memória, VRAM, build do Windows e frequência do monitor. Você escolhe onde salvar e com quem compartilhar. O programa não envia relatórios automaticamente. [Entenda as medições e o teste longo](VALIDACAO.md).
+Para comparar percursos com a mesma carga, mantenha o jogo em primeiro plano e deixe o F4 fechado. Em **Meu PC**, consulte os FPS de base, a saída do motor e o P99. **Detalhes** mostra a resolução interna informada, os quadros extras confirmados e os avisos da sessão. Veja o que ainda está pendente e clique em **Exportar resumo**. O JSON reúne a última sessão e os testes válidos recentes da placa. Se quiser, marque a caixa para incluir também processador, memória, VRAM, build do Windows e frequência do monitor. Você escolhe onde salvar e com quem compartilhar. O programa não envia relatórios automaticamente. [Entenda as medições e o teste longo](VALIDACAO.md).
 
 ### Personalização e recuperação
 

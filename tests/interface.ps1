@@ -48,6 +48,14 @@ $note.Text="00:00:21   ·   $($progress.message)"
 $win.FindName('PrepareBar').Value=$progress.percent
 $win.UpdateLayout()
 Capture 'preparo'
+$pace=$win.FindName('FsrPacing')
+$pace.Parent.Parent.BringIntoView()
+$pace.SelectedIndex=1
+$aaS=$win.FindName('FsrNativeS')
+Check ($aaS.Items.Count -eq 2 -and $aaS.ActualWidth -ge 280) 'Seleção de FSR AA no Series S legível'
+Capture 'cadencia'
+Check ($pace.ActualWidth -ge 280 -and $pace.SelectedItem -match 'Recuperar') 'Cadência legível'
+$pace.SelectedIndex=0
 $note.Text=$oldText
 $win.FindName('PrepareBar').Value=0
 $win.FindName('Profiles').ScrollToHome()
@@ -60,20 +68,33 @@ $o=Get-FormProfile
 Check ($o.Scale -eq 4 -and $o.Display -eq 2 -and $o.Frames -eq 3 -and $o.SkipMods -and $o.Generation -eq 1) 'Modo seguro'
 $win.FindName('CardBudget').SelectedIndex=2
 $win.FindName('StreamBudget').SelectedIndex=3
+Check ((Get-FormProfile).FsrPacing -eq 0 -and (Get-FormProfile).FsrNativeS -eq 0) 'Cadência padrão e FSR AA experimental desligado no modo seguro'
+$aaS.SelectedIndex=1
+$win.FindName('FsrPacing').SelectedIndex=1
 $win.FindName('ProfileName').Text='Teste portátil'
 SimulateClick 'StoreProfile'
 Check ($ui.profilePaths.Count -eq 1) 'Guardar'
 $p=Read-PortableProfile $ui.profilePaths[0]
-Check ($p.profile.Display -eq 2 -and $p.ini.Count -eq 122 -and $p.profile.CardBudget -eq 2 -and $p.profile.StreamBudget -eq 3) 'Perfil portátil'
+Check ($p.profile.Display -eq 2 -and $p.ini.Count -eq 122 -and $p.profile.CardBudget -eq 2 -and $p.profile.StreamBudget -eq 3 -and $p.profile.FsrPacing -eq 1 -and $p.profile.FsrNativeS -eq 1) 'Perfil portátil'
 Invoke-Options $true
-Check ((Read-Preferences).Display -eq 2 -and (Read-Preferences).CardBudget -eq 2 -and (Read-Preferences).StreamBudget -eq 3) 'Persistência'
+Check ((Read-Preferences).Display -eq 2 -and (Read-Preferences).CardBudget -eq 2 -and (Read-Preferences).StreamBudget -eq 3 -and (Read-Preferences).FsrPacing -eq 1 -and (Read-Preferences).FsrNativeS -eq 1) 'Persistência'
 Check ((Read-IniMap "$runner\data\7952987A\settings.ini").upscaler -eq 'off') 'INI'
 $win.FindName('Resolution').SelectedIndex=10
 $win.FindName('CardBudget').SelectedIndex=0
 $win.FindName('StreamBudget').SelectedIndex=0
+$win.FindName('FsrPacing').SelectedIndex=0
+$aaS.SelectedIndex=0
+SimulateClick 'Reset'
+Check ($aaS.SelectedIndex -eq 1 -and $pace.SelectedIndex -eq 1) 'Restaurar as duas opções de FSR'
+$win.FindName('Resolution').SelectedIndex=10
+$win.FindName('CardBudget').SelectedIndex=0
+$win.FindName('StreamBudget').SelectedIndex=0
+$pace.SelectedIndex=0
+$aaS.SelectedIndex=0
 Invoke-Options $true
 Check ((Read-MenuOptions).Resolution -eq 10) 'Resolução de dois dígitos'
 SimulateClick 'LoadProfile'
+Check ((Get-FormProfile).FsrPacing -eq 1 -and (Get-FormProfile).FsrNativeS -eq 1) 'Importar cadência e FSR AA'
 Check ($win.FindName('Resolution').SelectedIndex -eq 2 -and $win.FindName('CardBudget').SelectedIndex -eq 2 -and $win.FindName('StreamBudget').SelectedIndex -eq 3) 'Restauração'
 $before=[IO.File]::ReadAllText($prefs)
 [IO.File]::WriteAllText($prefs,$before+' ')
@@ -102,8 +123,15 @@ Open-Page 'Pc'
 Capture 'pc'
 Check ($win.FindName('SessionOverview').Visibility -eq 'Collapsed') 'Sem partida'
 Check (!$win.FindName('PreviewReport').IsEnabled -and !$win.FindName('ReportPC').IsChecked) 'Sem partida não há prévia ou seleção opcional'
+Check ($win.FindName('ReadReports').IsEnabled -and $win.FindName('ShareNote').Text -match 'exporte.*envie') 'Leitor e explicação de envio manual disponíveis mesmo sem partida'
+& {
+    $probe=@{file=''}
+    function Start-Process([string]$FilePath){$probe.file=$FilePath}
+    Open-LocalReportReader $PSScriptRoot
+    Check ($probe.file -ieq (Join-Path $PSScriptRoot 'Ler-resumos.html')) 'Leitor abre só a página local'
+}
 $example=[pscustomobject]@{
-    cargaAlta=[pscustomobject]@{janelas=32;segundos=162.7;janelasMaisDensas=7;desenhosMinimos=4800;fpsBaseDensos=35.32;fpsBaseMinimo=27.1;fpsUmPorCento=25.96;segundosDoLote=5.05;loteMaisLento=20;maiorIntervaloMs=143.75;acimaDe100ms=3;acimaDe50ms=15;janelasEmCompilacao=2;janelasComDescartes=1;desenhosDescartados=3}
+    cargaAlta=[pscustomobject]@{janelas=32;cargaDoPiorTrecho=[pscustomobject]@{cpu=[pscustomobject]@{total=90.2;jogo=55.8;outros=34.4};desenhosPorQuadro=6517;desenhosDescartados=1;emCompilacao=1};meta3060=[pscustomobject]@{base30=27;base30Saida60=23;comSaida=29;comGeracao=26;menorSaida=44.5};acimaDe33ms=253;segundos=162.7;janelasMaisDensas=7;desenhosMinimos=4800;fpsBaseDensos=35.32;fpsBaseMinimo=27.1;fpsUmPorCento=25.96;segundosDoLote=5.05;loteMaisLento=20;maiorIntervaloMs=143.75;acimaDe100ms=3;acimaDe50ms=15;janelasEmCompilacao=2;janelasComDescartes=1;desenhosDescartados=3}
     usoDeCPU=[pscustomobject]@{amostras=30;segundos=152.34;total=84.9;jogo=46.7;outros=38.2}
     memoriaDeVideo=[pscustomobject]@{amostras=30;picoMiB=6673;orcamentoNoPicoMiB=21840;menorOrcamentoMiB=21840;menorFolgaMiB=15167;maiorPercentual=30.6;pertoDoLimite=0;acimaDoLimite=0}
     janelas=30;excluidas=15;gpu='NVIDIA GeForce RTX 4090';resolucao='1920x1080';console='series-s'
@@ -136,12 +164,34 @@ Check ($win.FindName('VideoMemory').Visibility -eq 'Visible' -and $win.FindName(
 Check ($win.FindName('CpuLoad').Visibility -eq 'Visible' -and $win.FindName('CpuTotal').Text -match '84,9%' -and $win.FindName('CpuGame').Text -match '46,7%' -and $win.FindName('CpuOther').Text -match '38,2%') 'Tempo médio de CPU'
 Check ([math]::Abs($win.FindName('FreeTime').Width.Value-15.1) -lt .01) 'Folga de CPU'
 Check ($win.FindName('HeavyView').Visibility -eq 'Visible' -and $win.FindName('HeavyDense').Text -eq '35,32 FPS' -and $win.FindName('HeavySlow').Text -eq '25,96 FPS' -and $win.FindName('HeavyHint').Text -match 'com compilação') 'Estresse sem confundir FPS base com geração'
+Check ($win.FindName('HeavyWorst').ToolTip -match '90,2%.*55,8%.*34,4%' -and $win.FindName('SessionReport').Text -match 'CPU no pior trecho') 'CPU no ponto de queda'
+$goalView=$win.FindName('HeavyGoals')
+Check ($goalView.Visibility -eq 'Visible' -and $win.FindName('HeavyGoal').Text -match '3 sem leitura.*253 quadros') '30 e 60 no mesmo trecho e dados em falta'
+Check ($win.FindName('HeavyBaseCount').Text -eq '27/32' -and $win.FindName('HeavyBothCount').Text -eq '23/32') 'Metas separadas'
+Check ($win.FindName('HeavyBaseBar').RenderTransform.ScaleX -eq 27/32 -and $win.FindName('HeavyBothBar').RenderTransform.ScaleX -eq 23/32) 'Barras com o mesmo denominador'
+$refTargets=$example.cargaAlta.meta3060
+$example.cargaAlta.meta3060=[pscustomobject]@{base30=32;base60=12;base30Saida60=12;comSaida=32;semAmpliacaoEsemGeracao=32;nativos60=11;escalaNativa=30;resolucaoNativa='2560x1440';acimaDe16ms=2401}
+Show-HeavyLoad $example.cargaAlta
+Check ($win.FindName('HeavyBothLabel').Text -eq '60 FPS nativos' -and $win.FindName('HeavyBaseCount').Text -eq '12/32' -and $win.FindName('HeavyBothCount').Text -eq '11/32') '60 nativos medidos separadamente da base'
+Check ($win.FindName('HeavyGoal').Text -match '30/32.*2560x1440.*2401.*16,67') 'Resolução, cobertura e orçamento para base nativa'
+$example.cargaAlta.meta3060.escalaNativa=0
+$example.cargaAlta.meta3060.nativos60=0
+Show-HeavyLoad $example.cargaAlta
+Check ($win.FindName('HeavyBothCount').Text -eq '—' -and $win.FindName('HeavyGoal').Text -match 'sem confirmação') 'Escala nativa sem cobertura'
+$example.cargaAlta.meta3060=$refTargets
+Show-HeavyLoad $example.cargaAlta
+Check ($win.FindName('HeavyBothLabel').Text -eq '30 reais e 60 de saída') 'Exibição anterior restaurada'
 $originalPC=$ui.pc
 $infoTeste=[pscustomobject]@{CPU='AMD Ryzen 5 5600';RAM=32.0;VRAM=24;Hz=144;Driver='1.2.3.4';GPU=$example.gpu;Summary=$example;Tests=@{};Details=@{usuario='segredo'};History=@()}
 $example|Add-Member -NotePropertyName driver -NotePropertyValue $infoTeste.Driver
 Show-Hardware $infoTeste
 Check ($win.FindName('PreviewReport').IsEnabled -and !$win.FindName('ReportPC').IsChecked) 'Prévia sem dados opcionais por padrão'
 Capture 'partida'
+$win.FindName('Pc').ScrollToVerticalOffset(42)
+Capture 'carga'
+Check ($goalView.ActualHeight -gt 0 -and $goalView.ActualWidth -gt 0) 'Medições de 30 e 60 visíveis'
+$win.FindName('OptionsScroll').ScrollToTop()
+$win.FindName('Pc').ScrollToTop()
 SimulateClick 'PreviewReport'
 $jsonViewer=$win.FindName('PreviewJson')
 Check ($jsonViewer.IsReadOnly -and !$jsonViewer.IsUndoEnabled -and $jsonViewer.Text -ceq (ConvertTo-SessionJson $example) -and $jsonViewer.Text -notmatch 'pcAtual|segredo') 'Prévia fiel ao arquivo sem dados adicionais'
@@ -157,12 +207,26 @@ SimulateClick 'PreviewReport'
 Show-Hardware $originalPC
 Check (!$jsonViewer.Text -and !$win.FindName('ReportPC').IsChecked -and !$win.FindName('PreviewReport').IsEnabled) 'Troca de sessão limpa seleção e prévia'
 $example.cargaAlta.fpsUmPorCento=$null
+$example.cargaAlta.acimaDe33ms=$null
+$example.cargaAlta.meta3060=$null
+$example.cargaAlta.cargaDoPiorTrecho=$null
 $example.cargaAlta.janelasEmCompilacao=0
 $example.cargaAlta.janelasComDescartes=0
 Show-SessionOverview $example
 Check ($win.FindName('HeavySlow').Text -eq '—' -and $win.FindName('HeavyHint').Text -match 'Grave') 'Sem CSV não inventar 1% low'
+Check (!$win.FindName('HeavyWorst').ToolTip -and $goalView.Visibility -eq 'Collapsed') 'Sessão anterior sem contagens de 30/60'
 $example.cargaAlta=$null
 $budget=$example.memoriaDeVideo
+$simulated=$example.PSObject.Copy()
+$simulated|Add-Member -NotePropertyName limiteConfirmadoMiB -NotePropertyValue 12288
+$simulated|Add-Member -NotePropertyName limiteVramMiB -NotePropertyValue 12288
+$simulated|Add-Member -NotePropertyName memoriaDoMotor -NotePropertyValue ([pscustomobject]@{amostras=30;picoMiB=6673;orcamentoNoPicoMiB=12288;menorOrcamentoMiB=12288;menorFolgaMiB=5615;maiorPercentual=54.3;pertoDoLimite=0;acimaDoLimite=0})
+Show-SessionOverview $simulated
+Check ($win.FindName('VideoTip').Text -match 'Teto de 12.*5615 MiB' -and $win.FindName('VideoFraction').Text -match '54,3%' -and [math]::Abs($win.FindName('VideoGauge').RenderTransform.ScaleX-0.543) -lt .001) 'A barra usa o menor orçamento confirmado'
+Check ($win.FindName('SessionReport').Text -match '21840 MiB' -and $win.FindName('SessionReport').Text -match 'Teto confirmado pelo motor   12288 MiB') 'Separar o orçamento do Windows e o teto do motor'
+$simulated.limiteConfirmadoMiB=$null
+Show-SessionOverview $simulated
+Check ($win.FindName('VideoTip').Text -match 'sem confirmação' -and $win.FindName('VideoFraction').Text -match '30,6%') 'A preferência sozinha não comprova um teto ativo'
 $example.memoriaDeVideo=[pscustomobject]@{amostras=20;picoMiB=7250;orcamentoNoPicoMiB=8000;menorOrcamentoMiB=6700;menorFolgaMiB=50;maiorPercentual=99.3;pertoDoLimite=10;acimaDoLimite=0}
 Show-SessionOverview $example
 Check ($win.FindName('VideoTip').Text -match '50 MiB' -and $win.FindName('VideoFraction').Text -match '99,3%') 'Aviso de margem reduzida'
@@ -253,6 +317,97 @@ if($support.Generation -ne 1){
     SimulateClick 'GuideTab'
 }
 Check ($win.FindName('GuideTab').TranslatePoint([Windows.Point]::new($win.FindName('GuideTab').ActualWidth,0),$win.FindName('Motion')).X -lt 0) 'Sobreposição no cabeçalho'
+$aaS=$win.FindName('FsrNativeS')
+$nativePlan=Get-NativeFramePlan $script:graphics.GPU
+$nativeCard=@{Name='AMD Radeon RX 7600';VRAM=8;Screen='2560 x 1440'}
+Check ((Get-NativeFramePlan $nativeCard).profile.Resolution -eq 2) 'Radeon em 1080p sem gerar quadros'
+Check ((Get-NativeFramePlan $nativeCard).profile.Scale -eq 9 -and (Get-NativeFramePlan $nativeCard).profile.ConsoleModel -eq 'series-s' -and (Get-NativeFramePlan $nativeCard).profile.FsrNativeS -eq 1) 'FSR AA experimental no Series S a 1080p'
+$nativeCard.Name='NVIDIA GeForce RTX 3060'
+Check ((Get-NativeFramePlan $nativeCard).profile.Scale -eq 3 -and (Get-NativeFramePlan $nativeCard).profile.Resolution -eq 2) 'DLAA na RTX 3060 em 1080p'
+$nativeCard.Name='NVIDIA GeForce RTX 4090'
+Check ((Get-NativeFramePlan $nativeCard).profile.Resolution -eq 1) 'RTX 4090 em 1440p'
+Check ($win.FindName('GuideNativeSpec').Text -eq $nativePlan.note -and $win.FindName('NativeSpec').Text -eq $nativePlan.note) 'Guia e Perfis mostram a mesma meta'
+foreach($id in 'GuideNative','NativeTest'){
+    SimulateClick $id
+    $nativeProfile=Get-FormProfile
+    Check ($nativeProfile.FsrNativeS -eq $nativePlan.profile.FsrNativeS) 'Consentimento do modo FSR nativo sincronizado'
+    if($nativeProfile.Scale -eq 9){
+        Check ($win.FindName('Info').Text -match '1080p') 'Sinal de FSR nativo em 1080p'
+        $aaS.SelectedIndex=0
+        Check ($win.FindName('Info').Text -match 'Qualidade') 'Aviso ao desativar FSR AA'
+        $aaS.SelectedIndex=1
+        $win.FindName('Resolution').SelectedIndex=1
+        Check ($win.FindName('Info').Text -match 'Qualidade') 'Proteção em 1440p no Series S'
+        SimulateClick $id
+    }
+    Check ($nativeProfile.Resolution -eq $nativePlan.profile.Resolution -and $nativeProfile.ConsoleModel -eq $nativePlan.profile.ConsoleModel -and $nativeProfile.Scale -eq $nativePlan.profile.Scale -and $nativeProfile.Generation -eq 1) 'Perfil nativo sem geração de quadros'
+    Check ($nativeProfile.Frames -eq 0 -and $nativeProfile.SkipMods -and !$nativeProfile.Record -and $script:scenario -eq 'native') 'Teste nativo sem limite, mods ou CSV'
+    Check ((Get-OptValue 'scaling_mode') -ceq '1/1' -and (Get-OptValue 'neural_rendering') -ceq 'off') 'Escala interna explícita'
+    foreach($k in $nativePlan.ini.Keys){Check ((Get-OptValue $k) -ceq $nativePlan.ini[$k]) "Opção do perfil nativo $k"}
+}
+Open-Page 'Guide'
+if($support.Generation -ne 1){
+    $fp=Get-CityFramePlan $script:graphics.GPU
+    Open-Page 'Guide'
+    $win.UpdateLayout()
+    Check ($win.FindName('GuideCitySpec').Text -eq $fp.note) 'Guia mostra o perfil e a geração antes de aplicar'
+    $action=$win.FindName('GuideCityFG')
+    $edge=$action.TranslatePoint([Windows.Point]::new(0,$action.ActualHeight),$win)
+    Check ($action.IsVisible -and $edge.Y -gt 0 -and $edge.Y -lt $win.ActualHeight-90) 'Cidade visível sem rolar o guia'
+    Open-Page 'Profiles'
+    Check ($win.FindName('CitySpec').Text.Contains($fp.note)) 'Perfil de cidade corresponde ao guia'
+    Capture 'perfis-fg'
+    foreach($id in 'CityFG','GuideCityFG'){
+        SimulateClick $id
+        $c=Get-FormProfile
+        Check ($c.Resolution -eq $fp.profile.Resolution -and $c.Scale -eq $fp.profile.Scale -and $c.ConsoleModel -eq $fp.profile.ConsoleModel) "Cidade em $id"
+        Check ($c.Generation -eq $support.Generation -and $c.SkipMods -and !$c.Record -and $c.Frames -eq 0) 'Gerador adequado e sem captura CSV'
+        foreach($k in $fp.ini.Keys){Check ((Get-OptValue $k) -ceq $fp.ini[$k]) "Aplicar cidade com FG em $k"}
+    }
+    if($script:graphics.GPU.Driver -eq 'Simulação'){
+        if($script:graphics.GPU.Name -match '4090|5090'){
+            Check ($c.Resolution -eq 1 -and $c.ConsoleModel -eq 'series-x' -and $c.Generation -eq 0 -and (Get-OptValue 'reflex') -eq 'on') 'Tela 1440p e DLSS 2×'
+            $small=Get-CityFramePlan @{Name=$script:graphics.GPU.Name;VRAM=24;Screen='1920 × 1080 · 60 Hz'}
+            Check ($small.profile.Resolution -eq 2) 'Não exceder o monitor Full HD'
+        }elseif($script:graphics.GPU.Name -match '7600'){
+            Check ($c.Resolution -eq 2 -and $c.ConsoleModel -eq 'series-s' -and $c.Generation -eq 3 -and $c.Scale -eq 6 -and (Get-OptValue 'reflex') -eq 'off') 'Cidade Radeon com FSR 2×'
+        }else{
+            Check ($c.Generation -eq 6 -and $c.Resolution -eq 2) 'Cidade RTX 30'
+        }
+        $small=Get-CityFramePlan @{Name=$script:graphics.GPU.Name;VRAM=8;Screen='1366 × 768 · 60 Hz'}
+        Check ($small.profile.Resolution -eq 3) 'Monitor abaixo de 1080p'
+    }
+}
+$identity=$script:graphics.GPU.Name
+Check ($win.FindName('Sim3060Native').IsEnabled -eq $support.DLSS -and $win.FindName('Sim3060FG').IsEnabled -eq ($support.DLSS -and $support.FSRFG)) 'A simulação depende do adaptador real e dos componentes'
+if($support.DLSS){
+    if($identity -match 'RTX 3060' -and $script:graphics.GPU.Driver -eq 'Simulação'){
+        Check ($script:graphics.GPU.VRAM -eq 12) 'Modelo de mesa da RTX 3060 com 12 GB'
+    }
+    foreach($b in 'Sim3060Native','Sim3060FG'){
+        if(!$win.FindName($b).IsEnabled){continue}
+        SimulateClick $b
+        $testProfile=Get-FormProfile
+        $simFG=$b -eq 'Sim3060FG'
+        Check ($testProfile.ConsoleModel -eq 'series-s' -and $testProfile.Resolution -eq 2 -and $cardMiB[$testProfile.CardBudget] -eq 12288) 'Simulação de 1080p e 12 GiB'
+        Check ($testProfile.SkipMods -and !$testProfile.Record -and $testProfile.Frames -eq 0) 'Sem mods, sem CSV e sem limitador na simulação'
+        Check ($script:graphics.GPU.Name -ceq $identity -and $win.FindName('Info').Text -match '12 GB.*GPU instalada') 'Preserva a identificação da GPU instalada'
+        if($simFG){
+            Check ($script:scenario -eq 'sim3060fg' -and $testProfile.Scale -eq 0 -and $testProfile.Generation -eq 3) 'Simulação DLSS Qualidade e FSR 2×'
+        }else{
+            Check ($script:scenario -eq 'sim3060' -and $testProfile.Scale -eq 3 -and $testProfile.Generation -eq 1) 'Simulação DLAA sem geração'
+            if($identity -match 'RTX 3060' -and $script:graphics.GPU.Driver -eq 'Simulação'){
+                Update-Forecast
+                Open-Page 'Profiles'
+                Capture 'simular-3060'
+            }
+        }
+    }
+    $win.FindName('CardBudget').SelectedIndex=0
+    Check ($script:scenario -eq 'custom' -and $win.FindName('Info').Text -notmatch 'Simulação') 'Edição manual encerra a identificação de simulação'
+}else{
+    Check (!(Get-GeForce3060Plan $script:graphics.GPU)) 'Evitar um teste DLSS com outra marca'
+}
 foreach($id in 'CityLight','CityDetail'){
     SimulateClick $id
     $preset=Get-FormProfile
@@ -272,7 +427,7 @@ if($support.FSR -and $script:graphics.GPU.Name -match 'Radeon'){
     Check ($win.FindName('FsrRow').Visibility -eq 'Collapsed') 'Ocultar FSR fora de imagem AMD'
 }
 SimulateClick 'GuideSafe'
-Check (!(Get-FormProfile).FsrVersion) 'Limpar preferência no modo seguro'
+Check (!(Get-FormProfile).FsrVersion -and !(Get-FormProfile).FsrPacing -and !(Get-FormProfile).FsrNativeS) 'Limpar preferência no modo seguro'
 Check ($ui.stage -eq 'General' -and (Get-FormProfile).Frames -eq 3 -and (Get-FormProfile).SkipMods) 'Guia e modo seguro'
 Open-Page 'Guide'
 SimulateClick 'GuideUse'

@@ -14,6 +14,7 @@ __pycache__/
 *.json
 *.png
 *.html
+!Ler-resumos.html
 *.zip
 *.txt
 !versao.txt
@@ -31,8 +32,12 @@ __pycache__/
 !docs/guia-rx7600.png
 !docs/f4-mods.png
 !docs/f4-diagnostico.png
+!docs/f4-geracao.png
+!docs/f4-anterior.png
 !docs/preparo.png
 !docs/carga.png
+!docs/cadencia.png
+!docs/simular-3060.png
 !docs/rtx30.png
 !docs/guia-rtx30.png
 !docs/componente-rtx.png

@@ -49,7 +49,7 @@ function Get-Forecast($hw,$cfg,[switch]$WithMods){
     }else{
         $samples=@()
         foreach($session in $hw.History){
-            if($session.config.fsrVersion -or $session.config.pipelineMode -or $session.config.cardMiB -or $session.config.streamMiB){continue}
+            if($session.config.fsrNativeS -or $session.config.fsrPacing -or $session.config.fsrVersion -or $session.config.pipelineMode -or $session.config.cardMiB -or $session.config.streamMiB){continue}
             if($session.config.frame_rate -notin 'default','1000'){continue}
             $weight=Measure-Load $session.config
             $sorted=@($session.fps|Sort-Object)
@@ -76,6 +76,8 @@ function Get-Forecast($hw,$cfg,[switch]$WithMods){
         $middle=[math]::Min($cpuLimit,$ref/$load)
         if($hw.RAM -gt 0 -and $hw.RAM -lt 16){$middle*=.75}
         $low=$middle*(1-$margin);$high=$middle*(1+$margin)
+        if($cfg.fsrPacing){$why+=' A projeção não inclui o efeito da cadência experimental do FSR.'}
+        if($cfg.fsrNativeS -and $cfg.upscaler -eq 'fsr' -and $cfg.upscaler_mode -eq 'native'){$why+=' O teste de FSR nativo depende da confirmação de 1080p pelo motor.'}
         if($cfg.fsrVersion){$why+=' A projeção não inclui diferenças de desempenho entre versões do FSR.'}
         if($cfg.pipelineMode -eq 3){$why+=' No modo seletivo, algumas variações podem ser preparadas na primeira visita a uma área.'}
         elseif($cfg.pipelineMode){$why+=' O modo sob demanda pode alterar o tempo das primeiras cenas.'}

@@ -23,9 +23,11 @@ $script:gpuFields=@(
     '(?<key>nvfg)=(?<v>unused|ready|compat|driver|windows|scheduling|files|gpu|unavailable)'
     '(?<key>focus)=(?<v>active|background|mixed|unknown)'
     '(?<key>gameplay)=(?<v>playing|inactive|mixed|unknown)'
+    '(?<key>size_source)=(?<v>geometry|dispatch|paired|unknown)'
+    '(?<key>aa_req)=(?<v>on|off)'
     '(?<key>render|output)=(?<v>[0-9]{2,5}x[0-9]{2,5})'
     '(?<key>scale_ver|fg_ver)=(?<v>[0-9]{1,4}(\.[0-9]{1,4}){1,3})'
-    '(?<key>base_fps|present_fps|generated|vram_mib|budget_mib|cpu_total|cpu_game|cpu_other|nr_frames|frames|intervals|p50_ms|p95_ms|p99_ms|window_ms|batch|draws|min_draws|dropped|indirect_drops|unfinished_pso|early_pso|making|over50|over100|fg_extra_req)=(?<n>[0-9]{1,9}(\.[0-9]{1,6})?)'
+    '(?<key>base_fps|present_fps|generated|vram_mib|budget_mib|cpu_total|cpu_game|cpu_other|nr_frames|frames|intervals|p50_ms|p95_ms|p99_ms|window_ms|batch|draws|min_draws|dropped|indirect_drops|unfinished_pso|early_pso|making|over16|over50|over100|geo_frames|aa_frames|aa_periods|fg_extra_req)=(?<n>[0-9]{1,9}(\.[0-9]{1,6})?)'
 )
 $script:gpuPattern=[regex]('(?:^| )(?:'+($script:gpuFields -join '|')+')(?= |$)')
 function ConvertFrom-GpuLine([string]$fields){
@@ -64,6 +66,7 @@ namespace DimasVodka {
         // Base frame intervals only. Validate every requested batch and
         // reject incomplete input before computing the slowest percentile.
         public static double[] Tails(string path, Hashtable selected) {
+            int late30 = 0;
             long total = 0;
             foreach (object count in selected.Values) total += (int)count;
             if (total < 100 || total > 5000000) return null;
@@ -90,6 +93,7 @@ namespace DimasVodka {
                     if (include) {
                         if (remaining-- <= 0 || value == 0 || i >= total) return null;
                         values[i++] = value;
+                        if(value>33333) late30++;
                     }
                 }
             }
@@ -98,7 +102,7 @@ namespace DimasVodka {
             int slow = (i + 99) / 100;
             long sum = 0;
             for (int k = i - slow; k < i; k++) sum += values[k];
-            return new[] { Math.Round(1000000.0 * slow / sum, 2), values[i - 1] / 1000.0 };
+            return new[] { Math.Round(1000000.0 * slow / sum, 2), values[i - 1] / 1000.0, (double)late30 };
         }
         public static Hashtable Read(string path) {
             var counts = new Hashtable();
@@ -299,9 +303,100 @@ function Get-Median($numbers) {
     $i=[int][math]::Floor($sorted.Count/2)
     return [math]::Round((([double]$sorted[$i]+[double]$sorted[$sorted.Count-1-$i])/2),2)
 }
+# As metas usam a mesma janela para base e saída. A falta de contagem não
+# vira um sucesso, nem uma leitura zero. A medição pode incluir compilações.
+function Test-PairedAA($g){
+    return ($g.aa_req -ceq 'on' -and $g.scale_req -cin 'dlss','fsr' -and
+        $g.scale -ceq $g.scale_req -and $g.size_source -ceq 'paired' -and
+        $g.aa_periods -ge 2 -and $g.aa_periods -eq [long]$g.aa_periods -and [math]::Abs($g.aa_periods-$g.frames) -le 2 -and
+        $g.aa_frames -ge 2 -and $g.aa_frames -le $g.aa_periods -and $g.aa_frames -eq [long]$g.aa_frames -and
+        $g.aa_frames*10 -ge $g.aa_periods*9 -and $g.geo_frames -ge 2 -and $g.geo_frames -le $g.frames -and
+        $g.geo_frames -eq [long]$g.geo_frames -and $g.geo_frames*10 -ge $g.frames*9)
+}
+function Get-FrameTarget($rows,[string]$requestedSize=''){
+    if($requestedSize -cnotmatch '^[1-9][0-9]{2,4}x[1-9][0-9]{2,4}$'){$requestedSize=''}
+    $otherSize=0
+    $base30=0;$ok=0;$read=0;$min=$null;$fg=0
+    $base60=0;$raw=0;$nativeRead=0;$native60=0;$size=$null
+    $requestedAA=0;$appliedAA=0;$measuredSize=$null
+    $budgetOK=$true;$tooSlow=[long]0
+    foreach($row in $rows){
+        $g=$row.GPU
+        if($row.Seconds -lt 4 -or $row.Seconds -gt 6.5 -or $g.frames -lt 2 -or
+           $g.frames -ne [long]$g.frames -or [Math]::Abs($g.frames-$row.Seconds*$row.FPS) -gt 0.04){return}
+        # Os FPS são arredondados a duas casas no log. Compare as contagens
+        # inteiras com o tempo registrado para não promover 29,996 a 30.
+        $metBase=$g.frames -ge 30.0*$row.Seconds
+        if($metBase){$base30++}
+        $met60=$g.frames -ge 60.0*$row.Seconds
+        if($met60){$base60++}
+        if($null -eq $g.over16 -or $g.over16 -lt $g.over50 -or $g.over16 -gt $g.frames -or $g.over16 -ne [long]$g.over16){
+            $budgetOK=$false
+        }else{$tooSlow+=[long]$g.over16}
+        $own=$g.scale_req -ceq 'off' -and $g.fg_req -ceq 'off'
+        $aa=$g.aa_req -ceq 'on' -and $g.scale_req -cin 'dlss','fsr' -and $g.fg_req -ceq 'off'
+        if($own){$raw++}
+        if($aa){$requestedAA++}
+        $extra=$g.generated
+        if($row.Presented -le 0 -or $null -eq $extra -or $extra -lt 0 -or
+           $extra -ne [long]$extra -or $extra -gt $g.frames*3){continue}
+        # O apresentador e o motor podem atravessar a borda do lote em
+        # instantes distintos. Contamos a saída informada pelo apresentador.
+        $estimated=$row.Presented*$row.Seconds
+        $count=[Math]::Round($estimated)
+        if([Math]::Abs($estimated-$count) -gt 0.04 -or
+           [Math]::Abs($g.frames+$extra-$count) -gt 2){continue}
+        if($extra -gt 0){
+            if($g.fg -cnotin 'dlss','fsr','xess' -or $g.fg_extra_req -notin 1,2,3 -or
+               $extra -gt $g.frames*$g.fg_extra_req -or ($g.fg -cne 'dlss' -and $g.fg_extra_req -ne 1)){continue}
+            $fg++
+        }
+        # Nem a preferência de escala nem o nome do filtro provam 100%.
+        # No AA nativo, o motor exige que geometria, entrada do filtro e
+        # saída tenham o mesmo tamanho em toda a janela observada.
+        $title=$own -and $g.aa_req -cne 'on' -and $g.scale -cin 'off','unknown' -and $g.size_source -ceq 'geometry'
+        $paired=$aa -and (Test-PairedAA $g)
+        if(($title -or $paired) -and $extra -eq 0 -and $g.fg -ceq 'off' -and $g.fg_extra_req -eq 0 -and
+           $g.nr_frames -eq 0 -and $g.fallback -ceq 'no' -and $g.geo_frames -ge 2 -and $g.geo_frames -le $g.frames -and
+           $g.geo_frames -eq [long]$g.geo_frames -and $g.geo_frames*10 -ge $g.frames*9 -and
+           $g.render -cmatch '^[1-9][0-9]{2,4}x[1-9][0-9]{2,4}$' -and $g.output -cmatch '^[1-9][0-9]{2,4}x[1-9][0-9]{2,4}$'){
+            $image="$($g.render) → $($g.output)"
+            if(!$measuredSize){$measuredSize=$image}elseif($measuredSize -cne $image){$measuredSize='variável'}
+        }else{$image=$null}
+        if($image -and $g.output -ceq $g.render){
+            if($paired){$appliedAA++}
+            if(!$size){$size=$g.render}elseif($size -cne $g.render){$size='variável'}
+            $nativeRead++
+            # Keep the confirmed image size visible. A smaller output is
+            # useful evidence but cannot satisfy a larger requested target.
+            if($requestedSize -and $g.output -cne $requestedSize){$otherSize++}
+            elseif($met60){$native60++}
+        }
+        $read++
+        if($null -eq $min -or $row.Presented -lt $min){$min=$row.Presented}
+        if($metBase -and $count -ge 60.0*$row.Seconds){$ok++}
+    }
+    [pscustomobject][ordered]@{
+        base30=$base30
+        base60=$base60
+        semAmpliacaoEsemGeracao=$raw
+        pedidosAA=$requestedAA
+        aaNativo=$appliedAA
+        imagemMedida=$measuredSize
+        escalaNativa=$nativeRead
+        nativos60=$native60
+        foraDaResolucaoAlvo=$otherSize
+        resolucaoNativa=$size
+        acimaDe16ms=if($budgetOK){$tooSlow}else{$null}
+        comSaida=$read
+        comGeracao=$fg
+        base30Saida60=$ok
+        menorSaida=$min
+    }
+}
 # Leitura auxiliar da campanha em primeiro plano. Um descarte ou uma
 # compilação retiram a janela da calibração, mas continuam visíveis aqui.
-function Get-HeavyReport($rows,[string]$trace='') {
+function Get-HeavyReport($rows,[string]$trace='',[string]$requestedSize='') {
     $use=@($rows|Where-Object Heavy)
     if($use.Count -lt 5){return}
     $byDraw=@($use|Sort-Object @{Expression='Draw';Descending=$true},@{Expression={$_.GPU.batch}})
@@ -346,8 +441,16 @@ function Get-HeavyReport($rows,[string]$trace='') {
         desenhosMinimos=[math]::Round($busy[-1].Draw,2)
         desenhosNoPico=[math]::Round($busy[0].Draw,2)
         fpsBaseDensos=Get-Median $busy.FPS
+        meta3060=Get-FrameTarget $use $requestedSize
+        acimaDe33ms=if($low -and $low.Length -ge 3){[long]$low[2]}else{$null}
         fpsBaseMinimo=$worst.FPS
         loteMaisLento=[int]$worst.GPU.batch
+        cargaDoPiorTrecho=[pscustomobject][ordered]@{
+            cpu=Get-CpuReport @($worst) -CargaAlta
+            desenhosPorQuadro=[math]::Round($worst.Draw,2)
+            emCompilacao=[int]$worst.GPU.making
+            desenhosDescartados=[int]$worst.GPU.dropped
+        }
         segundosDoLote=[math]::Round($worst.Seconds,2)
         fpsUmPorCento=if($low){$low[0]}else{$null}
         maiorIntervaloMs=if($low){$low[1]}else{$null}
@@ -370,11 +473,12 @@ function Get-HeavyReport($rows,[string]$trace='') {
 # Médias ponderadas pela duração aceita. São intervalos de tempo de CPU,
 # somados entre núcleos lógicos. A taxa de utilização exibida pelo Windows
 # pode ter correção de frequência. Nenhum nome de outro programa é lido.
-function Get-CpuReport($windows) {
+function Get-CpuReport($windows,[switch]$CargaAlta) {
     $samples=0;$span=0.0;$busy=0.0;$game=0.0;$other=0.0
     foreach($row in $windows){
         $g=$row.GPU
-        if(!$row.Valid -or $g.focus -cne 'active' -or $g.gameplay -cne 'playing'){continue}
+        $eligible=if($CargaAlta){$row.Heavy}else{$row.Valid}
+        if(!$eligible -or $g.focus -cne 'active' -or $g.gameplay -cne 'playing'){continue}
         if($null -eq $g.cpu_total -or $null -eq $g.cpu_game -or $null -eq $g.cpu_other){continue}
         $a=[double]$g.cpu_total;$b=[double]$g.cpu_game;$c=[double]$g.cpu_other
         if($a -gt 100 -or $a -lt 0 -or $b -lt 0 -or $b -gt $a -or $c -lt 0 -or $c -gt $a -or [math]::Abs($a-$b-$c) -gt .011){continue}
@@ -395,10 +499,19 @@ function Get-CpuReport($windows) {
         outros=[math]::Round($other/$span,1)
     }
 }
+# Only an engine acknowledgement in this launch confirms a manual budget.
+# The menu preference alone is not evidence of the active limit.
+function Get-EngineVideoLimit([string]$header) {
+    $caps=[regex]::Matches($header,'(?m)^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z +INFO +larp_gpu::cardmem: card memory: budget ([0-9]{1,6}) MB \(--card-budget\)(?:;[^\r\n]*)?\r?$')
+    if($caps.Count -ne 1){return $null}
+    $value=[int]$caps[0].Groups[1].Value
+    if($value -in 6144,7168,8192,10240,12288,16384,20480){return $value}
+    return $null
+}
 # O DXGI informa o uso do processo e um orçamento que pode mudar em jogo.
 # Sempre compare os dois valores da mesma leitura. O maior uso pode ocorrer
 # em outro instante que a menor folga. Ausência de medição não significa zero.
-function Get-VideoMemoryReport($windows) {
+function Get-VideoMemoryReport($windows,[int]$EngineLimit=0) {
     $samples=0;$peak=0;$near=0;$over=0;$worst=0.0
     $peakBudget=$null;$headroom=$null;$minBudget=$null
     foreach($row in $windows){
@@ -409,6 +522,7 @@ function Get-VideoMemoryReport($windows) {
            $used -gt 999999999 -or $budget -gt 999999999 -or
            $used -ne [math]::Truncate([double]$used) -or $budget -ne [math]::Truncate([double]$budget)){continue}
         $u=[int]$used;$b=[int]$budget
+        if($EngineLimit -gt 0){$b=[math]::Min($b,$EngineLimit)}
         $samples++
         if($u -gt $peak){$peak=$u;$peakBudget=$b}
         if($null -eq $minBudget -or $b -lt $minBudget){$minBudget=$b}
@@ -417,7 +531,7 @@ function Get-VideoMemoryReport($windows) {
         if($u -gt $b){$over++}
         elseif(10.0*$u -ge 9.0*$b){$near++}
     }
-    if(!$samples){return}
+    if(!$samples){return $null}
     return [pscustomobject][ordered]@{
         amostras=$samples
         picoMiB=$peak
@@ -584,6 +698,9 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
     if($request.upscaler -eq 'fsr'){
         $request.fsrVersion=if($meta.fsrVersion -is [int] -and $meta.fsrVersion -in 1,2){@('auto','4','3.1')[$meta.fsrVersion]}else{'auto'}
     }
+    if($meta.fsrNativeS -is [int] -and $meta.fsrNativeS -eq 1){$request.fsrNativeS=1}
+    if($meta.fsrPacing -is [int] -and $meta.fsrPacing -eq 1){$request.fsrPacing='recuperar'}
+    $engineLimit=Get-EngineVideoLimit $header
     $resol=Get-OutputSize $header
     $actual=Get-ReportedAdapter $header
     $gpu=$actual.Name
@@ -632,15 +749,17 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
         adaptador=Get-AdapterMatch $actual $meta
         gpu=$gpu;driver=$driver;resolucao=$resol;console=if($console -cin 'series-s','series-x'){$console}else{'—'}
         modo=[int]$id.Substring($id.Length-1)
-        cenario=if($meta.scenario -cin 'base','quality','fg','safe','custom','recommended','city','citydetail','night','road'){$meta.scenario}else{'—'}
+        cenario=if($meta.scenario -cin 'base','quality','fg','safe','custom','recommended','city','citydetail','cityfg','native','sim3060','sim3060fg','night','road'){$meta.scenario}else{'—'}
         mods=$(if($meta.mods -is [bool]){$meta.mods}else{$null})
         carregamento=$(if($meta.pipelineMode -eq 1){'sob demanda'}elseif($meta.pipelineMode -eq 2){'sob demanda com histórico'}elseif($meta.pipelineMode -eq 3){'seletivo'}else{'padrão'})
         limiteVramMiB=if($meta.cardMiB -is [int] -and $meta.cardMiB -in 0,6144,7168,8192,10240,12288,16384,20480){$meta.cardMiB}else{$null}
         metaCarregamentoMiB=if($meta.streamMiB -is [int] -and $meta.streamMiB -in 0,2048,3072,4096,5120,6144){$meta.streamMiB}else{$null}
         solicitado=$request
-        cargaAlta=Get-HeavyReport $windows "$file.csv"
+        cargaAlta=Get-HeavyReport $windows "$file.csv" $meta.resolution
         usoDeCPU=Get-CpuReport $active
         memoriaDeVideo=Get-VideoMemoryReport $active
+        limiteConfirmadoMiB=$engineLimit
+        memoriaDoMotor=if($engineLimit){Get-VideoMemoryReport $active -EngineLimit $engineLimit}else{$null}
         ultimaJanela=$latest
         ultimaEmJogo=$(if($valid.Count){$valid[-1].GPU}else{$null})
         janelas=$valid.Count
@@ -689,6 +808,10 @@ function Format-SessionSummary($summary) {
     $fg=if($req.frame_generation -in '2x','3x','4x'){"$(Format-GraphicsState $req.frame_generator) $($req.frame_generation.Replace('x','×'))"}else{Format-GraphicsState $req.frame_generation}
     $rows=@(
         "$($summary.gpu)   ·   $($summary.resolucao)   ·   $console"
+        if($summary.cenario -in 'sim3060','sim3060fg'){
+            "Perfil RTX 3060 12 GB   ·   Simulação do orçamento de VRAM. Os FPS são da placa instalada."
+            if($summary.limiteConfirmadoMiB -ne 12288){'O motor não confirmou o limite de 12 GB. Repita a partida com o perfil de simulação.'}
+        }
         if($summary.resolucaoSolicitada -and $summary.resolucaoSolicitada -ne $summary.resolucao){"Saída solicitada   $($summary.resolucaoSolicitada)   ·   saída confirmada   $($summary.resolucao)"}
         if($summary.preparoInicial){
             $initial=$summary.preparoInicial
@@ -702,7 +825,32 @@ function Format-SessionSummary($summary) {
             $h=$summary.cargaAlta
             "Carga alta   ·   $($h.janelas) janelas em primeiro plano   ·   $($h.segundos) s de campanha"
             "$($h.fpsBaseDensos) FPS de base nos 20% com mais chamadas de desenho. A mediana usa $($h.janelasMaisDensas) janelas a partir de $($h.desenhosMinimos) chamadas por quadro."
+            if($h.meta3060){
+                $target=$h.meta3060
+                if($null -ne $target.base60){
+                    "60 FPS reais em $($target.base60) de $($h.janelas) trechos. A contagem usa os quadros reais e a duração, antes do arredondamento."
+                    if($target.semAmpliacaoEsemGeracao -or $target.pedidosAA){
+                        $attempts=$target.semAmpliacaoEsemGeracao+$target.pedidosAA
+                        if($target.imagemMedida){"Cena e saída medidas   $($target.imagemMedida)."}
+                        $resNativa=if($target.resolucaoNativa){"   ·   $($target.resolucaoNativa)"}else{''}
+                        "Escala 100% sem geração confirmada em $($target.escalaNativa) de $attempts trechos$resNativa."
+                        if($target.pedidosAA){"AA nativo confirmado em $($target.aaNativo) de $($target.pedidosAA) trechos com o filtro solicitado."}
+                        if($target.foraDaResolucaoAlvo){"$($target.foraDaResolucaoAlvo) trechos em outra resolução ficaram fora da meta de $($summary.resolucaoSolicitada)."}
+                        "60 FPS nativos em $($target.nativos60) de $($h.janelas) trechos. Verificação pela geometria da cena e pelo tamanho da saída."
+                    }
+                    if($null -ne $target.acimaDe16ms){"$($target.acimaDe16ms) de $($h.intervalos) intervalos acima do orçamento de 16,67 ms."}
+                }
+                "Meta em trechos de cerca de 5 s   ·   $($target.base30) de $($h.janelas) com 30 FPS base   ·   $($target.base30Saida60) com 30 base e 60 de saída ou mais"
+                "$($target.comGeracao) com quadros gerados   ·   $($h.janelas-$target.comSaida) sem medição da saída"
+                if($target.comSaida){"Menor média de saída confirmada   $($target.menorSaida) FPS"}
+            }
+            if($null -ne $h.acimaDe33ms){"$($h.acimaDe33ms) de $($h.intervalos) quadros reais levaram mais de 33,33 ms."}
             "Pior média   $($h.fpsBaseMinimo) FPS durante $($h.segundosDoLote) s no lote $($h.loteMaisLento)."
+            if($h.cargaDoPiorTrecho){
+                $worst=$h.cargaDoPiorTrecho
+                "Nesse trecho   ·   $($worst.desenhosPorQuadro) chamadas de desenho por quadro   ·   $($worst.emCompilacao) em compilação   ·   $($worst.desenhosDescartados) descartes"
+                if($worst.cpu){"CPU no pior trecho   $($worst.cpu.total)%   ·   Jogo $($worst.cpu.jogo)%   ·   Outros $($worst.cpu.outros)%"}
+            }
             if($h.fpsUmPorCento){"1% low   $($h.fpsUmPorCento) FPS sobre os intervalos de base mais lentos. Pior intervalo   $($h.maiorIntervaloMs) ms."}
             "$($h.acimaDe50ms) intervalos acima de 50 ms e $($h.acimaDe100ms) acima de 100 ms."
             "$($h.janelasEmCompilacao) janelas com pipelines em construção e $($h.janelasComDescartes) com descartes. $($h.desenhosDescartados) chamadas descartadas."
@@ -721,6 +869,8 @@ function Format-SessionSummary($summary) {
             $near=$summary.texturasProximas
             "Texturas próximas   ·   $($near.pedidos) pedidos com mais detalhe   ·   prioridade $(if($near.ativa){'ativa'}else{'em espera'}) na última leitura"
         }
+        if($req.fsrNativeS -eq 1){'Teste de FSR Native AA permitido em 1080p no perfil Series S.'}
+        if($req.fsrPacing -ceq 'recuperar'){'Cadência experimental solicitada para a geração FSR 2×.'}
         if($req.fsrVersion -in '4','3.1'){
             $image+=" (preferência FSR $($req.fsrVersion))"
             if($summary.escolhaFsr.selecao -eq 'automatic'){'A AMD não ofereceu a versão pedida. O motor usou a seleção automática.'}
@@ -772,10 +922,16 @@ function Format-SessionSummary($summary) {
             }
             if($summary.memoriaDeVideo){
                 $m=$summary.memoriaDeVideo
-                "VRAM   $($m.picoMiB) MiB no pico   ·   orçamento naquele instante de $($m.orcamentoNoPicoMiB) MiB"
+                "VRAM   $($m.picoMiB) MiB no pico   ·   Windows ofereceu $($m.orcamentoNoPicoMiB) MiB nesse instante"
+                if($summary.memoriaDoMotor -and $summary.limiteConfirmadoMiB){
+                    $m=$summary.memoriaDoMotor
+                    "Teto confirmado pelo motor   $($summary.limiteConfirmadoMiB) MiB   ·   vale o menor orçamento entre o teto e o Windows"
+                }elseif($summary.limiteVramMiB){
+                    'Teto manual sem confirmação. As leituras abaixo usam o orçamento do Windows.'
+                }
                 "Orçamento mínimo   $($m.menorOrcamentoMiB) MiB   ·   menor margem $($m.menorFolgaMiB) MiB"
                 "Leituras de memória   $($m.amostras) em jogo   ·   $($m.pertoDoLimite) entre 90 e 100%   ·   $($m.acimaDoLimite) acima de 100%"
-            }elseif($eff.vram_mib -gt 0 -and $eff.budget_mib -gt 0){"Vídeo   $($eff.vram_mib) MiB na leitura   ·   orçamento de $($eff.budget_mib) MiB"}
+            }elseif($eff.vram_mib -gt 0 -and $eff.budget_mib -gt 0){"Vídeo   $($eff.vram_mib) MiB na leitura   ·   orçamento do Windows de $($eff.budget_mib) MiB"}
         }else{'Recursos efetivos ainda sem confirmação do motor.'}
         if($summary.primeiroPlano -gt 0 -and ($summary.segundoPlano -or $summary.focoIndefinido)){
             "Foco   $($summary.primeiroPlano) em primeiro plano   ·   $($summary.segundoPlano+$summary.focoIndefinido) fora do cálculo"
@@ -858,6 +1014,12 @@ function Export-SessionSummary($summary,[string]$path,$Machine=$null) {
 function Test-SampleMatch($sample,$cfg){
     $g=$sample.GPU
     if(!$sample.Valid -or $g.fallback -ne 'no' -or (($g.focus -or $g.gameplay) -and $g.focus -ne 'active')){return $false}
+    if($cfg.upscaler -cin 'dlss','fsr' -and $cfg.upscaler_mode -ceq 'native'){
+        if(!(Test-PairedAA $g) -or $g.scale_req -cne $cfg.upscaler -or !$cfg.resolution -or
+           $g.output -cne $cfg.resolution -or $g.render -cne $g.output){return $false}
+        if($cfg.console -ceq 'series-s' -and $cfg.upscaler -ceq 'fsr' -and
+           (!$cfg.fsrNativeS -or $g.output -cne '1920x1080')){return $false}
+    }
     if($cfg.fsrVersion -eq 1 -and ($g.scale -ne 'fsr' -or $g.scale_ver -notmatch '^4\.')){return $false}
     if($cfg.fsrVersion -eq 2 -and ($g.scale -ne 'fsr' -or $g.scale_ver -notmatch '^3\.1(?:\.|$)')){return $false}
     if($cfg.upscaler -eq 'off'){
@@ -878,7 +1040,7 @@ function Test-SampleMatch($sample,$cfg){
 }
 function Get-TestResult($meta,$cfg,$rows,[bool]$complete,[hashtable]$defaults) {
     if($meta.scenario -cnotin 'base','quality','fg' -or $meta.mods -or !$meta.record -or !$complete){return}
-    if($cfg.console -ne 'series-s' -or $cfg.resolution -ne '1920x1080' -or $cfg.engine -ne '1' -or $cfg.antilag -or $cfg.pipelineMode -or $cfg.fsrVersion -or $cfg.cardMiB -or $cfg.streamMiB -or $cfg.frame_rate -ne 'default'){return}
+    if($cfg.console -ne 'series-s' -or $cfg.resolution -ne '1920x1080' -or $cfg.engine -ne '1' -or $cfg.antilag -or $cfg.pipelineMode -or $cfg.fsrNativeS -or $cfg.fsrPacing -or $cfg.fsrVersion -or $cfg.cardMiB -or $cfg.streamMiB -or $cfg.frame_rate -ne 'default'){return}
     if($meta.scenario -eq 'base'){
         if($cfg.upscaler -ne 'off'){return}
     }elseif($cfg.upscaler -notin 'dlss','fsr' -or $cfg.upscaler_mode -ne 'quality'){return}
@@ -955,6 +1117,8 @@ function Get-RecentSessions([string]$homeDir,$gpu){
         $cfg.engine=$id.Substring($id.Length-1)
         $cfg.antilag=[bool]$meta.antilag
         $cfg.pipelineMode=[int]$meta.pipelineMode
+        $cfg.fsrNativeS=[int]($meta.fsrNativeS -is [int] -and $meta.fsrNativeS -eq 1 -and $cfg.console -ceq 'series-s')
+        $cfg.fsrPacing=[int]($meta.fsrPacing -is [int] -and $meta.fsrPacing -eq 1)
         $cfg.fsrVersion=if($meta.fsrVersion -is [int] -and $meta.fsrVersion -in 1,2 -and $cfg.upscaler -eq 'fsr'){$meta.fsrVersion}else{0}
         $cfg.cardMiB=[int]$meta.cardMiB
         $cfg.streamMiB=[int]$meta.streamMiB

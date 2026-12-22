@@ -12,7 +12,7 @@ changes=git("diff","--binary")
 newpaths=['crates/larp-hle/src/settings/menu/remaster.rs','crates/larp-hle/src/vehicle_meter.rs','crates/larp-overlay/src/dial.rs']
 newpaths+=['crates/larp-gpu/src/antilag2.rs','crates/larp-gpu/antilag2/ffx_antilag2_dx12.h','crates/larp-gpu/antilag2/LICENSE.txt','crates/larp-gpu/antilag2/shim.cpp']
 extra=b''
-newpaths+=['apps/larp/src/translate/prepare/empty_index.rs']
+newpaths+=['apps/larp/src/translate/prepare/empty_index.rs','crates/larp-hle/src/settings/menu/dimas.rs']
 for newpath in newpaths:
     new=subprocess.run(["git","diff","--no-index","--","/dev/null",newpath],cwd=srcroot/"upstream",capture_output=True)
     assert new.returncode==1 and b"new file mode" in new.stdout
@@ -25,7 +25,7 @@ dest=out/("Dimas-Vodka-"+version+".zip")
 temp=dest.with_suffix(".tmp")
 with zipfile.ZipFile(temp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5) as z:
     manifest={}
-    payload={name:Path(name) for name in ['Aviso.ps1','Mouse.ps1','CompatRTX.ps1','Estabilidade.ps1','Progresso.ps1','Shaders.ps1','Pacotes.ps1','Catalogo.ps1','ModsUI.ps1','Controles.ps1','Perfis.ps1','Transacao.ps1','Recuperacao.ps1','Graficos.ps1','Diagnostico.ps1','Teste de estabilidade.cmd','NightDrive.mp4','Atualizar.ps1','AtualizacaoUI.ps1','assinatura.pub','Hardware.ps1','Personalizar.ps1','Previsao.ps1','opcoes.json','logo.png','logo.ico','tema.png','Campanha.ps1','Menu.ps1','Dimas Vodka.cmd','versao.txt','Resumo.cmd','Resumo.ps1','Padrao/settings.ini','Padrao/bindings.ini']}
+    payload={name:Path(name) for name in ['Aviso.ps1','Mouse.ps1','CompatRTX.ps1','Estabilidade.ps1','Progresso.ps1','Shaders.ps1','Pacotes.ps1','Catalogo.ps1','ModsUI.ps1','Controles.ps1','Perfis.ps1','Transacao.ps1','Recuperacao.ps1','Graficos.ps1','Diagnostico.ps1','Teste de estabilidade.cmd','NightDrive.mp4','Atualizar.ps1','AtualizacaoUI.ps1','assinatura.pub','Hardware.ps1','Personalizar.ps1','Previsao.ps1','opcoes.json','logo.png','logo.ico','tema.png','Campanha.ps1','Menu.ps1','Dimas Vodka.cmd','versao.txt','Resumo.cmd','Resumo.ps1','Ler-resumos.html','Padrao/settings.ini','Padrao/bindings.ini']}
     payload['LICENSE']=srcroot/'upstream/LICENSE'
     payload['runtime/licenses/AMD-AntiLag2-LICENSE.txt']=srcroot/'upstream/crates/larp-gpu/antilag2/LICENSE.txt'
     for mod in ('dimas-ciano','dimas-telemetria'):

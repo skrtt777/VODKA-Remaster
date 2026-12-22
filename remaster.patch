@@ -1,5 +1,5 @@
 diff --git a/Cargo.lock b/Cargo.lock
-index 0ad2988..5c1113d 100644
+index 0ad2988..83bf43b 100644
 --- a/Cargo.lock
 +++ b/Cargo.lock
 @@ -241,7 +241,7 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
@@ -7,7 +7,7 @@ index 0ad2988..5c1113d 100644
  [[package]]
  name = "larp"
 -version = "0.8.1"
-+version = "1.0.0"
++version = "1.0.1"
  dependencies = [
   "anyhow",
   "blake3",
@@ -20,7 +20,7 @@ index 0ad2988..5c1113d 100644
  
  [[package]]
 diff --git a/apps/larp/Cargo.toml b/apps/larp/Cargo.toml
-index 842a2e9..b76b5de 100644
+index 842a2e9..1fc1718 100644
 --- a/apps/larp/Cargo.toml
 +++ b/apps/larp/Cargo.toml
 @@ -1,7 +1,7 @@
@@ -28,7 +28,7 @@ index 842a2e9..b76b5de 100644
  name = "larp"
  description = "Command-line front end: inspect, census, convert, run."
 -version = "0.8.1"
-+version = "1.0.0"
++version = "1.0.1"
  edition.workspace = true
  rust-version.workspace = true
  license.workspace = true
@@ -806,10 +806,80 @@ index b7b62bd..908a49a 100644
      fn zero_budget_skips_pressure_sampling_but_keeps_refusals() {
          let invalid = Figures { budget: 0, system: 0, used: 4 * GIB };
 diff --git a/crates/larp-gpu/src/dlss.rs b/crates/larp-gpu/src/dlss.rs
-index 9b88341..6137653 100644
+index 9b88341..c0b7ad9 100644
 --- a/crates/larp-gpu/src/dlss.rs
 +++ b/crates/larp-gpu/src/dlss.rs
-@@ -293,6 +293,56 @@ pub fn live() -> bool {
+@@ -187,22 +187,39 @@ pub fn render_pools_ready(width: u32, height: u32) {
+ }
+ 
+ /// Series S needs the enlarged pools even when the output is a stock size.
+-/// Limit native mode to the output presets through 1440p.
++/// Allow DLAA through 1440p and FSR Native AA at 1920x1080 only.
+ fn native_allowed(console: Console, upscaler: u32, output: Option<(u32, u32)>) -> bool {
+     console == Console::SeriesX
++        || (upscaler == FSR && output == Some((1920, 1080)))
+         || (upscaler == DLSS
+             && matches!(output, Some((1280, 720 | 800) | (1664, 936) | (1680, 1050) | (1920, 1080 | 1200) | (2560, 1440))))
+ }
+ 
++// A previously saved Auto/Native or FSR/Native selection on Series S used
++// Quality. Only opt in when the launcher explicitly allows the experiment
++// and the user chose FSR. Never certify a size the host did not budget.
++fn eligible_output(
++    request: u32, backend: u32, checked: Option<(u32, u32)>, fsr_native_s: bool,
++) -> Option<(u32, u32)> {
++    if backend == FSR && (request != FSR || !fsr_native_s) { None } else { checked }
++}
++
++fn native_output(request: u32, backend: u32) -> Option<(u32, u32)> {
++    static FSR_S: OnceLock<bool> = OnceLock::new();
++    let enabled = *FSR_S.get_or_init(|| std::env::var("REMASTER_FSR_NATIVE_S").is_ok_and(|s| s == "1"));
++    eligible_output(request, backend, BUDGETED_OUTPUT.get().copied(), enabled)
++}
++
+ /// The same decision for F10 and the next frame reset, including Auto's
+ /// actual backend and the output the title settled on.
+ pub fn native_available() -> bool {
+-    let backend = if NOT_USED.get().is_some() { OWN } else { asked_upscaler() };
+-    native_allowed(crate::console::current(), backend, BUDGETED_OUTPUT.get().copied())
++    let request = ASKED_UPSCALER.load(Relaxed);
++    let backend = if NOT_USED.get().is_some() { OWN } else { resolve_upscaler(request, ready) };
++    native_allowed(crate::console::current(), backend, native_output(request, backend))
+ }
+ 
+ // Keep the previous Series S guard for custom near-native scales. Only
+-// exactly 1.0 opts into DLAA, including LARP_UPSCALER_SCALE overrides.
++// exactly 1.0 opts into native AA, including LARP_UPSCALER_SCALE overrides.
+ const NATIVE: f32 = 0.98;
+ const QUALITY: f32 = 2.0 / 3.0;
+ 
+@@ -233,15 +250,23 @@ fn request_for(console: Console, upscaler: u32, requested: u32, output: Option<(
+ }
+ 
+ fn asked_for() -> u64 {
+-    request_for(crate::console::current(), asked_upscaler(), ASKED_SCALE.load(Relaxed), BUDGETED_OUTPUT.get().copied())
++    let request = ASKED_UPSCALER.load(Relaxed);
++    let backend = resolve_upscaler(request, ready);
++    request_for(crate::console::current(), backend, ASKED_SCALE.load(Relaxed), native_output(request, backend))
+ }
+ 
++// render_size can see an output different from the checked pools after
++// selection. Track that fallback separately without changing the pending
++// request or retriggering a render reset for every diagnostic sample.
++static NATIVE_MISMATCH: AtomicU64 = AtomicU64::new(NOT_TAKEN);
++
+ fn native_fallback(taken: u64) -> bool {
+     let requested = ASKED_SCALE.load(Relaxed);
+     crate::console::current() == Console::SeriesS
+         && upscaler_of(taken) != OWN
+         && requested != DEFAULT && f32::from_bits(requested) >= NATIVE
+-        && f32::from_bits(taken as u32) == QUALITY
++        && (f32::from_bits(taken as u32) == QUALITY
++            || (taken != NOT_TAKEN && NATIVE_MISMATCH.load(Relaxed) == taken))
+ }
+ 
+ /// Asks for an upscaler: [`OWN`], [`DLSS`] or [`FSR`]; `None` (or any other
+@@ -293,6 +318,60 @@ pub fn live() -> bool {
      NOT_USED.get().is_none() && RESET_REQUEST.load(Relaxed) != 0 && RENDER_THREAD.load(Relaxed)
  }
  
@@ -834,6 +904,10 @@ index 9b88341..6137653 100644
 +}
 +
 +// Read-only: do not probe an SDK or fix the title's first request to emit a report.
++pub(crate) fn dimas_native_aa_requested() -> bool {
++    matches!(ASKED_UPSCALER.load(Relaxed), DLSS | FSR) && ASKED_SCALE.load(Relaxed) == 1.0f32.to_bits()
++}
++
 +pub(crate) fn dimas_request() -> (&'static str, Option<&'static str>) {
 +    let request = ASKED_UPSCALER.load(Relaxed);
 +    let resolved = observed_upscaler(request);
@@ -853,7 +927,7 @@ index 9b88341..6137653 100644
 +    } else if NOT_USED.get().is_some() || missing {
 +        Some("scale_unavailable")
 +    } else if taken != NOT_TAKEN
-+        && taken == request_for(crate::console::current(), resolved, ASKED_SCALE.load(Relaxed), BUDGETED_OUTPUT.get().copied())
++        && taken == request_for(crate::console::current(), resolved, ASKED_SCALE.load(Relaxed), native_output(request, resolved))
 +        && native_fallback(taken)
 +    {
 +        Some("native_limit")
@@ -866,7 +940,48 @@ index 9b88341..6137653 100644
  fn unavailable(asked: u32, why: &str, missing: &[OnceLock<String>]) -> String {
      let detail = asked.checked_sub(1).and_then(|i| missing.get(i as usize)).and_then(OnceLock::get);
      match detail {
-@@ -1062,14 +1112,14 @@ static QUERIES: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
+@@ -347,6 +426,7 @@ fn taken() -> u64 {
+ /// first test (module comment), and at every frame until the reset has
+ /// taken it.
+ pub fn render_frame_begins() {
++    crate::host::dimas_gpu::aa_frame_begin();
+     let request = RESET_REQUEST.load(Relaxed);
+     let taken = TAKEN.load(Relaxed);
+     if request != 0 && taken != NOT_TAKEN && taken != asked_for() {
+@@ -421,6 +501,7 @@ pub fn render_size(width: i32, height: i32) -> (i32, i32) {
+     let mismatch = scale == 1.0
+         && crate::console::current() == Console::SeriesS
+         && BUDGETED_OUTPUT.get().copied() != Some((width as u32, height as u32));
++    NATIVE_MISMATCH.store(if mismatch { selected } else { NOT_TAKEN }, Relaxed);
+     if mismatch {
+         scale = QUALITY;
+     }
+@@ -429,8 +510,8 @@ pub fn render_size(width: i32, height: i32) -> (i32, i32) {
+         if !SAID.swap(true, Relaxed) {
+             tracing::warn!(
+                 width, height, upscaler = name(upscaler_of(selected)),
+-                "Series S native mode unavailable. Using Quality. DLAA requires DLSS, scale 1.0 \
+-                 and verified render pools at a supported output up to 2560x1440."
++                "Series S native mode unavailable. Using Quality. Use scale 1.0 with verified render pools, \
++                 DLAA up to 2560x1440 or FSR Native AA at 1920x1080."
+             );
+         }
+     }
+@@ -447,8 +528,11 @@ pub fn render_size(width: i32, height: i32) -> (i32, i32) {
+ fn scaled_size(width: i32, height: i32, scale: f32, backend: u32) -> (i32, i32) {
+     // Scaled render targets must agree with the number of full 16x16 tiles.
+     // For example, 3440x1440 Balanced rounded to 1995x835 in 0.6.2 (#807).
+-    // Native DLAA uses the output rectangle itself, including 1080-line modes.
+-    let unit = if backend == DLSS && scale == 1.0 { 1 } else { GRID };
++    // The native AA path sizes the context and its inputs before the first
++    // dispatch. Tiled rounding would ask FSR for only 1072 lines at 1080p.
++    // Series S already checked capacity and the actual output in render_size.
++    let exact = backend == DLSS || (backend == FSR && (width, height) == (1920, 1080));
++    let unit = if exact && scale == 1.0 { 1 } else { GRID };
+     let side = |output: i32| {
+         let lines = (f64::from(output) * f64::from(scale) / f64::from(unit)).round() as i32;
+         lines.min(output / unit).max(1) * unit
+@@ -1062,14 +1146,14 @@ static QUERIES: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
  /// One snapshot so the overlay never mixes two dispatches during a resize.
  static SIZES: AtomicU64 = AtomicU64::new(0);
  
@@ -883,7 +998,7 @@ index 9b88341..6137653 100644
      [48, 32, 16, 0].map(|shift| ((bits >> shift) & 0xffff) as u32)
  }
  
-@@ -1995,6 +2045,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
+@@ -1995,6 +2079,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
                  return;
              };
              code = FFX_OK;
@@ -891,7 +1006,7 @@ index 9b88341..6137653 100644
              crate::dlssfg::dispatched(
                  list,
                  title_list,
-@@ -2187,6 +2238,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
+@@ -2187,6 +2272,7 @@ pub extern "system" fn dispatch(context: *mut *mut c_void, desc: *const u8) -> u
  
          drop(restore_mask);
          if let Some(reset) = evaluated_reset {
@@ -899,6 +1014,58 @@ index 9b88341..6137653 100644
              EVALUATED.fetch_add(1, Relaxed);
              RESETS.fetch_add(u64::from(reset), Relaxed);
              if dispatch == 1 {
+@@ -2511,6 +2597,18 @@ mod tests {
+                 assert_eq!(render_size(w, h), expected);
+             }
+         }
++
++        // The child is the sole owner of these process-wide hooks. A
++        // mismatched output must both fall back and expose the fallback.
++        crate::console::set(Console::SeriesS);
++        super::BUDGETED_OUTPUT.set((1920, 1080)).unwrap();
++        ask_scale(Some(1.0));
++        let exact = request_for(Console::SeriesS, FSR, ASKED_SCALE.load(Relaxed), Some((1920, 1080)));
++        TAKEN.store(exact, Relaxed);
++        assert_eq!(render_size(1920, 1200), (1280, 800));
++        assert!(super::native_fallback(exact));
++        assert_eq!(render_size(1920, 1080), (1920, 1080));
++        assert!(!super::native_fallback(exact));
+     }
+ 
+     #[test]
+@@ -2525,6 +2623,32 @@ mod tests {
+         }
+     }
+ 
++    #[test]
++    fn dimas_fsr_native_aa_needs_verified_series_s_1080p_output() {
++        let hd = Some((1920, 1080));
++        assert_eq!(super::eligible_output(FSR, FSR, hd, true), hd);
++        assert_eq!(super::eligible_output(super::DEFAULT, FSR, hd, true), None);
++        assert_eq!(super::eligible_output(FSR, FSR, hd, false), None);
++        assert_eq!(super::eligible_output(FSR, FSR, None, true), None);
++        assert_eq!(super::eligible_output(super::DEFAULT, DLSS, hd, false), hd);
++        let ask = |console, out, scale: f32| {
++            let req = super::request_for(console, FSR, scale.to_bits(), out);
++            scaled_size(1920, 1080, f32::from_bits(req as u32), FSR)
++        };
++        assert_eq!(ask(Console::SeriesX, None, 1.0), (1920, 1080));
++        assert_eq!(ask(Console::SeriesX, hd, 0.5), (960, 544));
++        assert_eq!(ask(Console::SeriesS, hd, 1.0), (1920, 1080));
++        for out in [None, Some((0, 0)), Some((1280, 720)), Some((1920, 1072)), Some((1920, 1200)), Some((2560, 1440))] {
++            assert_eq!(ask(Console::SeriesS, out, 1.0), (1280, 720));
++        }
++        for scale in [0.98, 0.99, QUALITY] {
++            assert_eq!(ask(Console::SeriesS, hd, scale), (1280, 720));
++        }
++        assert_eq!(resolved_scale(1.0, Console::SeriesS, XESS, hd), QUALITY);
++        assert_eq!(scaled_size(1920, 1080, 1.0, XESS), (1920, 1072));
++        assert_eq!(scaled_size(1680, 1050, 1.0, FSR), (1680, 1040));
++    }
++
+     #[test]
+     fn aligned_dlss_sizes_and_ngx_modes_do_not_depend_on_capacity() {
+         for (scale, expected, mode) in [
 diff --git a/crates/larp-gpu/src/dlss/nr.rs b/crates/larp-gpu/src/dlss/nr.rs
 index 581b00e..ab32b77 100644
 --- a/crates/larp-gpu/src/dlss/nr.rs
@@ -914,7 +1081,7 @@ index 581b00e..ab32b77 100644
          CLOSED.store(true, Relaxed);
          if let Some(run) = RUN.get()
 diff --git a/crates/larp-gpu/src/dlssfg.rs b/crates/larp-gpu/src/dlssfg.rs
-index d540425..7e3829e 100644
+index d540425..179321e 100644
 --- a/crates/larp-gpu/src/dlssfg.rs
 +++ b/crates/larp-gpu/src/dlssfg.rs
 @@ -373,6 +373,72 @@ fn asked() -> u32 {
@@ -998,7 +1165,7 @@ index d540425..7e3829e 100644
      context: crate::fsrfg::Context,
      made_for: Made,
  }
-@@ -1306,6 +1373,90 @@ fn preflight(
+@@ -1306,6 +1373,111 @@ fn preflight(
      }
  }
  
@@ -1025,9 +1192,27 @@ index d540425..7e3829e 100644
 +    value.map(str::trim) != Some("0")
 +}
 +
++fn recover_early_pair() -> bool {
++    static MODE: OnceLock<bool> = OnceLock::new();
++    *MODE.get_or_init(|| std::env::var("REMASTER_FSR_EARLY_PAIR").as_deref() == Ok("1"))
++}
++
++fn skip_missed_interpolation() -> bool {
++    static MODE: OnceLock<bool> = OnceLock::new();
++    *MODE.get_or_init(|| std::env::var("REMASTER_FSR_SKIP_MISSED").as_deref() == Ok("1"))
++}
++
 +fn precise_pacer() -> bool {
 +    static MODE: OnceLock<bool> = OnceLock::new();
 +    *MODE.get_or_init(|| paced_tail_enabled(std::env::var("REMASTER_FSR_TIMING").ok().as_deref()))
++}
++
++// Keep the recovery marker on the actual picture. Both the pacer and
++// the next title present can claim it. Dropping it cancels the marker.
++#[derive(Clone, Copy)]
++struct PairDeadline {
++    due: Instant,
++    retimed: bool,
 +}
 +
 +// Aggregate diagnostics at the entry to DXGI Present, not at scan-out.
@@ -1039,6 +1224,8 @@ index d540425..7e3829e 100644
 +    max_us: u64,
 +    over_2ms: u64,
 +    over_4ms: u64,
++    avoided: u64,
++    retimed: u64,
 +    catch_up: u64,
 +    too_soon: u64,
 +    too_late: u64,
@@ -1046,8 +1233,9 @@ index d540425..7e3829e 100644
 +}
 +
 +impl PairTimes {
-+    fn presented(&mut self, target: Instant, entered: Instant) {
-+        let elapsed = entered.saturating_duration_since(target);
++    fn presented(&mut self, target: PairDeadline, entered: Instant) {
++        let elapsed = entered.saturating_duration_since(target.due);
++        self.retimed += u64::from(target.retimed);
 +        let us = elapsed.as_micros().min(u64::MAX as u128) as u64;
 +        self.pairs += 1;
 +        self.delay_us = self.delay_us.saturating_add(us);
@@ -1080,16 +1268,16 @@ index d540425..7e3829e 100644
 +        return;
 +    }
 +    tracing::info!(
-+        "DIMAS_FSR_V1 batch={batch} precise={} pairs={} delay_us={} max_us={} over2={} over4={} caught={} early={} late={} unavailable={}",
++        "DIMAS_FSR_V1 batch={batch} precise={} pairs={} delay_us={} max_us={} over2={} over4={} caught={} early={} late={} unavailable={} avoided={} retimed={}",
 +        u8::from(precise_pacer()), data.pairs, data.delay_us, data.max_us, data.over_2ms, data.over_4ms,
-+        data.catch_up, data.too_soon, data.too_late, data.unavailable
++        data.catch_up, data.too_soon, data.too_late, data.unavailable, data.avoided, data.retimed
 +    );
 +}
 +
  #[derive(Default)]
  struct Cadence {
      arrival: Option<Instant>,
-@@ -1325,7 +1476,7 @@ impl Cadence {
+@@ -1325,11 +1497,19 @@ impl Cadence {
              *self = Self { arrival: Some(now), ..Self::default() };
              return None;
          }
@@ -1098,7 +1286,46 @@ index d540425..7e3829e 100644
          self.interval = Some(self.interval.map_or(sample, |prev| (prev + sample) / 2));
          Some(step)
      }
-@@ -1620,6 +1771,7 @@ impl Presenting {
+ 
++    // Unlike the lower spacing bound, this rejection cannot become a
++    // permitted pair as CPU time advances while the command list is recorded.
++    fn missed(&self, now: Instant, caught_up: bool) -> bool {
++        if caught_up { return true; }
++        let (Some(interval), Some(kept)) = (self.interval, self.kept) else { return false };
++        self.paired && now.saturating_duration_since(kept) > interval - interval / 4
++    }
++
+     fn permit(&self, now: Instant, caught_up: bool) -> bool {
+         let Some(interval) = self.interval else { return false };
+         if caught_up { return false; }
+@@ -1341,6 +1521,17 @@ impl Cadence {
+         elapsed >= tolerance && (!self.paired || elapsed <= interval - tolerance)
+     }
+ 
++    // real_only would already wait up to this same deadline. A recent
++    // paired frame can use the slot for its completed interpolation before
++    // handing the real picture to the pacer. Never loosen the spacing test.
++    fn next_slot(&self, now: Instant, caught_up: bool, reset: bool) -> Option<Instant> {
++        if !self.paired || caught_up || reset { return None; }
++        let at = self.earliest_real()?;
++        let wait = at.checked_duration_since(now)?;
++        (!wait.is_zero() && wait <= (self.interval? / 8).min(Duration::from_millis(2)))
++            .then_some(at)
++    }
++
+     fn earliest_real(&self) -> Option<Instant> {
+         self.kept?.checked_add(self.interval? / 4)
+     }
+@@ -1392,7 +1583,7 @@ struct Presenting {
+     /// Things lists of ours name, each until our fence passes its value.
+     retiring: Vec<(u64, Box<dyn std::any::Any + Send>)>,
+     /// FSR 2x queues exactly one real picture per successful generated call.
+-    waiting: Option<Instant>,
++    waiting: Option<PairDeadline>,
+     cadence: Cadence,
+     /// The last frame's camera, if the frame before this one was generated to.
+     earlier: Option<View>,
+@@ -1620,6 +1811,7 @@ impl Presenting {
          let (sync_interval, flags) = crate::host::present_params();
          let reflex_frame = reflex_present_frame(mark_reflex, crate::reflex::presenting_frame());
          crate::reflex::present_call_begin(reflex_frame);
@@ -1106,7 +1333,7 @@ index d540425..7e3829e 100644
          let entered = Instant::now();
          // SAFETY: the submitted list fills the current buffer of this swap chain.
          let hr = unsafe { self.swap_chain.Present(sync_interval, flags) };
-@@ -1628,6 +1780,7 @@ impl Presenting {
+@@ -1628,6 +1820,7 @@ impl Presenting {
          crate::host::presented(hr);
          ATTEMPTS.fetch_add(1, Relaxed);
          if hr.0 == 0 && matches!(shown, Shown::Generated(_)) {
@@ -1114,7 +1341,7 @@ index d540425..7e3829e 100644
              GENERATED_PRESENTED.fetch_add(1, Relaxed);
          }
          match hr.0 {
-@@ -1658,14 +1811,18 @@ impl Presenting {
+@@ -1658,14 +1851,18 @@ impl Presenting {
          if let Some(at) = self.cadence.earliest_real() {
              wait_for_picture(at);
          }
@@ -1123,7 +1350,7 @@ index d540425..7e3829e 100644
      }
  
 -    fn kept(&mut self, host: &Host, paired: bool) -> bool {
-+    fn kept(&mut self, host: &Host, target: Option<Instant>) -> bool {
++    fn kept(&mut self, host: &Host, target: Option<PairDeadline>) -> bool {
 +        let paired = target.is_some();
          // Paired pictures belong to an earlier frame, whether the pacer
          // delivers them or the title catches up during its next present.
@@ -1135,16 +1362,24 @@ index d540425..7e3829e 100644
                  self.cadence.kept = Some(entered);
                  self.cadence.paired = paired && hr == 0;
                  self.kept_failures = if hr < 0 { self.kept_failures.saturating_add(1) } else { 0 };
-@@ -1698,7 +1855,7 @@ impl Presenting {
+@@ -1692,13 +1889,14 @@ impl Presenting {
+ 
+     // Both claimants hold PRESENTING through the deadline and DXGI call.
+     fn catch_up(&mut self, host: &Host) -> bool {
+-        let Some(due) = self.waiting else { return false };
++        let Some(deadline) = self.waiting else { return false };
++        let due = deadline.due;
+         self.reap();
+         self.waiting = None;
          wait_for_picture(due);
          LATE.fetch_add(1, Relaxed);
          tracing::trace!(?due, wake = ?Instant::now(), "FSR kept picture claimed by title");
 -        self.kept(host, true);
-+        self.kept(host, Some(due));
++        self.kept(host, Some(deadline));
          true
      }
  
-@@ -1780,7 +1937,8 @@ fn make_feature(made: Made) -> Option<Feature> {
+@@ -1780,7 +1978,8 @@ fn make_feature(made: Made) -> Option<Feature> {
          card_memory_mb = context.memory / (1 << 20),
          "FSR frame generation: context made"
      );
@@ -1154,12 +1389,67 @@ index d540425..7e3829e 100644
  }
  
  /// A plane the title lays over its picture (a title texture's host copy)
-@@ -2207,12 +2365,19 @@ pub(crate) fn present(
+@@ -2088,6 +2287,8 @@ pub(crate) fn present(
+     };
+     let reset = p.anew || inputs.reset || p.earlier.is_none();
+     let mut feature = p.feature.clone().filter(|f| f.made_for == wanted);
++    let same_context = feature.is_some();
++    let missed = same_context && skip_missed_interpolation() && p.cadence.missed(Instant::now(), caught_up);
+     let mut made = None;
+     // Why the generation failed, if it did.
+     let mut failure: Option<String> = None;
+@@ -2118,6 +2319,12 @@ pub(crate) fn present(
+                 list.ResourceBarrier(&[transition(ours, D3D12_RESOURCE_STATE_COPY_DEST, OVER_REST)]);
+             }
+             crate::barriers::record_textures(list, &unread);
++            if missed {
++                // Keep the real image and its overlay planes. Do not touch
++                // the output UAV or advance FSR history for an impossible pair.
++                list.ResourceBarrier(&[transition(&pictures.kept, D3D12_RESOURCE_STATE_COPY_DEST, PICTURE_REST)]);
++                return;
++            }
+             list.ResourceBarrier(&[transition(
+                 &pictures.kept,
+                 D3D12_RESOURCE_STATE_COPY_DEST,
+@@ -2183,6 +2390,16 @@ pub(crate) fn present(
+         give_up(generator, format_args!("a list of ours did not run"));
+         return aside(p, failed);
+     }
++    if missed {
++        if let Some(lock) = pair_times() {
++            let mut totals = held(lock);
++            totals.rejected(caught_up, false);
++            totals.avoided += 1;
++        }
++        DROPPED.fetch_add(1, Relaxed);
++        // real_only calls cut(), so the following dispatch still resets.
++        return p.real_only(host, if caught_up { "catch-up" } else { "missed window" });
++    }
+     if feature.is_none() || failure.is_some() {
+         failed.fetch_add(1, Relaxed);
+         if let Some(why) = failure {
+@@ -2207,12 +2424,35 @@ pub(crate) fn present(
      RESETS.fetch_add(u64::from(reset), Relaxed);
      GENERATED[generator.index()].fetch_add(u64::from(each), Relaxed);
      debug_assert_eq!(each, 1);
 -    if !p.cadence.permit(Instant::now(), caught_up) {
-+    let decision = Instant::now();
++    let mut decision = Instant::now();
++    let mut retimed = false;
++    if same_context && recover_early_pair()
++        && let Some(at) = p.cadence.next_slot(decision, caught_up, reset)
++    {
++        wait_for_picture(at);
++        decision = Instant::now();
++        // The deadline can be missed or focus can change during the
++        // existing spacing wait. In either case keep the real picture.
++        if !focused_window(&p.swap_chain) {
++            DROPPED.fetch_add(1, Relaxed);
++            if let Some(lock) = pair_times() { held(lock).unavailable += 1; }
++            p.reset_cadence();
++            return p.real_only(host, "focus changed");
++        }
++        retimed = true;
++    }
 +    if !p.cadence.permit(decision, caught_up) {
 +        if let Some(lock) = pair_times() {
 +            held(lock).rejected(caught_up, p.cadence.earliest_real().is_some_and(|at| decision < at));
@@ -1175,7 +1465,16 @@ index d540425..7e3829e 100644
          DROPPED.fetch_add(1, Relaxed);
          p.cut();
          return match first {
-@@ -2267,13 +2432,17 @@ fn note_streamline(active: u32, continuous: bool, state: Option<(u32, u32, u32)>
+@@ -2227,7 +2467,7 @@ pub(crate) fn present(
+     if let Show::Called { returned, .. } = first {
+         tracing::trace!(?due, ?returned, already_due = returned >= due, "FSR kept deadline");
+     }
+-    p.waiting = Some(due);
++    p.waiting = Some(PairDeadline { due, retimed });
+     // Before the pacer can take the kept picture and find its present failed.
+     OBSERVED.shown(Backend::Fsr, each + 1);
+     drop(presenting);
+@@ -2267,13 +2507,17 @@ fn note_streamline(active: u32, continuous: bool, state: Option<(u32, u32, u32)>
      let history = recent_presents(SL_PRESENTS.load(Relaxed), continuous, state);
      SL_PRESENTS.store(history, Relaxed);
      let presented = (history & 0xff) as u32;
@@ -1194,8 +1493,13 @@ index d540425..7e3829e 100644
      OBSERVED.clear();
  }
  
-@@ -2829,7 +2998,15 @@ fn pacer(host: &'static Host) {
-             Some(at) => {
+@@ -2826,10 +3070,19 @@ fn pacer(host: &'static Host) {
+         let due = presenting.as_ref().and_then(|p| p.waiting);
+         presenting = match due {
+             None => WAITING.wait(presenting).unwrap_or_else(|e| e.into_inner()),
+-            Some(at) => {
++            Some(deadline) => {
++                let at = deadline.due;
                  let now = Instant::now();
                  if at > now {
 -                    let guard = WAITING.wait_timeout(presenting, at - now).unwrap_or_else(|e| e.into_inner()).0;
@@ -1211,16 +1515,16 @@ index d540425..7e3829e 100644
                      tracing::trace!(due = ?at, wake_and_reacquire = ?Instant::now(), "FSR pacer");
                      guard
                  } else {
-@@ -2840,7 +3017,7 @@ fn pacer(host: &'static Host) {
+@@ -2840,7 +3093,7 @@ fn pacer(host: &'static Host) {
                          p.reap();
                          p.waiting = None;
                          tracing::trace!(due = ?at, late_us = (now - at).as_micros() as u64, "FSR worker kept picture");
 -                        p.kept(host, true);
-+                        p.kept(host, Some(at));
++                        p.kept(host, Some(deadline));
                      }
                      presenting
                  }
-@@ -3031,6 +3208,76 @@ mod tests {
+@@ -3031,6 +3284,132 @@ mod tests {
          }
      }
  
@@ -1275,13 +1579,39 @@ index d540425..7e3829e 100644
 +    }
 +
 +    #[test]
++    fn dimas_early_pairs_never_expand_the_original_display_window() {
++        use std::time::{Duration, Instant};
++        let t=Instant::now();
++        let us=Duration::from_micros;
++        for period in [4_000u64, 7_500, 16_667, 20_000, 33_333, 80_000] {
++            let mut c=super::Cadence {arrival:Some(t), kept:Some(t), paired:true, interval:Some(us(period))};
++            let slot=c.earliest_real().unwrap();
++            let limit=(us(period)/8).min(us(2000));
++            let now=slot-limit;
++            assert!(!c.permit(now,false));
++            assert_eq!(c.next_slot(now, false,false),Some(slot));
++            assert!(c.permit(slot,false));
++            assert_eq!(c.next_slot(now-us(1),false,false),None);
++            assert_eq!(c.next_slot(now,true,false),None);
++            assert_eq!(c.next_slot(now,false,true),None);
++            assert_eq!(c.next_slot(slot,false,false),None);
++            assert_eq!(c.next_slot(t+us(period),false,false),None);
++            assert!(!c.permit(t+us(period),false));
++            c.paired=false;
++            assert_eq!(c.next_slot(now,false,false),None);
++            c.arrive(slot,false);
++            assert_eq!(c.next_slot(now,false,false),None);
++        }
++    }
++
++    #[test]
 +    fn dimas_pair_times_separate_early_late_and_already_claimed() {
-+        use super::PairTimes;
++        use super::{PairDeadline, PairTimes};
 +        use std::time::{Duration, Instant};
 +        let mut totals = PairTimes::default();
 +        let due = Instant::now();
 +        for us in [0, 2_000, 2_001, 4_000, 4_001] {
-+            totals.presented(due, due + Duration::from_micros(us));
++            totals.presented(PairDeadline { due, retimed: us > 2_000 }, due + Duration::from_micros(us));
 +        }
 +        assert_eq!((totals.pairs, totals.delay_us, totals.max_us), (5, 12_002, 4_001));
 +        assert_eq!((totals.over_2ms, totals.over_4ms), (3, 1));
@@ -1292,11 +1622,125 @@ index d540425..7e3829e 100644
 +        assert_eq!((totals.catch_up, totals.too_soon, totals.too_late), (2, 1, 1));
 +        let previous = std::mem::take(&mut totals);
 +        assert_eq!((previous.pairs, totals.pairs), (5, 0));
++        assert_eq!((previous.retimed, totals.retimed), (3, 0));
++    }
++
++    #[test]
++    fn missed_fsr_dispatch_is_rejected_now_and_later() {
++        use super::{Cadence, Duration, Instant};
++        let t = Instant::now();
++        for period in [4000u64, 16001, 25000, 33334, 50000] {
++            let interval = Duration::from_micros(period);
++            let last = interval - interval / 4;
++            let mut c = Cadence { interval: Some(interval), kept: Some(t), paired: true, ..Cadence::default() };
++            assert!(!c.missed(t, false));
++            assert!(!c.permit(t, false));
++            assert!(!c.missed(t + last, false));
++            assert!(c.permit(t + last, false));
++            for caught in [true, false] {
++                for prep in [0, period / 4, period / 2, period, period * 3] {
++                    let now = t + Duration::from_micros(prep);
++                    if c.missed(now, caught) {
++                        assert!(!c.permit(now, caught));
++                        assert!(!c.permit(now + interval, caught));
++                    }
++                }
++            }
++            assert!(c.missed(t + last + Duration::from_nanos(1), false));
++            c.paired = false;
++            assert!(!c.missed(t + interval * 3, false));
++            assert!(c.permit(t + interval * 3, false));
++            assert!(c.missed(t, true));
++        }
 +    }
 +
      #[test]
      fn pair_deadline_is_relative_to_actual_entry_even_when_present_blocks() {
          use super::{Cadence, Duration, Instant, Show};
+diff --git a/crates/larp-gpu/src/draw.rs b/crates/larp-gpu/src/draw.rs
+index fbe11f2..bc0016d 100644
+--- a/crates/larp-gpu/src/draw.rs
++++ b/crates/larp-gpu/src/draw.rs
+@@ -586,6 +586,8 @@ pub(crate) struct State {
+     /// The bound targets as one number, for the zones of the card's time
+     /// (`crate::cardzones::mark`): another set, another zone.
+     targets_key: u64,
++    /// Only the first geometry bind per target/viewport change needs to be sampled.
++    dimas_sampled: bool,
+     /// What the bound depth view needs of its texture ([`depth_state`]):
+     /// `DEPTH_WRITE` or `DEPTH_READ`.
+     depth_state: u32,
+@@ -5891,6 +5893,7 @@ impl State {
+             targets,
+             depth,
+             targets_key,
++            dimas_sampled,
+             depth_state,
+             targets_noted,
+             topology,
+@@ -5997,6 +6000,7 @@ impl State {
+         targets.reuse();
+         *depth = 0;
+         *targets_key = 0;
++        *dimas_sampled = false;
+         *depth_state = 0;
+         *targets_noted = None;
+         *topology = 0;
+@@ -6572,6 +6576,7 @@ impl State {
+             let complete = rtvs.len() == self.target_handles.len();
+             crate::rr::gbuffer::bound(&gb_slots, self.depth, gb_depth_fmt, complete);
+         }
++        self.dimas_sampled = false;
+         self.targets_key = self.targets.iter().fold(self.depth as u64, |key, &t| key.rotate_left(17) ^ t as u64) << 2 | 2;
+         // SAFETY: an open list; the views were just made.
+         unsafe {
+@@ -6610,6 +6615,7 @@ impl State {
+         if !self.pending_replay && viewports_eq(&self.viewports, viewports) {
+             return;
+         }
++        self.dimas_sampled = false;
+         self.viewports.clear();
+         self.viewports.extend_from_slice(viewports);
+         if !self.pending_replay {
+@@ -6950,6 +6956,16 @@ impl State {
+             return false;
+         }
+         self.targets_used(list);
++        if p.dimas_geometry && !self.dimas_sampled && self.depth != 0
++            && self.target_handles.len() == 6 && self.targets.len() == 6
++        {
++            self.dimas_sampled = true;
++            let size = match self.viewports.as_slice() {
++                [v] if v.TopLeftX == 0.0 && v.TopLeftY == 0.0 => [v.Width, v.Height],
++                _ => [0.0, 0.0],
++            };
++            crate::host::dimas_gpu::world_viewport(size);
++        }
+         #[cfg(feature = "diagnostics")]
+         {
+             use std::hash::{Hash, Hasher};
+@@ -7237,19 +7253,8 @@ impl State {
+             // The title may release the pipeline before it submits the list.
+             self.keep_unk(list, self.host_pipeline, p.pso_unk.as_ref());
+         }
+-        // Hoist per-draw invariant view-heap, live-serial, and epoch setup once
+-        // across all stages (VS/MS + PS) instead of repeating it 2-3 times per draw.
+-        let (mut any_lists, mut any_promoted_srvs, mut any_promoted_views, mut any_promoted_cbvs) =
+-            (false, false, false, false);
+-        for s in &p.stages {
+-            any_lists |= s.plan.lists;
+-            any_promoted_srvs |= !s.promoted_srvs.is_empty();
+-            any_promoted_views |= !s.promoted_table_srvs.is_empty()
+-                || s.promoted_bundle.is_some()
+-                || !s.promoted_table_uavs.is_empty()
+-                || s.promoted_uav_bundle.is_some();
+-            any_promoted_cbvs |= !s.promoted_cbvs.is_empty();
+-        }
++        // These four properties are immutable after root-budget and fallback retries.
++        let (any_lists, any_promoted_srvs, any_promoted_views, any_promoted_cbvs) = p.bind_inputs();
+         let list_ctx = if any_lists || any_promoted_views {
+             match self.heaps[0] {
+                 0 => None,
 diff --git a/crates/larp-gpu/src/ffx.rs b/crates/larp-gpu/src/ffx.rs
 index 8eb3035..a9c6eb5 100644
 --- a/crates/larp-gpu/src/ffx.rs
@@ -1468,7 +1912,7 @@ index c100b32..2cf9174 100644
              handle: std::ptr::null_mut(),
              gap: false,
 diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
-index 9b57c63..f940522 100644
+index 9b57c63..b632a1f 100644
 --- a/crates/larp-gpu/src/host.rs
 +++ b/crates/larp-gpu/src/host.rs
 @@ -2128,6 +2128,16 @@ pub fn on_report(report: fn()) {
@@ -1488,7 +1932,67 @@ index 9b57c63..f940522 100644
  /// What the runtime prints with each report in every build, release too
  /// (`larp-hle` gameinput's line).
  static ON_EVERY_REPORT: OnceLock<fn()> = OnceLock::new();
-@@ -2513,6 +2523,11 @@ pub(crate) fn offline_host() -> Result<&'static Host, &'static str> {
+@@ -2210,7 +2220,7 @@ pub(crate) const HITCH_PRESENT: usize = 0;
+ pub(crate) const HITCH_DLSSFG: usize = 1;
+ pub(crate) const HITCH_PREP: usize = 2;
+ pub(crate) const HITCH_PRE_PREP: usize = 3;
+-pub(crate) const HITCH_GPU_WAIT: usize = 4;
++const HITCH_DIRECT_WAIT: usize = 4;
+ pub(crate) const HITCH_THIN_WAIT: usize = 5;
+ pub(crate) const HITCH_REFLEX: usize = 6;
+ pub(crate) const HITCH_FRAME_WAIT: usize = 7;
+@@ -2218,7 +2228,49 @@ pub(crate) const HITCH_HEAPFEED: usize = 8;
+ pub(crate) const HITCH_PSO_WAIT: usize = 9;
+ /// Aggregate CPU residency fence waits, charged to the frame where each completes.
+ pub(crate) const HITCH_RESIDENCY: usize = 10;
+-static HITCH_US: [std::sync::atomic::AtomicU64; 11] = [const { std::sync::atomic::AtomicU64::new(0) }; 11];
++// Keep the original sum for pacing. Only diagnostics split the reason for
++// waiting on the CPU relay from the direct wait at synchronous submission.
++// One atomic increment per wait, as before. No new clock queries or GPU work.
++const HITCH_RELAY: usize = 11;
++const HITCH_SLOTS: usize = HITCH_RELAY + 11;
++static HITCH_US: [std::sync::atomic::AtomicU64; HITCH_SLOTS] =
++    [const { std::sync::atomic::AtomicU64::new(0) }; HITCH_SLOTS];
++
++fn dimas_waits(counters: &[u64; HITCH_SLOTS]) -> (u64, u64, &'static str) {
++    let relay = &counters[HITCH_RELAY..];
++    let sum = relay.iter().copied().fold(0u64, u64::saturating_add);
++    let reason = match relay.iter().enumerate().filter(|(_, us)| **us != 0).max_by_key(|(_, us)| **us) {
++        Some((WHY_SYNC, _)) => "sync",
++        Some((WHY_VALUE, _)) => "value",
++        Some((WHY_STALE, _)) => "stale",
++        Some((WHY_READ, _)) => "readback",
++        Some((WHY_RUN, _)) => "run",
++        Some((WHY_MOST, _)) => "lists_limit",
++        Some((WHY_RESULTS, _)) => "card_results",
++        Some((WHY_AHEAD, _)) => "present_limit",
++        Some((WHY_FENCE, _)) => "fence",
++        Some(_) => "other",
++        None => "none",
++    };
++    (sum.saturating_add(counters[HITCH_DIRECT_WAIT]), sum, reason)
++}
++
++#[test]
++fn dimas_relay_and_direct_preserve_the_pacing_total() {
++    let mut counters = [0; HITCH_SLOTS];
++    counters[HITCH_DIRECT_WAIT] = 127;
++    counters[HITCH_THIN_WAIT] = 1000;
++    assert_eq!(dimas_waits(&counters), (127, 0, "none"));
++    counters[HITCH_RELAY + WHY_FENCE] = 42;
++    counters[HITCH_RELAY + WHY_READ] = 750;
++    assert_eq!(dimas_waits(&counters), (919, 792, "readback"));
++    counters[HITCH_RELAY + WHY_MOST] = 2100;
++    assert_eq!(dimas_waits(&counters), (3019, 2892, "lists_limit"));
++    counters[HITCH_RELAY + WHY_RESULTS] = 3100;
++    assert_eq!(dimas_waits(&counters), (6119, 5992, "card_results"));
++    counters[HITCH_RELAY + WHY_AHEAD] = 4100;
++    assert_eq!(dimas_waits(&counters), (10219, 10092, "present_limit"));
++}
+ static HITCH_DRAWN_PREV: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+ 
+ /// Counted with the reports off too: [`crate::reflex::frame_load`] reads
+@@ -2513,6 +2565,11 @@ pub(crate) fn offline_host() -> Result<&'static Host, &'static str> {
      host_for(HostUse::ShaderPreparation)
  }
  
@@ -1500,7 +2004,71 @@ index 9b57c63..f940522 100644
  /// The host GPU, created on first use. Optional hooks can probe this.
  pub(crate) fn host() -> Option<&'static Host> {
      host_for(HostUse::Gameplay).ok()
-@@ -18199,6 +18214,647 @@ fn hitch_copy_samples_straddle_the_second_counter_reset() {
+@@ -8053,15 +8110,17 @@ fn line() -> std::sync::MutexGuard<'static, Line> {
+ 
+ /// Why flights were settled ([`LATE_STATS`]' places from 2 on).
+ const WHY_SYNC: usize = 2;
++const WHY_RESULTS: usize = 3;
+ const WHY_VALUE: usize = 4;
+ const WHY_STALE: usize = 5;
+ const WHY_READ: usize = 6;
+ const WHY_RUN: usize = 7;
+ const WHY_MOST: usize = 8;
++const WHY_AHEAD: usize = 9;
+ const WHY_FENCE: usize = 10;
+ 
+ /// Since the last frame-rate line: submissions sent without a wait;
+-/// settles; settles by reason ([`WHY_SYNC`]..; 3, 9 and 11 unused);
++/// settles; settles by reason ([`WHY_SYNC`]..; 11 unused);
+ /// microseconds settles waited for the card; value waits met by a flight's
+ /// bottom-of-pipe write; fence signals set behind flights.
+ /// Then: the settles for title memory read, by what read it (a buffer
+@@ -9430,7 +9489,7 @@ fn relay_wait(why: usize, done: impl Fn(&Line) -> bool) {
+     LATE_STATS[12].fetch_add(us, Ordering::Relaxed);
+     LATE_WAITED[why.min(10)].fetch_add(us, Ordering::Relaxed);
+     SUBMISSION_US[1].fetch_add(us, Ordering::Relaxed);
+-    note_hitch_us(HITCH_GPU_WAIT, us);
++    note_hitch_us(HITCH_RELAY + why.min(10), us);
+ }
+ 
+ /// What the thread that lands flights fetches card copies' pieces with
+@@ -9606,7 +9665,7 @@ fn late_line(frames: f64) {
+         s[16],
+         s[17],
+         s[WHY_RUN],
+-        s[WHY_MOST],
++        s[WHY_MOST] + s[WHY_RESULTS] + s[WHY_AHEAD],
+         s[WHY_FENCE],
+         s[13],
+         s[14],
+@@ -9637,7 +9696,7 @@ fn late_line(frames: f64) {
+             w[WHY_STALE],
+             w[WHY_READ],
+             w[WHY_RUN],
+-            w[WHY_MOST],
++            w[WHY_MOST] + w[WHY_RESULTS] + w[WHY_AHEAD],
+             w[WHY_FENCE],
+         );
+     }
+@@ -14054,7 +14113,7 @@ impl Host {
+             }
+             sendprep::blocked();
+             let settling = std::time::Instant::now();
+-            self.settle(&mut submitted, WHY_MOST);
++            self.settle(&mut submitted, WHY_RESULTS);
+             settled += settling.elapsed();
+         }
+         // Textures of the title's events (`crate::texevents`): their copies
+@@ -14444,7 +14503,7 @@ impl Host {
+         SUBMISSION_US[0].fetch_add(prep_us, Ordering::Relaxed);
+         SUBMISSION_US[1].fetch_add(gpu_us, Ordering::Relaxed);
+         note_hitch_us(HITCH_PREP, prep_us);
+-        note_hitch_us(HITCH_GPU_WAIT, gpu_us);
++        note_hitch_us(HITCH_DIRECT_WAIT, gpu_us);
+         #[cfg(feature = "diagnostics")]
+         crate::copystat::card_waited(gpu.as_micros() as u64, || {
+             let pipelines: std::collections::BTreeSet<String> = runs
+@@ -18199,6 +18258,852 @@ fn hitch_copy_samples_straddle_the_second_counter_reset() {
      assert_eq!(copies.sample([5, 6]), [5, 6]);
  }
  
@@ -1555,6 +2123,8 @@ index 9b57c63..f940522 100644
 +    #[derive(Default)]
 +    pub(super) struct Totals {
 +        frames: u32,
++        world: u64,
++        world_frames: u32,
 +        draws: u64,
 +        min_draws: Option<f64>,
 +        dropped: u64,
@@ -1567,6 +2137,32 @@ index 9b57c63..f940522 100644
 +    }
 +
 +    impl Totals {
++        // At most one observation between real frame boundaries. A command
++        // list may be prepared ahead of submission. Report coverage rather
++        // than converting a sparse observation into a whole window.
++        pub(super) fn sample_world(&mut self) {
++            self.merge_world(WORLD.swap(0, Relaxed));
++        }
++
++        fn merge_world(&mut self, bits: u64) {
++            if bits != 0 {
++                if bits != MIXED {
++                    self.world_frames += 1;
++                }
++                self.world = if self.world == 0 || self.world == bits { bits } else { MIXED };
++            }
++        }
++
++        fn world_size(&self, output: u64) -> u64 {
++            if matches!(self.world, 0 | MIXED) || self.world_frames < 2 || self.world_frames > self.frames
++                || u64::from(self.world_frames) * 10 < u64::from(self.frames) * 9
++            {
++                return 0;
++            }
++            let [_, _, w, h] = crate::dlss::unpack_sizes(self.world);
++            if output == (u64::from(w) << 32 | u64::from(h)) { self.world } else { 0 }
++        }
++
 +        // Only a coarse state is recorded. Never emit a handle, a PID, or the
 +        // name of another application. Sample alongside the existing 1 Hz counters.
 +        pub(super) fn sample_focus(&mut self, focused: Option<bool>) {
@@ -1670,8 +2266,8 @@ index 9b57c63..f940522 100644
 +    }
 +
 +    // A dispatch can finish on another thread while Present drains the window.
-+    // Use the last successful size only if the provider and size were sampled
-+    // in the same even epoch. On overlap, omit dimensions instead of waiting.
++    // Keep dimensions only when every dispatch in the window agrees and the
++    // provider and size were sampled in the same even epoch. Never wait.
 +    #[derive(Default)]
 +    struct Scaling {
 +        epoch: AtomicU64,
@@ -1686,20 +2282,173 @@ index 9b57c63..f940522 100644
 +                self.backend.0.store(MIXED, Relaxed);
 +                return;
 +            }
-+            self.sizes.store(sizes, Release);
++            record_size(&self.sizes, if sizes == 0 { MIXED } else { sizes });
 +            self.backend.note(kind, version);
 +            self.epoch.store(start.wrapping_add(2), Release);
 +        }
 +
 +        fn take(&self) -> (&'static str, String, u64) {
 +            let start = self.epoch.load(Acquire);
-+            let sizes = self.sizes.load(Acquire);
++            let sizes = if start & 1 == 0 { self.sizes.swap(0, AcqRel) } else { 0 };
 +            let value = self.backend.0.swap(0, AcqRel);
 +            let stable = start & 1 == 0 && self.epoch.load(Acquire) == start;
 +            let (kind, version) = Seen::describe(value);
-+            let valid = stable && !matches!(kind, UNKNOWN | "mixed");
++            let valid = stable && sizes != MIXED && !matches!(kind, UNKNOWN | "mixed");
 +            (kind, version, if valid { sizes } else { 0 })
 +        }
++    }
++
++    // Size of the viewport bound for world geometry, sampled independently
++    // of external upscalers. The display size is the actual swap chain, not
++    // settings.ini. Refuse to combine different sizes into a native reading.
++    static WORLD: AtomicU64 = AtomicU64::new(0);
++    // Dispatch happens on the production side. GPU work for two frames
++    // can be recorded between adjacent host presents. Count successful
++    // dispatches at render frame boundaries instead of merging those frames.
++    struct AAWindows {
++        seen: AtomicBool,
++        counts: AtomicU64,
++    }
++
++    impl AAWindows {
++        const fn new() -> Self {
++            Self { seen: AtomicBool::new(false), counts: AtomicU64::new(0) }
++        }
++
++        fn note(&self) {
++            self.seen.store(true, Relaxed);
++        }
++
++        fn begin(&self) {
++            let completed = self.seen.swap(false, Relaxed);
++            // One 64-bit update lets the presentation thread drain the counts
++            // together. Repeated dispatches still count for at most one frame.
++            self.counts.fetch_add((1u64 << 32) + u64::from(completed), Relaxed);
++        }
++
++        fn take(&self) -> (u32, u32) {
++            let bits = self.counts.swap(0, Relaxed);
++            (bits as u32, (bits >> 32) as u32)
++        }
++    }
++
++    fn aa_covered(successful: u32, periods: u32, frames: u32) -> bool {
++        // A batch can straddle an in-flight frame at either boundary.
++        successful >= 2 && successful <= periods && periods.abs_diff(frames) <= 2
++            && u64::from(successful) * 10 >= u64::from(periods) * 9
++    }
++
++    static AA: AAWindows = AAWindows::new();
++
++    pub(crate) fn aa_frame_begin() {
++        AA.begin();
++    }
++
++    fn viewport_bits([w, h]: [f32; 2], output: u64) -> u64 {
++        if ![w, h].iter().all(|n| (64.0..=16384.0).contains(n) && n.fract() == 0.0) {
++            return MIXED;
++        }
++        let bits = crate::dlss::pack_sizes([w as u32, h as u32, (output >> 32) as u32, output as u32]);
++        if bits == 0 { MIXED } else { bits }
++    }
++
++    fn record_size(window: &AtomicU64, bits: u64) {
++        let mut state = window.load(Relaxed);
++        while state != bits && state != MIXED {
++            let next = if state == 0 { bits } else { MIXED };
++            match window.compare_exchange(state, next, Relaxed, Relaxed) {
++                Ok(_) => break,
++                Err(found) => state = found,
++            }
++        }
++    }
++
++    #[inline]
++    pub(crate) fn world_viewport(view: [f32; 2]) {
++        let output = super::SWAPCHAIN_SIZE.load(Acquire);
++        record_size(&WORLD, viewport_bits(view, output));
++    }
++
++    fn report_size(request: &str, scale: &str, dispatch: u64, world: u64) -> (u64, &'static str) {
++        if dispatch != 0 && dispatch != MIXED && dispatch == world &&
++            matches!(scale, "dlss" | "fsr") && request == scale
++        {
++            (dispatch, "paired")
++        } else if dispatch != 0 && dispatch != MIXED {
++            (dispatch, "dispatch")
++        } else if request == "off" && scale == UNKNOWN && !matches!(world, 0 | MIXED) {
++            (world, "geometry")
++        } else {
++            (0, UNKNOWN)
++        }
++    }
++
++    #[test]
++    fn dimas_world_counts_aa_once_per_real_frame() {
++        let aa = AAWindows::new();
++        for _ in 0..8 {
++            aa.note();
++            aa.note();
++            aa.begin();
++        }
++        aa.begin();
++        aa.begin();
++        assert_eq!(aa.take(), (8, 10));
++        assert_eq!(aa.take(), (0, 0));
++        aa.note();
++        assert_eq!(aa.take(), (0, 0)); // Present did not consume a partial render frame.
++        aa.begin();
++        assert_eq!(aa.take(), (1, 1));
++        assert!(!aa_covered(8, 10, 10));
++        assert!(!aa_covered(11, 10, 10));
++        assert!(!aa_covered(10, 10, 13));
++        assert!(!aa_covered(10, 10, 7));
++        assert!(aa_covered(9, 10, 12));
++        assert!(aa_covered(9, 10, 8));
++        assert!(aa_covered(9, 10, 10));
++    }
++
++    #[test]
++    fn dimas_world_requires_a_consistent_viewport_and_real_swap_chain() {
++        let win = AtomicU64::new(0);
++        let out = (2560u64 << 32) | 1440;
++        let full = viewport_bits([2560., 1440.], out);
++        let small = viewport_bits([1712., 960.], out);
++        assert_eq!(crate::dlss::unpack_sizes(small), [1712, 960, 2560, 1440]);
++        assert_eq!(viewport_bits([2560., 1440.], 0), MIXED);
++        for v in [[0., 0.], [f32::NAN, 720.], [2560., 1439.5], [1., 1.], [f32::INFINITY, 1440.]] {
++            assert_eq!(viewport_bits(v, out), MIXED);
++        }
++        assert_eq!(report_size("off", UNKNOWN, 0, 0), (0, UNKNOWN));
++        record_size(&win, full);
++        record_size(&win, full);
++        assert_eq!(report_size("off", UNKNOWN, 0, win.load(Relaxed)), (full, "geometry"));
++        record_size(&win, small);
++        record_size(&win, full);
++        assert_eq!(report_size("off", UNKNOWN, 0, win.swap(0, Relaxed)), (0, UNKNOWN));
++        record_size(&win, small);
++        assert_eq!(report_size("off", UNKNOWN, 0, win.load(Relaxed)), (small, "geometry"));
++        assert_eq!(report_size("dlss", UNKNOWN, 0, full), (0, UNKNOWN));
++        assert_eq!(report_size("off", "mixed", 0, full), (0, UNKNOWN));
++        assert_eq!(report_size("fsr", "fsr", small, full), (small, "dispatch"));
++        assert_eq!(report_size("fsr", "fsr", full, full), (full, "paired"));
++        assert_eq!(report_size("dlss", "dlss", full, full), (full, "paired"));
++        assert_eq!(report_size("dlss", "dlss", small, small), (small, "paired"));
++        assert_eq!(report_size("fsr", "dlss", full, full), (full, "dispatch"));
++        assert_eq!(report_size("dlss", "dlss", full, 0), (full, "dispatch"));
++        assert_eq!(above(&[16_665, 16_666, 16_667, 16_668], 16_666), 2);
++        let mut w = Totals { frames: 10, ..Default::default() };
++        for _ in 0..8 {
++            w.merge_world(full);
++        }
++        w.merge_world(0);
++        assert_eq!(w.world_size(out), 0);
++        w.merge_world(full);
++        assert_eq!(w.world_size(out), full);
++        assert_eq!(w.world_size(out + 1), 0); // resized after the last draw
++        w.merge_world(small);
++        assert_eq!(w.world_size(out), 0);
++        assert_eq!(w.world_frames, 10);
 +    }
 +
 +    static SCALE: Scaling = Scaling {
@@ -1717,6 +2466,7 @@ index 9b57c63..f940522 100644
 +    pub(crate) fn upscale(kind: u32, version: Provider, render: [u32; 2], output: [u32; 2]) {
 +        let sizes = crate::dlss::pack_sizes([render[0], render[1], output[0], output[1]]);
 +        SCALE.note(kind, version, sizes);
++        AA.note();
 +    }
 +
 +    pub(super) fn neural_frame() {
@@ -1895,8 +2645,14 @@ index 9b57c63..f940522 100644
 +    }
 +
 +    pub(super) fn report(totals: Totals, times: &[u32], seconds: f64, batch: u64) {
++        // These counters are drained once per reporting window. The host's
++        // most recent one-second frame count would overstate work per frame.
++        crate::submitahead::line(totals.frames);
 +        let sample = Window::take(totals.frames);
-+        let (scale, scale_ver, size) = SCALE.take();
++        let (aa_frames, aa_periods) = AA.take();
++        let (scale, scale_ver, dispatch) = SCALE.take();
++        let world = totals.world_size(super::SWAPCHAIN_SIZE.load(Acquire));
++        let geo_frames = totals.world_frames;
 +        let (mut fg, fg_ver) = FG.take();
 +        let nr_frames = NR.swap(0, Relaxed);
 +        if !tracing::enabled!(target: "larp_gpu::host", tracing::Level::INFO) || seconds <= 0.0 || sample.frames == 0 {
@@ -1928,6 +2684,10 @@ index 9b57c63..f940522 100644
 +        );
 +        let reason = scale_reason.or(fg_reason);
 +        let fallback = fallback(scale_req, scale, fg_req, fg, reason);
++        let observed = if dispatch != 0 && !aa_covered(aa_frames, aa_periods, totals.frames) { 0 } else { world };
++        let (size, size_source) = report_size(scale_req, scale, dispatch, observed);
++        let over16 = above(times, 16_666);
++        let aa_req = if crate::dlss::dimas_native_aa_requested() { "on" } else { "off" };
 +        let (render, output) = (size != 0)
 +            .then(|| crate::dlss::unpack_sizes(size))
 +            .map_or_else(
@@ -1943,7 +2703,7 @@ index 9b57c63..f940522 100644
 +             generated={generated} fallback={fallback} reason={} reflex_reason={} batch={batch} \
 +             window_ms={:.3} frames={} fg_extra_req={fg_extra_req} nr_frames={nr_frames} render={render} output={output} \
 +             draws={:.2} min_draws={:.2} dropped={} making={} intervals={} p50_ms={} p95_ms={} p99_ms={} \
-+             antilag_req={antilag_req} antilag={antilag} antilag_reason={antilag_reason} over50={} over100={} focus={} gameplay={} cpu_total={cpu_total} cpu_game={cpu_game} cpu_other={cpu_other} indirect_drops={} early_pso={} unfinished_pso={} nvfg={nvfg}",
++             antilag_req={antilag_req} antilag={antilag} antilag_reason={antilag_reason} over50={} over100={} focus={} gameplay={} cpu_total={cpu_total} cpu_game={cpu_game} cpu_other={cpu_other} indirect_drops={} early_pso={} unfinished_pso={} nvfg={nvfg} size_source={size_source} geo_frames={geo_frames} over16={over16} aa_req={aa_req} aa_frames={aa_frames} aa_periods={aa_periods}",
 +            f64::from(sample.frames) / seconds,
 +            reason.unwrap_or("none"),
 +            reflex_reason.unwrap_or("none"),
@@ -2081,18 +2841,31 @@ index 9b57c63..f940522 100644
 +            assert_eq!(s.take(), ("fsr", String::from("4.1.2"), first));
 +            assert_eq!(s.take().2, 0);
 +            s.note(FSR, version, first);
++            s.note(FSR, version, next);
++            s.note(FSR, version, first);
++            assert_eq!(s.take(), ("fsr", String::from("4.1.2"), 0));
++            s.note(FSR, version, 0);
++            s.note(FSR, version, first);
++            assert_eq!(s.take().2, 0);
++            s.note(FSR, version, first);
++            s.note(FSR, version, first);
++            assert_eq!(s.take().2, first);
++            s.note(FSR, version, first);
 +            s.note(DLSS, Provider::default(), next);
 +            assert_eq!(s.take(), ("mixed", String::from(UNKNOWN), 0));
 +            s.note(FSR, version, first);
 +            // Suspend a second dispatch after publishing its size but before
 +            // publishing its provider. No window can borrow the new size.
 +            let old = s.epoch.fetch_add(1, AcqRel);
-+            s.sizes.store(next, Release);
++            record_size(&s.sizes, next);
 +            assert_eq!(s.take(), ("fsr", String::from("4.1.2"), 0));
 +            s.note(XESS, Provider::default(), next);
 +            assert_eq!(s.take(), ("mixed", String::from(UNKNOWN), 0));
 +            s.backend.note(DLSS, Provider::default());
 +            s.epoch.store(old + 2, Release);
++            // A raced size change can also invalidate the next sample.
++            assert_eq!(s.take(), ("dlss", String::from(UNKNOWN), 0));
++            s.note(DLSS, Provider::default(), next);
 +            assert_eq!(s.take(), ("dlss", String::from(UNKNOWN), next));
 +        }
 +
@@ -2148,7 +2921,7 @@ index 9b57c63..f940522 100644
  /// The frame rate, shown in the window's caption every second and logged
  /// every few seconds.
  struct Meter {
-@@ -18213,6 +18869,10 @@ struct Meter {
+@@ -18213,6 +19118,10 @@ struct Meter {
      /// ([`Meter::intervals_line`]).
      presented: Option<std::time::Instant>,
      intervals: Vec<u32>,
@@ -2159,7 +2932,7 @@ index 9b57c63..f940522 100644
      prep_copies: HitchCopies,
      back_copies: HitchCopies,
      /// The caption the window had, once read.
-@@ -18239,6 +18899,10 @@ impl Meter {
+@@ -18239,6 +19148,10 @@ impl Meter {
              logged: now,
              presented: None,
              intervals: Vec::new(),
@@ -2170,7 +2943,7 @@ index 9b57c63..f940522 100644
              prep_copies: HitchCopies::default(),
              back_copies: HitchCopies::default(),
              caption: None,
-@@ -18252,10 +18916,19 @@ impl Meter {
+@@ -18252,10 +19165,19 @@ impl Meter {
      /// not say. The title moves its world by the time its frame before took,
      /// so what shows as uneven motion is the change from
      /// one time to the next.
@@ -2192,7 +2965,7 @@ index 9b57c63..f940522 100644
              times.sort_unstable();
              steps.sort_unstable();
              let at = |sorted: &[u32], share: f64| {
-@@ -18264,19 +18937,22 @@ impl Meter {
+@@ -18264,19 +19186,22 @@ impl Meter {
              tracing::info!(
                  "times between presents over {} frames: shortest {:.1} ms, median {:.1}, 95th percentile {:.1}, 99th \
                   {:.1}, longest {:.1}; change from one to the next: median {:.1} ms, 95th percentile {:.1}, largest {:.1}; \
@@ -2219,7 +2992,44 @@ index 9b57c63..f940522 100644
          times.clear();
          self.intervals = times;
      }
-@@ -18383,9 +19059,19 @@ impl Meter {
+@@ -18285,6 +19210,7 @@ impl Meter {
+     fn frame(&mut self, hwnd: HWND) {
+         let now = std::time::Instant::now();
+         let h_us = HITCH_US.each_ref().map(|c| c.swap(0, Ordering::Relaxed));
++        let (gpu_wait_us, relay_us, main_relay) = dimas_waits(&h_us);
+         #[cfg(feature = "diagnostics")]
+         let fence_waits = crate::fence::waits::drain();
+         let drawn_now = crate::draw::drawn();
+@@ -18302,7 +19228,7 @@ impl Meter {
+             let dt_us = (now - before).as_micros().min(u128::from(u32::MAX)) as u32;
+             self.intervals.push(dt_us);
+             crate::reflex::frame_load(crate::reflex::Load {
+-                gpu_wait_us: h_us[HITCH_GPU_WAIT],
++                gpu_wait_us,
+                 present_us: h_us[HITCH_PRESENT],
+                 paced_us: h_us[HITCH_FRAME_WAIT],
+             });
+@@ -18315,7 +19241,10 @@ impl Meter {
+                     dlssfg_ms = format_args!("{:.1}", h_us[HITCH_DLSSFG] as f64 / 1e3),
+                     prep_ms = format_args!("{:.1}", h_us[HITCH_PREP] as f64 / 1e3),
+                     pre_prep_ms = format_args!("{:.1}", h_us[HITCH_PRE_PREP] as f64 / 1e3),
+-                    gpu_wait_ms = format_args!("{:.1}", h_us[HITCH_GPU_WAIT] as f64 / 1e3),
++                    gpu_wait_ms = format_args!("{:.1}", gpu_wait_us as f64 / 1e3),
++                    relay_wait_ms = format_args!("{:.1}", relay_us as f64 / 1e3),
++                    relay_reason = main_relay,
++                    direct_wait_ms = format_args!("{:.1}", h_us[HITCH_DIRECT_WAIT] as f64 / 1e3),
+                     thin_wait_ms = format_args!("{:.1}", h_us[HITCH_THIN_WAIT] as f64 / 1e3),
+                     reflex_ms = format_args!("{:.1}", h_us[HITCH_REFLEX] as f64 / 1e3),
+                     frame_wait_ms = format_args!("{:.1}", h_us[HITCH_FRAME_WAIT] as f64 / 1e3),
+@@ -18353,6 +19282,7 @@ impl Meter {
+         {
+             self.copy_stats_frames += 1;
+         }
++        self.dimas.sample_world();
+         self.plots.frame();
+         crate::list::thin_frame(now);
+         crate::overlay::perf::frame();
+@@ -18383,9 +19313,19 @@ impl Meter {
          let [copy_ms, copy_mb] = [0, 1].map(|i| prep[i] as f64 / [1e3, 1e6][i] / frames);
          let [back_ms, back_mb] = [0, 1].map(|i| back[i] as f64 / [1e3, 1e6][i] / frames);
          let dropped_count = crate::draw::take_dropped();
@@ -2239,21 +3049,22 @@ index 9b57c63..f940522 100644
          let indirect = indirect_count as f64 / frames;
          // A single lost draw can round to zero in the per-frame summary.
          // Reuse the same interval and counters without draining them twice.
-@@ -18562,9 +19248,10 @@ impl Meter {
+@@ -18562,10 +19502,10 @@ impl Meter {
          // Over the same frames as the counts above.
          #[cfg(feature = "diagnostics")]
          let drops = crate::pipeline::take_drops();
 -        if self.logged.elapsed() >= std::time::Duration::from_secs(5) {
 -            self.logged = std::time::Instant::now();
 -            self.intervals_line();
+-            crate::submitahead::line(frames);
 +        if now.duration_since(self.logged) >= std::time::Duration::from_secs(5) {
 +            let seconds = now.duration_since(self.logged).as_secs_f64();
 +            self.logged = now;
 +            self.intervals_line(seconds);
-             crate::submitahead::line(frames);
              crate::reflex::line();
              #[cfg(feature = "diagnostics")]
-@@ -18859,6 +19546,9 @@ impl Host {
+             crate::descriptor::makings_line();
+@@ -18859,6 +19799,9 @@ impl Host {
          // Select one scene for generation, both warp paths, readbacks and direct
          // presentation. The title keeps its unmodified image and temporal history.
          let enhanced = crate::dlss::nr::present(self, shown, size, format);
@@ -2263,7 +3074,7 @@ index 9b57c63..f940522 100644
          let shown = enhanced.as_deref().unwrap_or(shown);
          let texture = &shown.texture;
          // Frame generation shows the frame itself, behind the frames it
-@@ -18870,6 +19560,9 @@ impl Host {
+@@ -18870,6 +19813,9 @@ impl Host {
          let xefg = crate::xefg::presents();
          crate::sharpen::trim_disabled();
          crate::framewarp::trim_disabled();
@@ -2273,7 +3084,16 @@ index 9b57c63..f940522 100644
          let dlssfg_t0 = std::time::Instant::now();
          let dlssfg_presented = !xefg && crate::dlssfg::present(self, &p.swap_chain, shown, &laid, size, size, format, read_now);
          note_hitch_us(HITCH_DLSSFG, dlssfg_t0.elapsed().as_micros() as u64);
-@@ -19044,6 +19737,7 @@ impl Host {
+@@ -18893,7 +19839,7 @@ impl Host {
+                 while let Some(oldest) = oldest_excess_flight(&p.ahead, finished, limit) {
+                     // The relay publishes FINISHED before waking us. relay_wait
+                     // accounts the GPU wait without draining unrelated flights.
+-                    relay_wait(WHY_MOST, |_| FINISHED.load(Ordering::Acquire) >= oldest);
++                    relay_wait(WHY_AHEAD, |_| FINISHED.load(Ordering::Acquire) >= oldest);
+                     finished = FINISHED.load(Ordering::Acquire);
+                 }
+                 air = p.ahead.iter().filter(|(_, flown)| *flown > finished).count() as u64;
+@@ -19044,6 +19990,7 @@ impl Host {
                  let reflex_frame = crate::reflex::presenting_frame();
                  let present_t0 = std::time::Instant::now();
                  crate::reflex::present_call_begin(reflex_frame);
@@ -2281,7 +3101,7 @@ index 9b57c63..f940522 100644
                  let hr = p.swap_chain.Present(sync_interval, flags);
                  crate::reflex::present_call_end(reflex_frame);
                  presented(hr);
-@@ -19198,6 +19892,13 @@ impl Host {
+@@ -19198,6 +20145,13 @@ impl Host {
              } else {
                  tracing::info!("display mode: windowed");
              }
@@ -2295,7 +3115,7 @@ index 9b57c63..f940522 100644
              let copy = self.new_list()?;
              copy.close();
              tracing::info!(
-@@ -19502,6 +20203,10 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
+@@ -19502,6 +20456,10 @@ fn leave_dxgi_fullscreen(swap_chain: &IDXGISwapChain3) {
  /// said once for each result, since a swap chain that shows nothing says
  /// why only there.
  pub(crate) fn presented(result: windows::core::HRESULT) {
@@ -2306,7 +3126,7 @@ index 9b57c63..f940522 100644
      crate::overlay::perf::presented();
      if result.0 == 0 {
          return;
-@@ -20757,6 +21462,12 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
+@@ -20757,6 +21715,12 @@ pub fn alt_enter(hwnd: *mut std::ffi::c_void, message: u32, wparam: usize, lpara
          CHECK_FULLSCREEN.store(true, Ordering::Relaxed);
      }
      if message == WM_APP_BORDERLESS && hwnd as usize == shown {
@@ -2319,7 +3139,7 @@ index 9b57c63..f940522 100644
          if wparam == REFIT {
              refit_borderless(HWND(hwnd));
              return true;
-@@ -20914,6 +21625,47 @@ static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize
+@@ -20914,6 +21878,47 @@ static BACKDROP: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize
  /// `WM_APP_BORDERLESS` parameter: fit an already borderless window again
  /// ([`refit_borderless`]).
  const REFIT: usize = 3;
@@ -2475,14 +3295,14 @@ index 1f5b7f3..5110653 100644
      match ensure() {
          Outcome::NotHere(why) => tracing::debug!(why, "NVIDIA driver profile: nothing set, no NVAPI driver settings here"),
 diff --git a/crates/larp-gpu/src/overlay.rs b/crates/larp-gpu/src/overlay.rs
-index 406490a..0e9b6a8 100644
+index 406490a..3b886b9 100644
 --- a/crates/larp-gpu/src/overlay.rs
 +++ b/crates/larp-gpu/src/overlay.rs
 @@ -11,6 +11,7 @@ pub mod perf;
  mod places;
  
  pub use perf::settings_stats;
-+pub use places::vehicle_speed;
++pub use places::{dimas_layout, dimas_point, show_dimas, vehicle_speed};
  pub use places::{SettingsTransform, hide, settings_point, settings_point_is_current, settings_transform, show_settings};
  pub(crate) use copy::record;
  pub(crate) use places::{hide_alert, hide_corner, hide_top, menu_shown, show_notice, show_perf, show_progress, shown, top_shown};
@@ -2710,11 +3530,72 @@ index a6c35df..53584f9 100644
          }
          for percent in [0, 40, 100, 500, 80] {
              ask_overlay_opacity(percent);
+diff --git a/crates/larp-gpu/src/overlay/fit.rs b/crates/larp-gpu/src/overlay/fit.rs
+index 34f8360..f457717 100644
+--- a/crates/larp-gpu/src/overlay/fit.rs
++++ b/crates/larp-gpu/src/overlay/fit.rs
+@@ -66,6 +66,17 @@ pub(super) fn corner((width, height): (u32, u32), size: Size, percent: u32, posi
+     Some(Fit { x, y, scale, most: size.width })
+ }
+ 
++/// Leave the bottom fifth to phone notifications and the minimap. The
++/// dial can switch sides when the performance panel is at bottom right.
++/// Keep its text scale and horizontal inset even on wide displays.
++pub(super) fn dial(output: (u32, u32), position: PanelPosition) -> Option<Fit> {
++    let mut fit = corner(output, larp_overlay::dial::SIZE, 100, position)?;
++    if matches!(position, PanelPosition::BottomLeft | PanelPosition::BottomRight) {
++        fit.y = fit.y.saturating_sub(output.1 / 5);
++    }
++    Some(fit)
++}
++
+ /// Edges of the panels already recorded in this present.
+ #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+ pub(super) struct Room {
+@@ -265,6 +276,38 @@ mod tests {
+         assert!(notice((1280, 720), Room { corner_bottom: 710, ..room }, &alert).is_none());
+     }
+ 
++    #[test]
++    fn vehicle_dial_leaves_the_phone_and_map_clear_on_both_sides() {
++        use PanelPosition::*;
++        let size = larp_overlay::dial::SIZE;
++        for output in [(1280, 720), (1920, 1080), (2560, 1440), (3840, 2160), (3440, 1440), (1024, 768)] {
++            for side in [BottomRight, BottomLeft] {
++                let regular = corner(output, size, 100, side).unwrap();
++                let raised = dial(output, side).unwrap();
++                assert_eq!(raised.x, regular.x);
++                assert_eq!(raised.scale, regular.scale);
++                let w = (size.width * raised.scale).ceil() as u32;
++                let h = (size.height * raised.scale).ceil() as u32;
++                assert!(raised.x + w <= output.0);
++                assert!(raised.y >= output.1 / 2);
++                assert!(raised.y + h <= output.1 * 4 / 5);
++            }
++        }
++    }
++
++    #[test]
++    fn vehicle_dial_stays_inside_a_tiny_window_or_hides() {
++        let size = larp_overlay::dial::SIZE;
++        for output in [(0, 0), (0, 1080), (1920, 0), (89, 60), (162, 117), (440, 250)] {
++            let Some(fit) = dial(output, PanelPosition::BottomRight) else {
++                assert!(output.0 < 100 || output.1 < 100);
++                continue;
++            };
++            let h = (size.height * fit.scale).round() as u32;
++            assert!(fit.y + h <= output.1);
++        }
++    }
++
+     #[test]
+     fn all_corners_inset_and_only_top_corners_reserve_notice_space() {
+         use PanelPosition::*;
 diff --git a/crates/larp-gpu/src/overlay/places.rs b/crates/larp-gpu/src/overlay/places.rs
-index 857bf7b..0e45abf 100644
+index 857bf7b..b3aebfb 100644
 --- a/crates/larp-gpu/src/overlay/places.rs
 +++ b/crates/larp-gpu/src/overlay/places.rs
-@@ -18,16 +18,18 @@ pub(super) enum Place {
+@@ -18,16 +18,19 @@ pub(super) enum Place {
      Corner,
      Top,
      Alert,
@@ -2728,13 +3609,14 @@ index 857bf7b..0e45abf 100644
  
  enum Scene {
      Settings(SettingsView),
++    Dimas { image: larp_overlay::Picture, margin: u32, layout: u32 },
      Perf(PerfView),
      Notice(Notice),
 +    Speed(larp_overlay::dial::Reading),
  }
  
  struct Slot {
-@@ -50,7 +52,7 @@ struct Drawn {
+@@ -50,7 +53,7 @@ struct Drawn {
      panel: Option<Arc<Prepared>>,
  }
  
@@ -2743,16 +3625,17 @@ index 857bf7b..0e45abf 100644
  static SHOWN: AtomicU32 = AtomicU32::new(0);
  
  impl Place {
-@@ -68,7 +70,7 @@ impl Place {
+@@ -68,7 +71,8 @@ impl Place {
              // notice was replaced.
              let follows = match (&*slot.scene, &*scene) {
                  (Scene::Settings(a), Scene::Settings(b)) => a.tab == b.tab,
 -                (Scene::Perf(_), Scene::Perf(_)) => true,
++                (Scene::Dimas { .. }, Scene::Dimas { .. }) => true,
 +                (Scene::Perf(_), Scene::Perf(_)) | (Scene::Speed(_), Scene::Speed(_)) => true,
                  _ => false,
              };
              if !follows {
-@@ -97,8 +99,8 @@ impl Place {
+@@ -97,8 +101,8 @@ impl Place {
          let slot = guard.as_mut()?;
          let room = if matches!(self, Self::Top | Self::Alert) { room } else { Room::default() };
          if let Some(job) = slot.request(output, room) {
@@ -2763,23 +3646,32 @@ index 857bf7b..0e45abf 100644
                  let _ = worker.try_send(());
              } else {
                  // Small notices, or a machine where thread creation failed.
-@@ -175,6 +177,7 @@ impl Job {
+@@ -175,7 +179,14 @@ impl Job {
      fn draw(&self, host: &Host) -> Result<Option<Arc<Prepared>>, ()> {
          let size = self.output.size;
          let fit = match &*self.scene {
-+            Scene::Speed(_) => fit::corner(size, larp_overlay::dial::SIZE, 100, self.output.position),
++            Scene::Speed(_) => fit::dial(size, self.output.position),
              Scene::Settings(_) => fit::settings(size, self.output.percent),
++            Scene::Dimas { image, margin, .. } => {
++                // The companion rasterizes once at the output's pixel density.
++                // Keep the hit test in the very same pixels as the submitted job.
++                let fit = dimas_fit(size, image, *margin).ok_or(())?;
++                return copy::prepare(host, &self.pool, self.output, image, fit).map(Some).ok_or(());
++            }
              Scene::Perf(view) => fit::corner(size, view.size(), self.output.percent, self.output.position),
              Scene::Notice(view) => fit::notice(size, self.room, view),
-@@ -184,6 +187,7 @@ impl Job {
+         };
+@@ -184,7 +195,9 @@ impl Job {
          let theme = THEME.get_or_init(|| Theme::parse(&std::env::var("LARP_OVERLAY_THEME").unwrap_or_default()));
          let theme = &theme.for_opacity(self.output.opacity);
          let picture = match &*self.scene {
 +            Scene::Speed(kmh) => larp_overlay::dial::draw(*kmh, fit.scale, self.output.opacity),
              Scene::Settings(view) => view.draw_with_opacity(theme, fit.scale, self.output.opacity),
++            Scene::Dimas { .. } => unreachable!("already rasterized"),
              Scene::Perf(view) => view.draw_with_opacity(theme, fit.scale, self.output.opacity),
              Scene::Notice(view) => view.draw_with_opacity(theme, fit.scale, fit.most, self.output.opacity),
-@@ -208,7 +212,7 @@ fn worker() -> Option<&'static SyncSender<()>> {
+         };
+@@ -208,7 +221,7 @@ fn worker() -> Option<&'static SyncSender<()>> {
  
  fn draw_panels(requests: Receiver<()>) {
      while requests.recv().is_ok() {
@@ -2788,7 +3680,42 @@ index 857bf7b..0e45abf 100644
              let job = place.slot().as_ref().and_then(|s| s.pending.clone());
              let Some(job) = job else { continue };
              let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-@@ -291,6 +295,14 @@ pub fn hide() {
+@@ -228,6 +241,34 @@ pub fn show_settings(view: SettingsView) {
+     Place::Middle.show(Scene::Settings(view));
+ }
+ 
++fn dimas_fit((width, height): (u32, u32), image: &larp_overlay::Picture, margin: u32) -> Option<fit::Fit> {
++    let x = margin.min(width.checked_sub(image.width)?);
++    let y = margin.min(height.checked_sub(image.height)?);
++    Some(fit::Fit { x, y, scale: 1.0, most: image.width as f32 })
++}
++
++pub fn show_dimas(image: larp_overlay::Picture, margin: u32, layout: u32) {
++    Place::Middle.show(Scene::Dimas { image, margin, layout });
++}
++
++/// Authority for sensitive keys comes from the last frame actually
++/// presented to the player, never a pending render on the menu thread.
++pub fn dimas_layout() -> Option<u32> {
++    let job = Place::Middle.slot().as_ref()?.presented.clone()?;
++    let Scene::Dimas { layout, .. } = &*job.scene else { return None };
++    Some(*layout)
++}
++
++/// Ignore clicks on missing frames. The companion rejects clicks if the
++/// player changed tabs, scrolled or opened a confirmation in the meantime.
++pub fn dimas_point(cursor: [f32; 2]) -> Option<(u32, u32, u32)> {
++    let job = Place::Middle.slot().as_ref()?.presented.clone()?;
++    let Scene::Dimas { image, margin, layout } = &*job.scene else { return None };
++    let at = dimas_fit(job.output.size, image, *margin)?.point(job.output.size, cursor);
++    (at.x >= 0.0 && at.y >= 0.0 && at.x < image.width as f32 && at.y < image.height as f32)
++        .then_some((at.x as u32, at.y as u32, *layout))
++}
++
+ /// A drag can retain the transform from its press even as F10 resizes.
+ #[derive(Clone, Copy)]
+ pub struct SettingsTransform {
+@@ -291,6 +332,14 @@ pub fn hide() {
      Place::Middle.hide();
  }
  
@@ -2803,6 +3730,36 @@ index 857bf7b..0e45abf 100644
  pub(crate) fn show_perf(view: PerfView) {
      Place::Corner.show(Scene::Perf(view));
  }
+@@ -385,6 +434,29 @@ mod tests {
+         hide();
+         assert!(settings_point(cursor(at)).is_none());
+         assert!(!settings_point_is_current(p));
++
++        // The Dimas panel shares this slot. A stale submitted job must
++        // never resurrect targets from a previous open/close cycle.
++        let picture = || larp_overlay::Picture {
++            width: 100, height: 150, pixels: vec![[2, 1, 0]; 15000], alpha: vec![255; 15000], corner: 0,
++        };
++        assert!(dimas_fit((99, 150), &picture(), 9).is_none());
++        show_dimas(picture(), 12, 71);
++        let at = [23.5 / 1901.0, 42.5 / 1067.0];
++        assert!(dimas_point(at).is_none());
++        let old = Place::Middle.slot().as_mut().unwrap().request(output, Room::default()).unwrap();
++        assert_eq!(dimas_layout(), None);
++        old.clone().presented();
++        assert_eq!(dimas_layout(), Some(71));
++        assert_eq!(dimas_point(at), Some((11, 30, 71)));
++        assert!(dimas_point([0.0, 0.0]).is_none());
++        assert!(dimas_point([0.9, 0.9]).is_none());
++        hide();
++        show_dimas(picture(), 12, 72);
++        old.presented();
++        assert_eq!(dimas_layout(), None);
++        assert!(dimas_point(at).is_none());
++        hide();
+     }
+ 
+     #[test]
 diff --git a/crates/larp-gpu/src/pipeline.rs b/crates/larp-gpu/src/pipeline.rs
 index 60fac3c..466e8c6 100644
 --- a/crates/larp-gpu/src/pipeline.rs
@@ -2849,7 +3806,7 @@ index 60fac3c..466e8c6 100644
  /// not translate, the host refuses it, or it is still being made (its first
  /// use starts that, see [`make`]).
 diff --git a/crates/larp-gpu/src/pipeline/host.rs b/crates/larp-gpu/src/pipeline/host.rs
-index e2203f0..7b8fbf0 100644
+index e2203f0..61eb8e5 100644
 --- a/crates/larp-gpu/src/pipeline/host.rs
 +++ b/crates/larp-gpu/src/pipeline/host.rs
 @@ -113,6 +113,14 @@ impl GraphicsState {
@@ -2867,11 +3824,133 @@ index e2203f0..7b8fbf0 100644
  }
  
  /// Integer render target formats: D3D12 cannot blend into them.
+@@ -944,6 +952,9 @@ pub(crate) struct BuiltPipeline {
+ /// data volatility depending on the other stage.
+ pub(crate) struct HostPipeline {
+     built: BuiltPipeline,
++    bind_inputs: (bool, bool, bool, bool),
++    /// Match the title's primary geometry pass before taking a viewport sample.
++    pub(crate) dimas_geometry: bool,
+     pub(crate) static_data_params: u64,
+     pub(crate) rtas_params: u64,
+ }
+@@ -1110,6 +1121,38 @@ fn refuse(reason: &'static str, shaders: &[Arc<Shader>]) -> Option<BuiltPipeline
+ }
+ 
+ impl HostPipeline {
++    // Keep this signature in sync with rr::BUILT_IN. Do not infer a
++    // scene resolution from the window, HUD, shadows or a lone texture.
++    fn world_pass(g: &GraphicsState) -> bool {
++        const FORMATS: [i32; 6] = [29, 28, 28, 28, 34, 28];
++        g.targets.NumRenderTargets == FORMATS.len() as u32
++            && g.depth_format != DXGI_FORMAT_UNKNOWN
++            && g.targets.RTFormats.iter().zip(FORMATS).all(|(slot, want)| slot.0 == want)
++    }
++
++    // Derived from the final stages, never from an intermediate shader plan.
++    // Heap selection, resource epochs and descriptor validity remain per bind.
++    fn needs(stages: &[Stage]) -> (bool, bool, bool, bool) {
++        let (mut any_lists, mut any_promoted_srvs, mut any_promoted_views, mut any_promoted_cbvs) =
++            (false, false, false, false);
++        for s in stages {
++            any_lists |= s.plan.lists;
++            any_promoted_srvs |= !s.promoted_srvs.is_empty();
++            any_promoted_views |= !s.promoted_table_srvs.is_empty()
++                || s.promoted_bundle.is_some()
++                || !s.promoted_table_uavs.is_empty()
++                || s.promoted_uav_bundle.is_some();
++            any_promoted_cbvs |= !s.promoted_cbvs.is_empty();
++        }
++        (any_lists, any_promoted_srvs, any_promoted_views, any_promoted_cbvs)
++    }
++
++    #[inline]
++    pub(crate) fn bind_inputs(&self) -> (bool, bool, bool, bool) {
++        debug_assert_eq!(self.bind_inputs, Self::needs(&self.stages));
++        self.bind_inputs
++    }
++
+     /// A host pipeline for vertex and pixel shaders with the graphics
+     /// state `g`, or for one compute shader. With `quad`, the quad mask
+     /// variant of the graphics one (`super::quad_pipeline`).
+@@ -1135,7 +1178,9 @@ impl HostPipeline {
+             });
+         }
+         let (static_data_params, rtas_params) = derive_static_param_masks(&built.stages);
+-        Some(HostPipeline { built, static_data_params, rtas_params })
++        let bind_inputs = Self::needs(&built.stages);
++        let dimas_geometry = g.is_some_and(Self::world_pass);
++        Some(HostPipeline { built, static_data_params, rtas_params, bind_inputs, dimas_geometry })
+     }
+ }
+ 
+@@ -2544,6 +2589,44 @@ mod tests {
+         })
+     }
+ 
++    #[test]
++    fn dimas_world_pass_excludes_other_targets() {
++        let mut g = GraphicsState::test_depth_target();
++        assert!(!HostPipeline::world_pass(&g));
++        g.targets.NumRenderTargets = 6;
++        for (fmt, id) in g.targets.RTFormats.iter_mut().zip([29, 28, 28, 28, 34, 28]) {
++            *fmt = DXGI_FORMAT(id);
++        }
++        assert!(HostPipeline::world_pass(&g));
++        g.targets.RTFormats[4] = DXGI_FORMAT(28);
++        assert!(!HostPipeline::world_pass(&g));
++        g.targets.RTFormats[4] = DXGI_FORMAT(34);
++        g.depth_format = DXGI_FORMAT_UNKNOWN;
++        assert!(!HostPipeline::world_pass(&g));
++    }
++
++    #[test]
++    fn dimas_bind_inputs_include_bundles_and_later_stages() {
++        assert_eq!(HostPipeline::needs(&[]), (false, false, false, false));
++        for bits in 0u32..64 {
++            let mut first = binding_stage(false);
++            let mut last = binding_stage(true);
++            for (stage, keep) in [(&mut first, 0), (&mut last, bits)] {
++                if keep & 1 == 0 { stage.promoted_srvs.clear(); }
++                if keep & 2 == 0 { stage.promoted_cbvs.clear(); }
++                if keep & 4 == 0 { stage.promoted_table_srvs.clear(); }
++                if keep & 8 == 0 { stage.promoted_table_uavs.clear(); }
++                if keep & 16 == 0 { stage.promoted_bundle = None; }
++                if keep & 32 == 0 { stage.promoted_uav_bundle = None; }
++            }
++            let lists = first.plan.lists || last.plan.lists;
++            assert_eq!(
++                HostPipeline::needs(&[first, last]),
++                (lists, bits & 1 != 0, bits & 60 != 0, bits & 2 != 0)
++            );
++        }
++    }
++
+     fn binding_stage(stores: bool) -> Stage {
+         use larp_shader::emit::{SLOT_MEMORY, SLOT_SHIFTS, SLOT_STRIDES, SLOT_TABLES, sites::SLOT_RTAS};
+         let shader = guard_shader("pixel", "0000000000000000");
 diff --git a/crates/larp-gpu/src/pipeline/make.rs b/crates/larp-gpu/src/pipeline/make.rs
-index c90c19e..1df4879 100644
+index c90c19e..db2356b 100644
 --- a/crates/larp-gpu/src/pipeline/make.rs
 +++ b/crates/larp-gpu/src/pipeline/make.rs
-@@ -969,6 +969,62 @@ pub(crate) fn peek(p: &Arc<Pending>) -> Option<&HostPipeline> {
+@@ -550,10 +550,12 @@ impl Pending {
+         // loaded from disk blobs into RAM at startup, eliminating multi-second
+         // mid-gameplay draw-thread stalls.
+         let keep_preload = self.should_preload_keep();
+-        // Lazy mode has no obligation to populate a blob for a prediction
+-        // refused under pressure. A concurrent draw still wins under QUEUE.
+-        if !keep_preload && self.preload_tier() == TIER_PREDICTED && lazy_pipelines()
+-            && self.release_unasked(false)
++        // A warmed early hint already has a driver blob. Don't read DXIL and
++        // rebuild the identical warm-up on memory pressure. A real draw
++        // arriving before release still owns the request under QUEUE.
++        let warmed = self.warmed.load(Ordering::Relaxed);
++        if !keep_preload && self.preload_tier() == TIER_PREDICTED && (warmed || lazy_pipelines())
++            && self.release_unasked(warmed)
+         {
+             PREDICTIONS_SKIPPED.fetch_add(1, Ordering::Relaxed);
+             notify_done();
+@@ -969,6 +971,65 @@ pub(crate) fn peek(p: &Arc<Pending>) -> Option<&HostPipeline> {
      p.drawn.get().or_else(|| p.made.get()).and_then(Option::as_ref)
  }
  
@@ -2897,7 +3976,9 @@ index c90c19e..1df4879 100644
 +
 +#[inline]
 +pub(super) fn upcoming(p: &Arc<Pending>) -> bool {
-+    candidate(p) && !startup_active() && p.is_async_geometry() && !p.culls()
++    candidate(p) && !startup_active()
++        && preload_floor_for(preload_no_depth_mode(), TIER_PREDICTED).is_some()
++        && p.is_async_geometry() && !p.culls()
 +        && !p.shaders.is_empty() && super::skipped_shader(&p.shaders).is_none()
 +}
 +
@@ -2905,7 +3986,8 @@ index c90c19e..1df4879 100644
 +// The normal TIER_PREDICTED guard rechecks host and video memory on the worker.
 +// An actual draw may overtake the hint; don't override its preload tier.
 +fn enqueue_early(queue: &mut Queue, p: &Arc<Pending>, backlog: u64) -> bool {
-+    if backlog >= 4 || !candidate(p)
++    // Only speculate on an empty queue. Keep capacity for real requests.
++    if backlog != 0 || !candidate(p)
 +        || p.preload_tier.compare_exchange(
 +            TIER_NONE, TIER_PREDICTED, Ordering::Relaxed, Ordering::Relaxed,
 +        ).is_err()
@@ -2934,7 +4016,7 @@ index c90c19e..1df4879 100644
  /// The host pipeline if it is made (or is made within the frame's budget);
  /// queues it on first use.
  #[inline(always)]
-@@ -1016,6 +1072,11 @@ fn first_ready(p: &Arc<Pending>) -> Option<&Option<HostPipeline>> {
+@@ -1016,6 +1077,11 @@ fn first_ready(p: &Arc<Pending>) -> Option<&Option<HostPipeline>> {
      start(p, REQUESTED);
      wait_until_ready(p, frame);
      let result = p.made.get();
@@ -2946,7 +4028,7 @@ index c90c19e..1df4879 100644
      #[cfg(feature = "replay")]
      if result.is_none() && crate::capture::folder().is_some() {
          // A queue snapshot cannot distinguish a missing base draw from a
-@@ -1918,6 +1979,24 @@ fn drawn_history(key: &str, drawn: &HashSet<String>, quads: &HashSet<String>) ->
+@@ -1918,6 +1984,24 @@ fn drawn_history(key: &str, drawn: &HashSet<String>, quads: &HashSet<String>) ->
      (variant || drawn.contains(key), variant)
  }
  
@@ -2971,7 +4053,7 @@ index c90c19e..1df4879 100644
  /// Select by recorded stage names and original state before resolving any
  /// containers. Exact history never consumes the optional prediction budget.
  fn select_lazy(
-@@ -2040,6 +2119,10 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
+@@ -2040,6 +2124,10 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
              Some(shared(p))
          });
          let mut related_preloads = 0;
@@ -2982,7 +4064,7 @@ index c90c19e..1df4879 100644
          let mut enqueue = |p: Arc<Pending>, variant: bool| {
              if (lazy && variant) || drawn_keys.contains(p.key()) {
                  p.mark_preload_drawn();
-@@ -2055,6 +2138,10 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
+@@ -2055,6 +2143,10 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
                  return;
              }
              queued += u64::from(queue(&p));
@@ -2993,7 +4075,7 @@ index c90c19e..1df4879 100644
              if variant {
                  let q = shared(Pending::quad_of(&p));
                  if lazy || drawn_keys.contains(q.key()) {
-@@ -2090,6 +2177,7 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
+@@ -2090,6 +2182,7 @@ fn listed(lazy: bool, replay_drawn: bool, plan: Predictions, baseline: ProgressC
              stored_shaders,
              queued,
              quad_mask_variants = variants,
@@ -3001,7 +4083,7 @@ index c90c19e..1df4879 100644
              drawn_preloads = drawn_marked,
              their_target_sets = target_sets.len(),
              without_a_stored_shader = without_shader,
-@@ -2469,24 +2557,24 @@ impl ProgressWindow {
+@@ -2469,24 +2562,24 @@ impl ProgressWindow {
          if waiting == 0 {
              self.last = Activity::default();
              if of == 0 || listing {
@@ -3033,7 +4115,7 @@ index c90c19e..1df4879 100644
              };
              (headline, None)
          };
-@@ -2573,11 +2661,14 @@ fn progress(baseline: ProgressCounts) {
+@@ -2573,11 +2666,14 @@ fn progress(baseline: ProgressCounts) {
  fn progress_panel(text: ProgressText, made: u64, of: u64, pressure: Option<Pressure>) -> larp_overlay::Notice {
      let warning = pressure.map(|Pressure { resource, slots }| {
          let resource = match resource {
@@ -3052,7 +4134,7 @@ index c90c19e..1df4879 100644
      });
      larp_overlay::Notice::Progress {
          headline: text.headline.into(),
-@@ -4250,10 +4341,10 @@ mod tests {
+@@ -4250,10 +4346,10 @@ mod tests {
      #[test]
      fn pipeline_banner_uses_only_measured_activity() {
          let empty = ProgressCounts::default();
@@ -3067,7 +4149,7 @@ index c90c19e..1df4879 100644
          for (counts, headline, detail) in [
              (empty, preparing, None), // First long job, no result yet.
              (ProgressCounts { passes: 4, ..empty }, preparing, None), // Includes manifest skips.
-@@ -4273,7 +4364,7 @@ mod tests {
+@@ -4273,7 +4369,7 @@ mod tests {
              assert_eq!(text, ProgressText { headline, detail, meter: true });
          }
          let mut window = ProgressWindow::new(empty);
@@ -3076,7 +4158,7 @@ index c90c19e..1df4879 100644
          for (of, listing) in [(0, true), (0, false), (10, true)] {
              assert_eq!(window.tick(empty, 0, of, listing), checking);
              assert!(matches!(progress_panel(checking, of, of, None), larp_overlay::Notice::Progress {
-@@ -4282,7 +4373,7 @@ mod tests {
+@@ -4282,7 +4378,7 @@ mod tests {
          }
          assert_eq!(
              window.tick(ProgressCounts { misses: 1, ..empty }, 0, 10, false),
@@ -3085,7 +4167,7 @@ index c90c19e..1df4879 100644
          );
      }
  
-@@ -4293,16 +4384,16 @@ mod tests {
+@@ -4293,16 +4389,16 @@ mod tests {
          let cold = ProgressCounts { misses: 12, ..baseline };
          let warm = ProgressCounts { hits: 31, ..cold };
          let first = window.tick(cold, 4, 12, false);
@@ -3106,7 +4188,7 @@ index c90c19e..1df4879 100644
          assert_eq!(stale.detail, None);
      }
  
-@@ -4310,12 +4401,12 @@ mod tests {
+@@ -4310,12 +4406,12 @@ mod tests {
      fn pipeline_banner_resets_at_empty_samples_even_while_hidden() {
          let mut window = ProgressWindow::new(ProgressCounts::default());
          let cold = ProgressCounts { misses: 1, ..Default::default() };
@@ -3121,7 +4203,7 @@ index c90c19e..1df4879 100644
          assert_eq!(text.detail, None);
          assert!(pipeline_banner_visible("startup", false, false, true, 1, 1));
      }
-@@ -4346,8 +4437,8 @@ mod tests {
+@@ -4346,8 +4442,8 @@ mod tests {
      #[test]
      fn pipeline_banner_keeps_exact_counts_with_the_detail() {
          let text = ProgressText {
@@ -3132,7 +4214,7 @@ index c90c19e..1df4879 100644
              meter: true,
          };
          for (made, of) in [(0, 0), (123_456, 654_321), (u64::MAX, u64::MAX)] {
-@@ -4468,6 +4559,70 @@ mod tests {
+@@ -4468,6 +4564,85 @@ mod tests {
          assert_eq!(p.pending_state(), None);
      }
  
@@ -3166,9 +4248,10 @@ index c90c19e..1df4879 100644
 +        p.warmed.store(true, Ordering::Relaxed);
 +        assert!(p.is_async_geometry());
 +        assert!(candidate(&p));
++        assert!(!enqueue_early(&mut queue, &p, 1));
 +        assert!(!enqueue_early(&mut queue, &p, 4));
 +        assert_eq!(p.preload_tier(), TIER_NONE);
-+        assert!(enqueue_early(&mut queue, &p, 3));
++        assert!(enqueue_early(&mut queue, &p, 0));
 +        assert!(!enqueue_early(&mut queue, &p, 0));
 +        assert_eq!(queue.requested.len(), 1);
 +        assert_eq!(p.preload_tier(), TIER_PREDICTED);
@@ -3176,6 +4259,20 @@ index c90c19e..1df4879 100644
 +        assert!(queue.push(&p, REQUESTED).is_none());
 +        p.asked.store(12, Ordering::Relaxed);
 +        assert!(!p.release_if_unasked());
++    }
++
++    #[test]
++    fn dimas_warmed_hints_never_drop_a_concurrent_draw() {
++        let p = Arc::new(Pending::new(vec![test_shader("pixel", "0123456789abcdef")], Some(Arc::new(GraphicsState::test_depth_target()))));
++        p.warmed.store(true, Ordering::Relaxed);
++        p.preload_tier.store(TIER_PREDICTED, Ordering::Relaxed);
++        assert!(p.release_unasked(true));
++        assert!(p.warmed.load(Ordering::Relaxed));
++        assert_eq!(p.queue_state.load(Ordering::Relaxed), NOT_QUEUED);
++        assert!(!candidate(&p));
++        p.asked.store(5, Ordering::Relaxed);
++        assert!(!p.release_unasked(true));
++        assert_eq!(p.asked.load(Ordering::Relaxed), 5);
 +    }
 +
 +    #[test]
@@ -3203,7 +4300,7 @@ index c90c19e..1df4879 100644
      #[test]
      fn fallback_claim_preserves_draws_on_either_side_of_warm_release() {
          // The producer released first. A late preload must not resurrect
-@@ -5109,15 +5264,15 @@ mod tests {
+@@ -5109,15 +5284,15 @@ mod tests {
          let p = Arc::new(Pending::new(Vec::new(), None));
          assert_eq!(queue.push(&p, QUEUED), Some(true));
          let text = ProgressText {
@@ -3396,6 +4493,24 @@ index 7a86f3b..d6d3cbd 100644
      #[test]
      fn dlss_int8_ini_enables_the_package_frame_generation_when_asked() {
          let ini = dlss_int8_ini("Auto-INT8", "Mixed", true);
+diff --git a/crates/larp-gpu/src/submitahead.rs b/crates/larp-gpu/src/submitahead.rs
+index 3e28e9a..9a77bd9 100644
+--- a/crates/larp-gpu/src/submitahead.rs
++++ b/crates/larp-gpu/src/submitahead.rs
+@@ -276,10 +276,11 @@ fn worker() {
+ }
+ 
+ /// Logs per-frame `LARP_SUBMIT_AHEAD` telemetry alongside the periodic frame line.
+-pub(crate) fn line(frames: f64) {
+-    if !on() || frames <= 0.0 {
++pub(crate) fn line(window_frames: u32) {
++    if !on() || window_frames == 0 {
+         return;
+     }
++    let frames = f64::from(window_frames);
+     let s: [u64; N] = std::array::from_fn(|i| STATS[i].swap(0, Relaxed));
+     let per = |v: u64| v as f64 / frames;
+     let ms = |us: u64| us as f64 / 1e3 / frames;
 diff --git a/crates/larp-gpu/src/vendor.rs b/crates/larp-gpu/src/vendor.rs
 index bbd9bd7..b2cc41a 100644
 --- a/crates/larp-gpu/src/vendor.rs
@@ -3434,10 +4549,32 @@ index bbd9bd7..b2cc41a 100644
      fn adapter_classification_is_vendor_scoped() {
          use GpuFamily::*;
 diff --git a/crates/larp-gpu/src/vram.rs b/crates/larp-gpu/src/vram.rs
-index 4a7bc34..84bf0ad 100644
+index 4a7bc34..42d0906 100644
 --- a/crates/larp-gpu/src/vram.rs
 +++ b/crates/larp-gpu/src/vram.rs
-@@ -268,7 +268,7 @@ impl Model {
+@@ -208,6 +208,11 @@ impl Model {
+     }
+ 
+     pub fn costs(&self, s: &Settings, budget: i64, adapter: Adapter) -> Costs {
++        let fsr_s = std::env::var("REMASTER_FSR_NATIVE_S").is_ok_and(|s| s == "1");
++        self.costs_for_mode(s, budget, adapter, fsr_s)
++    }
++
++    fn costs_for_mode(&self, s: &Settings, budget: i64, adapter: Adapter, fsr_s: bool) -> Costs {
+         let Adapter { nvidia, amd, .. } = adapter;
+         let tier = usize::from(budget >= self.split);
+         let x = s.console == "series-x";
+@@ -215,7 +220,9 @@ impl Model {
+         let dlss = nvidia && matches!(s.upscaler.as_str(), "default" | "dlss");
+         // Match dlss::native_allowed and the launcher's allowsNative without
+         // changing the saved settings used to identify observations.
++        let fsr = fsr_s && s.upscaler == "fsr";
+         let native_allowed = s.console != "series-s"
++            || (fsr && s.resolution == "1920x1080")
+             || (dlss
+                 && matches!(
+                     s.resolution.as_str(),
+@@ -268,7 +275,7 @@ impl Model {
              base += self.amd[tier];
          }
          base -= match s.texture_detail.as_str() {
@@ -3446,6 +4583,37 @@ index 4a7bc34..84bf0ad 100644
              "2 levels down" => self.texture_two[tier],
              _ => 0,
          };
+@@ -384,11 +391,14 @@ mod tests {
+     }
+ 
+     #[test]
+-    fn series_s_native_uses_quality_unless_dlaa_is_available() {
++    fn series_s_native_accounts_for_dlaa_and_fsr_1080p() {
+         for (console, upscaler, resolution, nvidia, native) in [
+-            ("series-s", "fsr", "1920x1080", false, false),
+-            ("series-s", "fsr", "1920x1080", true, false),
++            ("series-s", "fsr", "1920x1080", false, true),
++            ("series-s", "fsr", "1920x1080", true, true),
+             ("series-s", "default", "1920x1080", false, false),
++            ("series-s", "fsr", "1920x1200", false, false),
++            ("series-s", "fsr", "2560x1440", true, false),
++            ("series-s", "xess", "1920x1080", false, false),
+             ("series-s", "default", "1920x1080", true, true),
+             ("series-s", "dlss", "2560x1440", true, true),
+             ("series-s", "dlss", "3840x2160", true, false),
+@@ -405,7 +415,11 @@ mod tests {
+                 upscaler_mode: "quality".into(),
+                 ..settings.clone()
+             };
+-            let cost = |s| model().costs(s, 8192, adapter(nvidia)).internal;
++            let cost = |s| model().costs_for_mode(s, 8192, adapter(nvidia), true).internal;
++            if console == "series-s" && upscaler == "fsr" {
++                let old = |s| model().costs_for_mode(s, 8192, adapter(nvidia), false).internal;
++                assert_eq!(old(&settings), old(&quality));
++            }
+             if native {
+                 assert!(cost(&settings) > cost(&quality), "{settings:?}");
+             } else {
 diff --git a/crates/larp-gpu/src/xefg.rs b/crates/larp-gpu/src/xefg.rs
 index b7733eb..dc6e0ae 100644
 --- a/crates/larp-gpu/src/xefg.rs
@@ -3474,6 +4642,19 @@ index b7733eb..dc6e0ae 100644
      if status.frames_presented > 1 {
          if GENERATED.fetch_add(u64::from(status.frames_presented - 1), Relaxed) == 0 {
              tracing::info!(shown = status.frames_presented, "XeSS frame generation: generating");
+diff --git a/crates/larp-hle/src/modules/gameinput/mnk.rs b/crates/larp-hle/src/modules/gameinput/mnk.rs
+index 2d822f2..8923a74 100644
+--- a/crates/larp-hle/src/modules/gameinput/mnk.rs
++++ b/crates/larp-hle/src/modules/gameinput/mnk.rs
+@@ -39,7 +39,7 @@ pub(crate) static CLOSING_INPUTS: AtomicU32 = AtomicU32::new(0);
+ 
+ pub(crate) fn closing_key(vk: u8, closing: u32) -> bool {
+     match vk {
+-        0x79 => closing & crate::settings::TOGGLE != 0,
++        0x79 | 0x73 | 0x2d => closing & crate::settings::TOGGLE != 0,
+         0x1b => closing & crate::settings::BACK != 0,
+         _ => false,
+     }
 diff --git a/crates/larp-hle/src/modules/lifecycle.rs b/crates/larp-hle/src/modules/lifecycle.rs
 index b86ce04..e518e7b 100644
 --- a/crates/larp-hle/src/modules/lifecycle.rs
@@ -3641,6 +4822,19 @@ index cc6b164..846419e 100644
              if let Some(deliver) = publish(xasync::E_ABORT) {
                  deliver();
              }
+diff --git a/crates/larp-hle/src/native_actions.rs b/crates/larp-hle/src/native_actions.rs
+index e362b39..2d1abbb 100644
+--- a/crates/larp-hle/src/native_actions.rs
++++ b/crates/larp-hle/src/native_actions.rs
+@@ -1771,7 +1771,7 @@ fn our_window_in_front() -> bool {
+ fn vk_down(vk: u8) -> bool {
+     match vk {
+         0 => false,
+-        0x79 | 0x1b if mnk::closing_key(vk, mnk::CLOSING_INPUTS.load(Ordering::Acquire)) => false,
++        0x79 | 0x73 | 0x2d | 0x1b if mnk::closing_key(vk, mnk::CLOSING_INPUTS.load(Ordering::Acquire)) => false,
+         _ if mnk::is_mouse_button(vk) => mnk::mouse_button_held(vk, 0),
+         // Generic Shift / Ctrl / Alt match either left or right side.
+         0x10 => unsafe { GetAsyncKeyState(0xA0) < 0 || GetAsyncKeyState(0xA1) < 0 },
 diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
 index c321e01..9cc8c3b 100644
 --- a/crates/larp-hle/src/settings.rs
@@ -3666,17 +4860,27 @@ index c321e01..9cc8c3b 100644
  }
  
 diff --git a/crates/larp-hle/src/settings/menu.rs b/crates/larp-hle/src/settings/menu.rs
-index 17abe62..6392524 100644
+index 17abe62..8ceed42 100644
 --- a/crates/larp-hle/src/settings/menu.rs
 +++ b/crates/larp-hle/src/settings/menu.rs
-@@ -3,6 +3,7 @@
+@@ -3,6 +3,8 @@
  
  mod catalog;
  mod change;
++mod dimas;
 +pub(super) mod remaster;
  mod controls;
  mod framegen;
  mod input;
+@@ -91,6 +93,8 @@ struct Pending {
+ #[derive(Default)]
+ pub(super) struct Menu {
+     open: bool,
++    dimas: Option<u32>,
++    shortcuts: dimas::Shortcuts,
+     page: usize,
+     positions: [Position; Tab::ALL.len()],
+     pending: Option<Pending>,
 diff --git a/crates/larp-hle/src/settings/menu/catalog.rs b/crates/larp-hle/src/settings/menu/catalog.rs
 index e8a66a1..a886d9c 100644
 --- a/crates/larp-hle/src/settings/menu/catalog.rs
@@ -3790,7 +4994,7 @@ index b5ffebd..0b217b3 100644
 +    }
  }
 diff --git a/crates/larp-hle/src/settings/menu/input.rs b/crates/larp-hle/src/settings/menu/input.rs
-index 71289a6..d1143cf 100644
+index 71289a6..c480788 100644
 --- a/crates/larp-hle/src/settings/menu/input.rs
 +++ b/crates/larp-hle/src/settings/menu/input.rs
 @@ -45,6 +45,7 @@ pub(crate) fn input_with_pad_ids(held: u32, anything: bool, raw_vks: &[u8], ids:
@@ -3801,19 +5005,95 @@ index 71289a6..d1143cf 100644
      let taken = poll_with_pad_ids(s, held, anything, raw_vks, ids);
      (taken, s.menu.swallow.as_ref().map_or(0, |hold| hold.sources))
  }
-@@ -53,6 +54,7 @@ pub(crate) fn input_with_pad_ids(held: u32, anything: bool, raw_vks: &[u8], ids:
+@@ -53,7 +54,17 @@ pub(crate) fn input_with_pad_ids(held: u32, anything: bool, raw_vks: &[u8], ids:
  /// takes no input. False if it is closed.
  pub(crate) fn suspend() -> bool {
      let mut guard = state();
+-    let Some(s) = guard.as_mut().filter(|s| s.menu.open) else { return false };
 +    if let Some(s) = guard.as_mut() { remaster::poll(s); }
-     let Some(s) = guard.as_mut().filter(|s| s.menu.open) else { return false };
++    let Some(s) = guard.as_mut() else { return false };
++    // A background poll with an empty keyboard must not release a held
++    // F4, F10, Insert or gamepad chord before the first foreground poll.
++    if !s.menu.open { return s.menu.shortcuts.wait_focus; }
++    if s.menu.dimas.is_some() {
++        close(s, 0, Instant::now());
++        s.menu.held = !0;
++        s.menu.shortcuts.wait_focus = true;
++        return true;
++    }
      suspend_at(s, Instant::now());
      true
+ }
+@@ -96,6 +107,7 @@ pub(super) fn poll(s: &mut State, held: u32, anything: bool, raw_vks: &[u8]) ->
+ pub(super) fn poll_at(s: &mut State, held: u32, anything: bool, raw_vks: &[u8], now: Instant) -> bool {
+     // Switching between Escape and B without releasing both is still one
+     // Back action, but a different button must not prolong the closing press.
++    let held = held | dimas::shortcuts(&mut s.menu, raw_vks);
+     let escape_pressed = held & BACK != 0 && s.menu.held & BACK == 0;
+     let mut pressed = held & !s.menu.held & !BACK_SOURCES;
+     if held & BACK_SOURCES != 0 && s.menu.held & BACK_SOURCES == 0 {
+@@ -111,11 +123,20 @@ pub(super) fn poll_at(s: &mut State, held: u32, anything: bool, raw_vks: &[u8],
+             s.menu.open = true;
+             s.menu.swallow = None;
+             pointer::set_open(true);
+-            view::refresh(s, now, true);
++            s.menu.dimas = dimas::open(raw_vks);
++            if s.menu.dimas.is_none() {
++                view::refresh(s, now, true);
++            }
+         }
+         return true;
+     }
+ 
++    if let Some(id) = s.menu.dimas {
++        let keys = repeat(&mut s.menu, held, pressed, now);
++        dimas::navigate(s, id, keys, raw_vks, now);
++        return true;
++    }
++
+     if s.menu.rebind.is_some() {
+         let down = pointer::take().is_some_and(|p| p.down);
+         let changed = capture(s, escape_pressed, held & CONFIRM != 0 || down, raw_vks);
+@@ -243,6 +264,7 @@ pub(super) fn close(s: &mut State, sources: u32, now: Instant) {
+     mnk::set_capturing_rebind(false);
+     pointer::set_open(false);
+     let menu = &mut s.menu;
++    dimas::end(menu);
+     menu.open = false;
+     menu.armed = false;
+     menu.drag = None;
 diff --git a/crates/larp-hle/src/settings/menu/tests.rs b/crates/larp-hle/src/settings/menu/tests.rs
-index 6dccb34..e19d614 100644
+index 6dccb34..4bbc8d1 100644
 --- a/crates/larp-hle/src/settings/menu/tests.rs
 +++ b/crates/larp-hle/src/settings/menu/tests.rs
-@@ -384,13 +384,21 @@ fn reflection_quality_waits_for_restart_in_both_directions() {
+@@ -43,6 +43,26 @@ fn open_menu() -> State {
+     }
+ }
+ 
++#[test]
++fn dimas_holds_shortcuts_through_background_polls() {
++    if !isolated(&[]) {
++        return;
++    }
++    let mut s = menu_with_options();
++    s.menu.dimas = Some(51);
++    *state() = Some(s);
++    assert!(input::suspend());
++    assert!(input::suspend());
++    let mut guard = state();
++    let s = guard.as_mut().unwrap();
++    assert!(s.menu.shortcuts.wait_focus);
++    poll(s, TOGGLE, true, &[0x79]);
++    assert!(!s.menu.open && !s.menu.shortcuts.wait_focus);
++    poll(s, 0, false, &[]);
++    assert!(poll(s, TOGGLE, true, &[0x79]));
++    assert!(s.menu.open);
++}
++
+ fn select(s: &mut State, tab: Tab, item: Item) {
+     s.menu.page = Tab::ALL.iter().position(|&t| t == tab).unwrap();
+     s.menu.positions[s.menu.page].item = Some(item);
+@@ -384,13 +404,21 @@ fn reflection_quality_waits_for_restart_in_both_directions() {
      let mut guard = state();
      let s = guard.as_mut().unwrap();
      s.live = true;
@@ -3839,7 +5119,7 @@ index 6dccb34..e19d614 100644
      std::fs::remove_file(path).unwrap();
      std::fs::remove_dir(root).unwrap();
  }
-@@ -431,10 +439,11 @@ fn upscaler_mode_default_resets_without_baking_in_the_profile() {
+@@ -431,10 +459,11 @@ fn upscaler_mode_default_resets_without_baking_in_the_profile() {
      let mut request = 0_u8;
      larp_gpu::dlss::reset_hooked(&raw mut request as usize);
      larp_gpu::dlss::render_thread_hooked();
@@ -3853,7 +5133,7 @@ index 6dccb34..e19d614 100644
          assert_eq!(s.opts[i].text(choice), if choice.is_some() { "performance" } else { "default (quality)" });
          let saved = std::fs::read_to_string(&s.path).unwrap();
          assert!(saved.contains("upscaler = off"));
-@@ -1038,3 +1047,41 @@ fn a_pinned_generator_still_warns_when_it_is_not_loaded() {
+@@ -1038,3 +1067,41 @@ fn a_pinned_generator_still_warns_when_it_is_not_loaded() {
          assert!(v.info.notice.as_ref().unwrap().contains("not installed"));
      }
  }
@@ -4004,10 +5284,10 @@ index a713a0f..11523b5 100644
          for (ready, total) in [(u64::MAX - 1, u64::MAX), (u64::MAX, 1)] {
 diff --git a/crates/larp-hle/src/settings/menu/remaster.rs b/crates/larp-hle/src/settings/menu/remaster.rs
 new file mode 100644
-index 0000000..c22f4dd
+index 0000000..d7379fd
 --- /dev/null
 +++ b/crates/larp-hle/src/settings/menu/remaster.rs
-@@ -0,0 +1,157 @@
+@@ -0,0 +1,158 @@
 +//! Remaster local panel. Only catalog values already saved in this profile
 +//! can enter the native change path. File I/O stays off the game thread.
 +use super::*;
@@ -4025,7 +5305,7 @@ index 0000000..c22f4dd
 +static READY: AtomicBool = AtomicBool::new(false);
 +
 +pub(super) fn poll(s: &mut State) {
-+    if !READY.load(Ordering::Acquire) || s.menu.open || s.menu.pending.is_some() {
++    if !READY.load(Ordering::Acquire) || (s.menu.open && s.menu.dimas.is_none()) || s.menu.pending.is_some() {
 +        return;
 +    }
 +    let Ok(mut guard) = PENDING.try_lock() else {
@@ -4096,6 +5376,7 @@ index 0000000..c22f4dd
 +        return;
 +    };
 +    INIT.call_once(|| {
++        dimas::start();
 +        let _ = std::thread::Builder::new()
 +            .name("remaster-panel".into())
 +            .spawn(move || {
@@ -4146,7 +5427,7 @@ index 0000000..c22f4dd
 +                                .collect();
 +                            id = token.to_owned();
 +                            next = Instant::now();
-+                            until = next + Duration::from_secs(12);
++                            until = next + Duration::from_secs(if changes.is_empty() { 12 } else { 36 });
 +                            if !changes.is_empty() {
 +                                *PENDING.lock().unwrap() = Some(Request { file, changes });
 +                                READY.store(true, Ordering::Release);
@@ -5748,5 +7029,527 @@ index 0000000..558ed08
 +        assert_eq!(total, 2);
 +        assert!(cache.next.is_empty());
 +        assert!(cache.visit(&temp.0.join("missing"), |_| true).is_err());
++    }
++}
+diff --git a/crates/larp-hle/src/settings/menu/dimas.rs b/crates/larp-hle/src/settings/menu/dimas.rs
+new file mode 100644
+index 0000000..226821e
+--- /dev/null
++++ b/crates/larp-hle/src/settings/menu/dimas.rs
+@@ -0,0 +1,516 @@
++//! Session-local bridge for the Dimas menu. Only the confirmed companion
++//! draws the existing UI. Keyboard and pointer capture belong to GameInput.
++//! No file, pipe, GDI, or texture work on the game input path.
++use super::*;
++use std::fs::OpenOptions;
++use std::io::{self, Read, Write};
++use std::os::windows::fs::OpenOptionsExt;
++use std::os::windows::io::AsRawHandle;
++use std::sync::OnceLock;
++use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
++use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
++use windows_sys::Win32::System::IO::CancelSynchronousIo;
++
++const MAGIC: u32 = 0x314d5644; // DVM1, little endian
++const TICK: u32 = 0;
++const OPEN: u32 = 1;
++const CLOSE: u32 = 2;
++const CLICK: u32 = 3;
++const KEY: u32 = 4;
++const BACK_KEY: u32 = 0x1b;
++const MAX_AGE: Duration = Duration::from_secs(3);
++const HOME: u32 = RESET << 1;
++const END: u32 = RESET << 2;
++const SPACE: u32 = RESET << 3;
++const TRUST: u32 = RESET << 4;
++
++static ENABLED: AtomicBool = AtomicBool::new(false);
++static BRIDGE: OnceLock<Link> = OnceLock::new();
++static NEXT_ID: AtomicU32 = AtomicU32::new(1);
++
++#[derive(Default)]
++pub(super) struct Shortcuts {
++    pub(super) wait_focus: bool,
++    blocked: u8,
++    held: u8,
++}
++
++impl Shortcuts {
++    // Latch a modified F4/Insert until release. In particular, releasing
++    // Alt first cannot convert an Alt+F4 into a menu press.
++    fn aliases(&mut self, raw: &[u8]) -> u32 {
++        let down = (raw.contains(&0x73) as u8) | ((raw.contains(&0x2d) as u8) << 1);
++        let modifier = raw
++            .iter()
++            .any(|k| matches!(*k, 0x10..=0x12 | 0xa0..=0xa5 | 0x5b | 0x5c));
++        self.blocked &= down;
++        if modifier {
++            self.blocked |= down & !self.held;
++        }
++        self.held = down;
++        if down & !self.blocked != 0 { TOGGLE } else { 0 }
++    }
++}
++
++pub(super) fn shortcuts(menu: &mut Menu, raw: &[u8]) -> u32 {
++    menu.shortcuts.wait_focus = false;
++    if !ENABLED.load(Ordering::Relaxed) {
++        return 0;
++    }
++    menu_keys(menu, raw)
++}
++
++fn menu_keys(menu: &mut Menu, raw: &[u8]) -> u32 {
++    let mut held = menu.shortcuts.aliases(raw);
++    // Sample these during gameplay too. Holding Space through the
++    // opening shortcut is not a second press on the first visible row.
++    if menu.dimas.is_some() || !menu.open {
++        for (vk, bit) in [(0x24, HOME), (0x23, END), (0x20, SPACE), (b'T', TRUST)] {
++            if raw.contains(&vk) {
++                held |= bit;
++            }
++        }
++    }
++    held
++}
++
++fn control(raw: &[u8]) -> bool {
++    raw.iter().any(|k| matches!(*k, 0x11 | 0xa2 | 0xa3))
++}
++
++fn key(pressed: u32, raw: &[u8]) -> Option<(u32, bool)> {
++    let ctrl = control(raw);
++    if pressed & BACK != 0 {
++        return Some((BACK_KEY, false));
++    }
++    if pressed & TRUST != 0 && ctrl {
++        return Some((b'T' as u32, true));
++    }
++    // Pad X applies the draft. Delete is not an alias for Apply.
++    if pressed & RESET != 0 && !raw.contains(&0x2e) {
++        return Some((0x0d, true));
++    }
++    for (action, vk) in [
++        (PREV_PAGE, 0x21),
++        (NEXT_PAGE, 0x22),
++        (HOME, 0x24),
++        (END, 0x23),
++        (UP, 0x26),
++        (DOWN, 0x28),
++        (LEFT, 0x25),
++        (RIGHT, 0x27),
++        (CONFIRM, 0x0d),
++        (SPACE, 0x20),
++    ] {
++        if pressed & action != 0 {
++            return Some((
++                vk,
++                ctrl && matches!(vk, 0x0d | 0x26 | 0x28) && raw.contains(&(vk as u8)),
++            ));
++        }
++    }
++    None
++}
++
++#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
++struct Event {
++    id: u32,
++    action: u32,
++    x: u32,
++    y: u32,
++    layout: u32,
++}
++
++struct Link {
++    events: SyncSender<Event>,
++    origin: Instant,
++    reply: AtomicU64,
++    in_flight: std::sync::Mutex<Option<Instant>>,
++}
++
++impl Link {
++    fn tick(&self) -> u64 {
++        1 + self.origin.elapsed().as_millis() as u64
++    }
++
++    fn alive(&self) -> bool {
++        let last = self.reply.load(Ordering::Acquire);
++        last != 0 && self.tick().saturating_sub(last) < MAX_AGE.as_millis() as u64
++    }
++
++    fn send(&self, event: Event) -> bool {
++        self.alive() && self.events.try_send(event).is_ok()
++    }
++}
++
++pub(super) fn open(raw: &[u8]) -> Option<u32> {
++    if control(raw) && raw.contains(&0x79) {
++        return None;
++    }
++    let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
++    if id == 0
++        || !BRIDGE.get()?.send(Event {
++            id,
++            action: OPEN,
++            ..Event::default()
++        })
++    {
++        return None;
++    }
++    tracing::info!("Dimas: painel integrado aberto");
++    Some(id)
++}
++
++pub(super) fn end(menu: &mut Menu) {
++    if let Some(id) = menu.dimas.take() {
++        if let Some(link) = BRIDGE.get() {
++            let _ = link.events.try_send(Event {
++                id,
++                action: CLOSE,
++                ..Event::default()
++            });
++        }
++        tracing::info!("Dimas: painel integrado fechado");
++    }
++}
++
++pub(super) fn navigate(s: &mut State, id: u32, pressed: u32, raw: &[u8], now: Instant) {
++    let mouse = pointer::take();
++    let event = if let Some((vk, ctrl)) = key(pressed, raw) {
++        Some(Event {
++            id,
++            action: KEY,
++            x: vk,
++            y: ctrl as u32,
++            layout: overlay::dimas_layout().unwrap_or(0),
++        })
++    } else if let Some(p) = mouse {
++        if p.pressed {
++            overlay::dimas_point(p.at).map(|(x, y, layout)| Event {
++                id,
++                action: CLICK,
++                x,
++                y,
++                layout,
++            })
++        } else if p.wheel != 0 {
++            Some(Event {
++                id,
++                action: KEY,
++                x: if p.wheel < 0 { 0x26 } else { 0x28 },
++                ..Event::default()
++            })
++        } else {
++            None
++        }
++    } else {
++        None
++    };
++    if !BRIDGE
++        .get()
++        .is_some_and(|link| link.alive() && event.is_none_or(|ev| link.send(ev)))
++    {
++        tracing::warn!("Dimas: painel indisponível, liberando controles");
++        input::close(s, BACK_SOURCES, now);
++    }
++}
++
++pub(super) fn start() {
++    let Ok(session) = std::env::var("REMASTER_PANEL_SESSION") else {
++        return;
++    };
++    if session.len() != 32 || !session.bytes().all(|c| c.is_ascii_hexdigit()) {
++        return;
++    }
++    ENABLED.store(true, Ordering::Release);
++    let (events, incoming) = sync_channel(32);
++    if BRIDGE
++        .set(Link {
++            events,
++            origin: Instant::now(),
++            reply: AtomicU64::new(0),
++            in_flight: std::sync::Mutex::new(None),
++        })
++        .is_err()
++    {
++        return;
++    }
++    let Ok(worker) = std::thread::Builder::new()
++        .name("dimas-overlay".into())
++        .spawn(move || {
++            // The launcher creates a new random name on every start. Only the
++            // companion accepts this PID. Do not grant pipe impersonation.
++            let name = format!(r"\\.\pipe\DimasVodka-{session}");
++            let link = BRIDGE.get().unwrap();
++            let mut start = Instant::now();
++            while start.elapsed() < Duration::from_secs(120) {
++                const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
++                let connection = OpenOptions::new()
++                    .read(true)
++                    .write(true)
++                    .security_qos_flags(SECURITY_IDENTIFICATION)
++                    .open(&name);
++                if let Ok(mut pipe) = connection {
++                    let result = exchange(&mut pipe, &incoming, link);
++                    link.reply.store(0, Ordering::Release);
++                    drop(pipe);
++                    {
++                        // Clear the old session under the same lock as OPEN. No
++                        // queued apply/confirm can cross a connection boundary.
++                        let mut guard = crate::settings::state();
++                        if let Some(s) = guard.as_mut().filter(|s| s.menu.dimas.is_some()) {
++                            input::close(s, BACK_SOURCES, Instant::now());
++                        }
++                        while incoming.try_recv().is_ok() {}
++                    }
++                    let Err(err) = result else { return };
++                    tracing::warn!(
++                        "Dimas: painel desconectado ({:?}), menu de reserva disponível",
++                        err.kind()
++                    );
++                    start = Instant::now();
++                }
++                std::thread::sleep(Duration::from_millis(250));
++            }
++        })
++    else {
++        return;
++    };
++    // Only the dedicated IPC worker can be in a synchronous pipe call.
++    // A stalled helper must not hold it forever, even when no input arrives.
++    let _ = std::thread::Builder::new()
++        .name("dimas-pipe-timeout".into())
++        .spawn(move || {
++            let link = BRIDGE.get().unwrap();
++            while !worker.is_finished() {
++                std::thread::sleep(Duration::from_millis(750));
++                let pending = link.in_flight.lock().unwrap_or_else(|e| e.into_inner());
++                if pending.is_some_and(|start| start.elapsed() >= MAX_AGE) {
++                    // SAFETY: worker owns this thread handle until this closure
++                    // exits. The mutex prevents the worker leaving the IO block
++                    // and entering an unrelated operation during cancellation.
++                    unsafe {
++                        CancelSynchronousIo(worker.as_raw_handle());
++                    }
++                }
++            }
++        });
++}
++
++fn response(pipe: &mut impl Read, id: u32, bytes: &mut Vec<u8>) -> io::Result<Reply> {
++    let mut header = [0u8; 28];
++    pipe.read_exact(&mut header)?;
++    let [magic, echo, layout, width, height, margin, flags] =
++        std::array::from_fn(|i| u32::from_le_bytes(header[4 * i..4 * i + 4].try_into().unwrap()));
++    if magic != MAGIC || id != echo || flags > 1 {
++        return Err(io::ErrorKind::InvalidData.into());
++    }
++    if width == 0 && height == 0 {
++        return Ok(if flags == 1 {
++            Reply::Closed
++        } else {
++            Reply::Idle
++        });
++    }
++    if id == 0
++        || flags != 0
++        || layout == 0
++        || !(1..=1100).contains(&width)
++        || !(1..=1640).contains(&height)
++        || margin > 64
++    {
++        return Err(io::ErrorKind::InvalidData.into());
++    }
++    // The helper supplies opaque BGRA. Bound dimensions before allocating,
++    // and never publish a partial frame after a disconnect.
++    let len = (width * height) as usize;
++    bytes.resize(4 * len, 0);
++    pipe.read_exact(bytes)?;
++    let pixels = bytes.chunks_exact(4).map(|b| [b[2], b[1], b[0]]).collect();
++    let picture = larp_overlay::Picture {
++        width,
++        height,
++        pixels,
++        alpha: vec![255; len],
++        corner: 0,
++    };
++    Ok(Reply::Frame {
++        picture,
++        margin,
++        layout,
++    })
++}
++
++enum Reply {
++    Idle,
++    Closed,
++    Frame {
++        picture: larp_overlay::Picture,
++        margin: u32,
++        layout: u32,
++    },
++}
++
++fn current(id: u32) -> bool {
++    crate::settings::state()
++        .as_ref()
++        .is_some_and(|s| s.menu.dimas == Some(id))
++}
++
++fn exchange(
++    pipe: &mut (impl Read + Write),
++    incoming: &Receiver<Event>,
++    link: &Link,
++) -> io::Result<()> {
++    let mut id = 0;
++    let mut pixels = Vec::new();
++    let mut init = true;
++    loop {
++        let delay = if init {
++            0
++        } else if id != 0 {
++            210
++        } else {
++            900
++        };
++        let event = match incoming.recv_timeout(Duration::from_millis(delay)) {
++            Ok(ev) => ev,
++            Err(RecvTimeoutError::Disconnected) => return Ok(()),
++            Err(RecvTimeoutError::Timeout) => Event {
++                id,
++                action: TICK,
++                ..Event::default()
++            },
++        };
++        if event.action == OPEN {
++            if !current(event.id) {
++                continue;
++            }
++            id = event.id;
++        } else if event.id != id {
++            continue;
++        }
++        let closing = event.action == CLOSE || (id != 0 && !current(id));
++        let action = if closing { CLOSE } else { event.action };
++        let (w, h) = if id == 0 { (0, 0) } else { output() };
++        let mut request = [0u8; 32];
++        for (dst, val) in request.chunks_exact_mut(4).zip([
++            MAGIC,
++            id,
++            action,
++            event.x,
++            event.y,
++            event.layout,
++            w,
++            h,
++        ]) {
++            dst.copy_from_slice(&val.to_le_bytes());
++        }
++        let started = Instant::now();
++        *link.in_flight.lock().unwrap_or_else(|e| e.into_inner()) = Some(started);
++        let result = pipe
++            .write_all(&request)
++            .and_then(|_| response(pipe, id, &mut pixels));
++        *link.in_flight.lock().unwrap_or_else(|e| e.into_inner()) = None;
++        let reply = result?;
++        if started.elapsed() >= MAX_AGE {
++            return Err(io::ErrorKind::TimedOut.into());
++        }
++        link.reply.store(link.tick(), Ordering::Release);
++        if init {
++            tracing::info!("Dimas: F4, F10 e Insert conectados ao jogo");
++            init = false;
++        }
++        if closing {
++            id = 0;
++            continue;
++        }
++        if id == 0 || matches!(reply, Reply::Idle) {
++            continue;
++        }
++        // No waiting for a pipe or decoding pixels while holding the settings
++        // lock. A close or refocus between request and response wins.
++        let mut guard = crate::settings::state();
++        if let Some(s) = guard.as_mut().filter(|s| s.menu.dimas == Some(id)) {
++            match reply {
++                Reply::Frame {
++                    picture,
++                    margin,
++                    layout,
++                } => overlay::show_dimas(picture, margin, layout),
++                Reply::Closed => input::close(s, BACK_SOURCES, Instant::now()),
++                Reply::Idle => {}
++            }
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn aliases_ignore_modifiers_until_release() {
++        for vk in [0x73, 0x2d] {
++            let mut held = Shortcuts::default();
++            for modifier in [0x12, 0xa4, 0xa5, 0x10, 0x11, 0xa3, 0x5b] {
++                assert_eq!(held.aliases(&[modifier, vk]), 0);
++                assert_eq!(held.aliases(&[vk]), 0);
++                assert_eq!(held.aliases(&[]), 0);
++            }
++            assert_eq!(held.aliases(&[vk]), TOGGLE);
++            assert_eq!(held.aliases(&[vk, 0x11]), TOGGLE);
++        }
++    }
++
++    #[test]
++    fn held_edits_through_open_are_not_new_presses() {
++        let mut menu = Menu::default();
++        let keys = [0x73, 0x20, b'T', 0x24, 0x23];
++        let opening = menu_keys(&mut menu, &keys);
++        assert_eq!(opening, TOGGLE | SPACE | TRUST | HOME | END);
++        menu.open = true;
++        menu.dimas = Some(74);
++        assert_eq!(menu_keys(&mut menu, &keys[1..]) & !opening, 0);
++        assert_eq!(menu_keys(&mut menu, &[]), 0);
++    }
++
++    #[test]
++    fn commands_separate_gamepad_apply_from_trust() {
++        assert_eq!(key(BACK | CONFIRM, &[]), Some((BACK_KEY, false)));
++        assert_eq!(key(CONFIRM, &[]), Some((0x0d, false)));
++        assert_eq!(key(CONFIRM, &[0xa2]), Some((0x0d, false)));
++        assert_eq!(key(DOWN, &[0x11]), Some((0x28, false)));
++        assert_eq!(key(DOWN, &[0x11, 0x28]), Some((0x28, true)));
++        assert_eq!(key(CONFIRM, &[0xa2, 0x0d]), Some((0x0d, true)));
++        assert_eq!(key(RESET, &[]), Some((0x0d, true)));
++        assert_eq!(key(RESET, &[0x2e]), None);
++        assert_eq!(key(TRUST, &[b'T']), None);
++        assert_eq!(key(TRUST, &[0xa3, b'T']), Some((0x54, true)));
++    }
++
++    #[test]
++    fn malformed_frames_never_reach_the_overlay() {
++        fn frame(id: u32, w: u32, h: u32) -> io::Result<Reply> {
++            let mut payload: Vec<u8> = [MAGIC, id, 1, w, h, 1, 0]
++                .into_iter()
++                .flat_map(u32::to_le_bytes)
++                .collect();
++            payload.extend([9, 4, 5, 255]);
++            response(&mut payload.as_slice(), 10, &mut Vec::new())
++        }
++        assert!(matches!(frame(10, 0, 0), Ok(Reply::Idle)));
++        assert!(
++            matches!(frame(10, 1, 1), Ok(Reply::Frame { picture, .. }) if picture.pixels == [[5,4,9]])
++        );
++        for (id, w, h) in [
++            (11, 1, 1),
++            (10, 0, 1),
++            (10, 2, 1),
++            (10, u32::MAX, 2),
++            (10, 1, 1641),
++        ] {
++            assert!(frame(id, w, h).is_err());
++        }
 +    }
 +}

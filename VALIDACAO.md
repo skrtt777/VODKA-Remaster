@@ -1,4 +1,4 @@
-# Dimas Vodka 1.0.0 RC • testes e limites
+# Dimas Vodka 1.0.1 RC • testes e limites
 
 [Como começar](README.md) · [Resultados na RTX 4090](RESULTADOS.md) · [Plano da 1.0](ROADMAP.md) · [Reproduzir os testes](DESENVOLVIMENTO.md)
 
@@ -6,12 +6,47 @@ Esta é uma versão de teste. A manutenção 0.5.9 do canal principal corrige o 
 
 ## O que falta validar nesta candidata
 
-- **Mouse.** Os controles de fábrica passaram a usar o eixo vertical normal. Testes de migração, alterações manuais e reabertura passaram nos dois canais. A câmera recebeu a configuração normal e a expressão de rotação passou em 288 pares de entradas. O ensaio com controle virtual não comprovou a resposta na imagem. Confirme a pé, ao mirar e dirigindo com um mouse físico.
+- **Mouse.** A configuração inicial usa o eixo vertical normal. Migração, ajustes manuais e reabertura passaram nos dois canais e a expressão de rotação passou em 288 pares de entradas. Na candidata, com o personagem a pé, comparamos a imagem antes e depois de enviar movimentos relativos de mouse pelo Windows. Para cima a câmera mostrou mais céu. Para baixo mostrou mais rua. Com o personagem dentro de um veículo, o movimento para cima mostrou mais céu e o movimento para baixo mostrou mais chão. Ainda falta conferir a mira e a direção com mouse físico.
 - **Radeon.** Perfis de cidade, versão da imagem, sinal de memória e retomada após pressão têm testes de configuração e lógica. As propostas seguem o [teste da RX 6600](https://www.youtube.com/watch?v=_RVy6YQZEbA&t=172s) e a [referência do Radeon City](https://github.com/Motatech2009/RadeonCity/releases/tag/v0.6.0). O vídeo usa outro PC e outro gerador. Veja a [lista da AMD](https://gpuopen.com/learn/amd-fsr-sdk-2-4-rx-6000-ryzen-apus/) e a [consulta de versões do SDK](https://github.com/GPUOpen-LibrariesAndSDKs/FidelityFX-SDK/blob/main/Kits/FidelityFX/docs/getting-started/ffx-api.md). Confira os valores efetivos no resumo de cada sessão da RX 7600.
 - **Geração múltipla.** A [demonstração em outros jogos](https://www.youtube.com/watch?v=Iw34eE-bWLA&t=55s) usa arquivos adicionais e mostra uma [falha de compatibilidade](https://www.youtube.com/watch?v=Iw34eE-bWLA&t=203s). O pacote do vídeo não integra esta distribuição. Os pedidos de 3× e 4× nas RTX 30 e 40 são experimentais. Na RTX 4090 medimos 2× com o Streamline normal. Os testes automatizados incluem um pedido de 4× limitado a 2×. Uma mudança do gerador ou do perfil invalida a comparação.
 - **Estabilidade.** Os ensaios reais publicados foram feitos durante o desenvolvimento. Falta terminar a matriz de partidas longas na mesma compilação das duas placas antes de promover a candidata.
 
-## Testes da distribuição
+## Testes da distribuição 1.0.1 RC
+
+Recompilamos o motor em uma cópia limpa e conferimos os 252 arquivos do programa no pacote. A seleção do motor passou em 1.226 casos, incluindo dois testes do velocímetro. Doze testes dessa seleção exigiam execução separada ou equipamento específico. Rodamos mais sete em processos independentes com o Direct3D 12 da RTX 4090. Todos passaram, incluindo o FSR Native AA após interrupção, a recuperação de memória temporária, a leitura das listas de comandos e a integridade de grupos em 4K. Conferimos as assinaturas das três bibliotecas FidelityFX antes da execução. Permaneceram fora dessa rodada um teste de hardware AMD, dois de controle PlayStation e duas medições manuais. A chave de compatibilidade dos shaders permaneceu igual. Uma instalação atualizada pode aproveitar o cache compatível do próprio PC. Instalar a beta em outro PC ainda exige a preparação local.
+
+No painel do Windows, simulamos a identificação das RTX 3060, 4090 e 5090 e da RX 7600. Exercitamos seleção de perfil, resolução, persistência e conflito entre gravações. O F4 abriu nos dois modelos de console e com o tema de teste. Passou também por 100 ciclos curtos de abertura e fechamento e pela verificação de instalação incorreta, identificação do processo e reconexão. Esses testes usam processos locais auxiliares e ficam fora da contagem de partidas.
+
+Na simulação da migração desde a 1.0.0, o atualizador baixou 11 arquivos (cerca de 12,2 MB). Também testamos a atualização a partir da 0.9.2 e da 0.9.0 e a instalação em paralelo a partir do canal principal. As três rotas da beta preservaram os 19 arquivos pessoais usados em cada ensaio. A atualização recusou conteúdo alterado e o teste de interrupção preservou a instalação anterior. O instalador ainda não tem certificado do Windows. O painel verifica a assinatura do índice e a integridade dos arquivos da atualização.
+
+### Geração de quadros durante a partida na 1.0.1 RC
+
+Na RTX 4090, usamos **Menu + View** para abrir o painel, mudamos de aba com **RB**, reduzimos **Geração de quadros** para **Desligado** e aplicamos com **X**. Antes de aplicar, o painel avisou que a medição ainda era do ajuste anterior. Depois de fechar com **B**, reabrimos pelo teclado, ativamos **2×** e aplicamos com **Ctrl + Enter**. O motor recebeu as duas mudanças sem reiniciar.
+
+| Perfil | Atalho para reativar | Com a geração desligada | Exemplo após reativar |
+|---|---|---|---|
+| Series S, 1080p, FSR Qualidade | F10 | 8 janelas com zero extras | 273 reais + 243 extras em 5,1 s · 54,01 → 102,08 FPS |
+| Series X, 1440p, DLSS Qualidade e Reflex | F4 | 8 janelas com zero extras | 248 reais + 248 extras em 5,1 s · 49,04 → 98,09 FPS |
+
+O DLSS levou cerca de 13 s após o comando para confirmar a primeira contagem de saída. As duas primeiras janelas não informaram os extras. Ao todo, 4 das 13 janelas após a reativação ficaram sem contagem no DLSS. O painel distingue uma estimativa da medição do motor. Testamos mais 10 ciclos do F4 na partida com FSR e 5 do F10 na partida com DLSS. Aberturas e fechamentos coincidiram, com a fila de gravação concluída nas duas partidas.
+
+Esses trechos curtos, com o painel aberto e a câmera mudando, servem para conferir os comandos e os contadores. A saída é a do motor. Não medimos a frequência de exibição do monitor. A verificação da rota pesada e a da placa AMD física são independentes.
+
+### Velocímetro e direção
+
+Durante uma manobra, o velocímetro cobriu parte de uma mensagem do celular. Reservamos a faixa inferior de 20% para o mapa e as notificações. Conferimos o mostrador à direita em 1440p e à esquerda em 1080p, com o monitor de desempenho configurado para o canto inferior direito. O mostrador ficou acima do mapa. A mesma mensagem não voltou a aparecer nas capturas da repetição. O teste de posicionamento cobre os dois lados de 720p a 4K, incluindo tela ultralarga e janela pequena.
+
+Os ensaios de direção incluíram capturas e manobras no estacionamento. Em uma das passagens, outros programas consumiram cerca de 34% do processador e o trânsito variou. Essas partidas servem para conferir comandos e posição do mostrador. A comparação de FPS usa as rotas sem captura registradas em [Resultados](RESULTADOS.md).
+
+### Diagnóstico e leitura local na 1.0.1 RC
+
+**Meu PC → Ler resumos** abre uma página do programa no navegador. O jogador escolhe quais arquivos quer conferir. A leitura e a comparação ocorrem em memória. A caixa opcional de hardware controla o conteúdo da exportação e começa desmarcada. O painel explica a etapa de compartilhamento manual e, depois de salvar, informa que o arquivo ficou no PC.
+
+O teste do leitor usou resumos locais gerados pelo painel, inclusive da 1.0.0, e um JSON de estabilidade. Conferimos arrastar e soltar, escolher vários arquivos, comparar a simulação e a placa física, abrir os detalhes, retirar um arquivo e limpar a lista. Repetimos a verificação no Microsoft Edge com a rede indisponível, em larguras de 320, 410, 768 e 1.156 pixels, nos temas claro e escuro. Não houve requisições externas. Testes separados cobrem os formatos dos três perfis, o TXT da versão principal, dados de hardware opcionais e a rejeição de arquivos grandes, incompatíveis, com chaves repetidas ou conteúdo inválido.
+
+Os arquivos recebidos de outros jogadores são declarações locais. Não há autenticação de origem nem identificação individual. Confira com quem enviou o perfil, a placa e o percurso. Exportar várias vezes a mesma partida não constitui testes independentes.
+
+## Testes da distribuição 1.0.0 RC
 
 A candidata foi recompilada em uma cópia limpa com o patch aplicado e possui 251 arquivos de programa. Os testes selecionados do motor passaram em 827 casos. O F4 passou nos dois perfis de console, no tema personalizado e em 12 ciclos curtos com processo local de teste. Esses ciclos verificam o painel e não contam como partidas. Na simulação da atualização da 0.9.2 para a 1.0.0 RC, 20 arquivos mudaram, totalizando 12.139.853 bytes. A rota desde a 0.9.0 também passou. Cada rota preservou 19 arquivos pessoais artificiais.
 
@@ -25,12 +60,19 @@ No canal principal, o teste online da 0.5.7 para a 0.5.8 baixou 13.745 bytes em 
 
 ## Primeiro teste na Radeon RX 7600
 
+Para a meta nativa, escolha **Guia → Testar nativo**. O perfil pede Series S e FSR Native AA a 1080p, sem mods nem geração. Em **Perfis**, confira se **FSR Native AA no Series S** está em **Permitir 1080p nativo**. É um teste experimental. Confirme em **F4 → Vídeo → Resolução** e depois em **Meu PC → Detalhes** se a cena e a saída ficaram em 1920 × 1080. Se houver pressão de memória ou falha, volte ao perfil Recomendado e guarde o resumo dessa tentativa antes da próxima partida.
+
+Para começar a jogar com o gerador, use **Guia → Cidade com FG 2× → Jogar campanha**. Confira **F4 → AMD → Geração de quadros** com a partida em primeiro plano. Se quiser comparar os perfis e enviar o resultado, faça o roteiro a seguir.
+
 1. Abra **Dimas Vodka Beta**. Em **Guia**, veja se a placa aparece como RX 7600. Clique em **Usar recomendado** e em **Jogar campanha**. Comece no perfil S, a 1080p, com FSR Qualidade, limite de 40 FPS e sem geração.
 2. Aguarde a preparação da imagem. A contagem de shaders pode iniciar outra etapa quando a campanha carregar. Na tela de seleção do jogador local, use **Enter** ou **A** com os comandos padrão.
 3. Saia do jogo normalmente e abra o painel. Em **Perfis**, escolha **01 Teste comum**. Clique em **Jogar campanha**. Aguarde a fila terminar. Percorra um trajeto por pelo menos dois minutos. Durante a medição, mantenha a janela do jogo em primeiro plano. Feche o F4. Evite abrir menus.
 4. Faça o mesmo em **02 Teste de qualidade** e em **03 Teste com FG**, um por vez. Volte ao mesmo local, horário e clima. Esses testes preparam as opções de partida. Deixe o limite de FPS, o registro de tempos e os demais ajustes como o painel selecionar.
 5. Abra **Meu PC** e confira os três resultados. **Ver prévia** mostra o conteúdo. **Exportar resumo** salva um JSON local. Por padrão ficam de fora o modelo do processador, a memória e os dados do monitor. Use a caixa opcional para incluí-los. Revise o arquivo antes de compartilhar. O programa não envia o relatório.
+6. Para conferir arquivos recebidos, abra **Meu PC → Ler resumos**. Compare o perfil e a resolução antes de avaliar a diferença. Os resumos da versão principal 0.5.9 são exibidos em outra seção porque medem apenas os FPS de base com outro critério.
 6. Se o jogo não iniciar, use **Guia → Modo seguro**. Se o problema só ocorre com mods, experimente **Jogar uma vez sem mods**. Mantenha uma cópia independente do progresso antes de testar mods que alteram a campanha.
+
+Para isolar o gerador, use **Cidade com FG 2×** nas duas partidas. Depois de selecionar o perfil, em **Perfis → Cadência da geração FSR 2×**, escolha **Padrão** na primeira e **Recuperar quadros** na segunda. Não altere resolução, limite, gerador ou mods durante o trajeto. Compare o total de trechos, as duas barras e a resposta da câmera ao virar e frear. Aumentar a frequência de saída pode adiar a imagem real que carrega o comando. Registre se aparecerem rastros no HUD. Para comparar a ocorrência de quadros acima de 33,33 ms, grave os intervalos nas duas partidas.
 
 Não mande pastas do jogo, configurações completas, dumps ou saves para uma discussão pública. Ao relatar um problema, informe a versão, o perfil, quando aconteceu e como repetir.
 
@@ -85,9 +127,14 @@ A linha **Carga alta** precisa de pelo menos cinco janelas de campanha em primei
 | Leitura | Como interpretar |
 |---|---|
 | Carga alta | Mediana dos FPS de base no quinto das janelas com mais chamadas de desenho por quadro, arredondado para cima. Essa contagem indica trabalho de desenho, sem contar diretamente os objetos visíveis. |
-| Pior trecho | Menor média de FPS de base entre todas as janelas usadas nessa análise. |
+| 30 FPS reais | Quantas janelas chegaram a 30 FPS de base. O cálculo usa a quantidade de quadros e o tempo do lote antes de arredondar a taxa. |
+| 30 reais e 60 de saída | Quantas atingiram simultaneamente 30 FPS de base e 60 FPS apresentados pelo motor. Uma saída sem leitura fica no total e não soma um acerto. Uma saída nativa de 60 também conta. Confira a geração em **Detalhes**. |
+| Acima de 33,33 ms | Quantidade de intervalos de base maiores que 33.333 microssegundos. Disponível quando o arquivo de intervalos está completo. As barras usam médias de cada trecho e podem ficar cheias mesmo com quadros lentos. |
+| Pior trecho | Menor média de FPS de base entre todas as janelas usadas nessa análise. Aponte para o valor para ver o uso de CPU dessa janela. Em **Detalhes**, compare o uso do jogo, de outros programas e a fila de compilação no mesmo trecho. Os percentuais não identificam programas específicos. |
 | 1% low | Média dos tempos do 1% de intervalos de base mais lentos, convertida em FPS. A conta usa pelo menos 100 intervalos e arredonda o tamanho do grupo para cima. Um traço indica ausência de dados suficientes ou completos. |
 | Maior intervalo | Duração em milissegundos do pior intervalo de base dessas janelas. Não inclui o tempo de carregamento inicial. |
+
+Com o gerador ligado, o motor pode contar uma apresentação real a mais ou a menos na borda do trecho. Aceitamos uma diferença de até duas apresentações entre os contadores. A taxa de saída vem do apresentador. Sem dados coerentes, o painel descarta a leitura da saída. Se os contadores de base não conferem, as barras ficam ocultas.
 
 Os resultados dos três perfis e as estimativas continuam seguindo o critério de calibração mais restrito. Para comparar partidas, mantenha a rota, o horário, o clima e o perfil. Confira se o percentual de **Outros** foi parecido. Quedas concentradas em uma esquina podem aparecer no **1% low** mesmo quando a mediana quase não muda.
 

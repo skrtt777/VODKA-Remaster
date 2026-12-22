@@ -199,6 +199,8 @@ function Update-Forecast {
     $cfg.console=Get-ConsoleChoice
     $cfg.engine=[string]($engine.SelectedIndex+1)
     $cfg.pipelineMode=$win.FindName('PipelineMode').SelectedIndex
+    $cfg.fsrPacing=$win.FindName('FsrPacing').SelectedIndex
+    $cfg.fsrNativeS=[int]($cfg.console -ceq 'series-s' -and $win.FindName('FsrNativeS').SelectedIndex -eq 1)
     $cfg.fsrVersion=if($sc -in 6,7,8,9,12,13){$win.FindName('FsrVersion').SelectedIndex}else{0}
     $cfg.cardMiB=$cardMiB[$win.FindName('CardBudget').SelectedIndex]
     $cfg.streamMiB=$streamMiB[$win.FindName('StreamBudget').SelectedIndex]
@@ -242,6 +244,10 @@ function Update-Forecast {
         $prediction.note=if($cfg.frame_generator -eq 'default'){'Tenta DLSS-G e depois FSR. Confira o gerador em Meu PC.'}else{'DLSS-G experimental. Sem suporte, o jogo segue sem geração.'}
         $prediction.why=$prediction.note
     }
+    if(!$reason -and $script:scenario -in 'sim3060','sim3060fg'){
+        $prediction.note='Simulação de VRAM   ·   FPS estimados para este PC'
+        $prediction.why="O motor usará o menor orçamento entre 12 GiB e o permitido pelo Windows. A GPU e o driver continuam os deste PC. A previsão e as medições são da $($ui.pc.GPU). O teste não reproduz a velocidade de outra placa. "+$prediction.why
+    }
     $win.FindName('GenLabel').Text=if($prediction.genLabel){$prediction.genLabel}else{'FG teórico'}
     $win.FindName('WithFG').ToolTip=$prediction.why
     $win.FindName('Real').Text=$prediction.real
@@ -256,7 +262,11 @@ $debounce.Interval=[timespan]::FromMilliseconds(145)
 $debounce.Add_Tick({$debounce.Stop();Update-Forecast})
 function Request-Forecast {
     $win.FindName('Save').Content='Salvar'
-    if(!$ui.settingProfile -and !$Estabilidade){$script:scenario='custom'}
+    if(!$ui.settingProfile -and !$Estabilidade){
+        $wasSim=$script:scenario -in 'sim3060','sim3060fg'
+        $script:scenario='custom'
+        if($wasSim){Update-OutputHint}
+    }
     $debounce.Stop();$debounce.Start()
 }
 function Format-Reading($value){
@@ -284,7 +294,8 @@ function Get-VideoAdvice($session){
     return 'Feche outros aplicativos que usam a placa e repita o teste.'
 }
 function Show-VideoMemory($session){
-    $memory=$session.memoriaDeVideo
+    $capped=$session.limiteConfirmadoMiB -gt 0 -and $session.memoriaDoMotor.amostras -gt 0
+    $memory=if($capped){$session.memoriaDoMotor}else{$session.memoriaDeVideo}
     $view=$win.FindName('VideoMemory')
     $hasReading=$memory -and $memory.amostras -gt 0
     $view.Visibility=if($hasReading){'Visible'}else{'Collapsed'}
@@ -302,18 +313,59 @@ function Show-VideoMemory($session){
     $tip.Foreground=if($warning){$accent}else{'#C8C1D8'}
     $tip.Text=if($memory.acimaDoLimite){
         "O jogo passou do orçamento em até $(-$memory.menorFolgaMiB) MiB. $(Get-VideoAdvice $session)"
+    }elseif($capped){
+        "Margem mínima de $($memory.menorFolgaMiB) MiB."
     }elseif($warning){
         "Margem mínima de $($memory.menorFolgaMiB) MiB. Se houver travadas, feche outros aplicativos que usam a placa e repita o teste."
     }else{
         "Margem mínima de $(Format-Reading ($memory.menorFolgaMiB/1024)) GiB no orçamento do Windows durante a campanha."
+    }
+    if($capped){
+        $limit=Format-Reading ($session.limiteConfirmadoMiB/1024)
+        $tip.Text="Teto de $limit GiB no motor. Vale o menor valor entre o teto e o Windows. "+$tip.Text
+    }elseif($session.limiteVramMiB -or $session.cenario -in 'sim3060','sim3060fg'){
+        $tip.Text='Teto sem confirmação. A barra mostra o orçamento do Windows.'
     }
 }
 function Show-HeavyLoad($load){
     $view=$win.FindName('HeavyView')
     if(!$load){$view.Visibility='Collapsed';return}
     $view.Visibility='Visible'
+    $goals=$win.FindName('HeavyGoals')
+    $goals.Visibility='Collapsed'
+    if($load.meta3060 -and $load.janelas -gt 0){
+        $t=$load.meta3060
+        $nativeView=$null -ne $t.base60 -and ($t.semAmpliacaoEsemGeracao+[int]$t.pedidosAA) -eq $load.janelas
+        $one=if($nativeView){$t.base60}else{$t.base30}
+        $two=if($nativeView){$t.nativos60}else{$t.base30Saida60}
+        $win.FindName('HeavyBaseLabel').Text=if($nativeView){'60 FPS reais'}else{'30 FPS reais'}
+        $win.FindName('HeavyBothLabel').Text=if($nativeView){'60 FPS nativos'}else{'30 reais e 60 de saída'}
+        $win.FindName('HeavyBaseCount').Text="$one/$($load.janelas)"
+        $win.FindName('HeavyBothCount').Text=if($nativeView -and !$t.escalaNativa){'—'}else{"$two/$($load.janelas)"}
+        $win.FindName('HeavyBaseBar').RenderTransform.ScaleX=$one/[double]$load.janelas
+        $win.FindName('HeavyBothBar').RenderTransform.ScaleX=$two/[double]$load.janelas
+        $notes=@(
+            'Trechos de 5 s'
+            if($nativeView){
+                if($t.foraDaResolucaoAlvo){"$($t.foraDaResolucaoAlvo) em outra resolução"}
+                elseif($t.escalaNativa){"100% em $($t.escalaNativa)/$($load.janelas)   ·   $($t.resolucaoNativa)"}
+                elseif($t.imagemMedida){"Cena e saída   $($t.imagemMedida)"}
+                else{'Escala 100% sem confirmação'}
+            }elseif($null -ne $t.base60){"60 FPS reais em $($t.base60)/$($load.janelas)"}
+            if($t.comSaida -lt $load.janelas){"$($load.janelas-$t.comSaida) sem leitura de saída"}
+            if($null -ne $t.acimaDe16ms){"$($t.acimaDe16ms) intervalos acima de 16,67 ms"}
+            elseif($null -ne $load.acimaDe33ms){"$($load.acimaDe33ms) quadros acima de 33,33 ms"}
+        )
+        $win.FindName('HeavyGoal').Text=$notes -join '   ·   '
+        $goals.Visibility='Visible'
+    }
     $win.FindName('HeavyDense').Text="$(Format-Reading $load.fpsBaseDensos) FPS"
-    $win.FindName('HeavyWorst').Text="$(Format-Reading $load.fpsBaseMinimo) FPS"
+    $worstLabel=$win.FindName('HeavyWorst')
+    $worstLabel.Text="$(Format-Reading $load.fpsBaseMinimo) FPS"
+    $cpu=$load.cargaDoPiorTrecho.cpu
+    $worstLabel.ToolTip=if($cpu){
+        "CPU no pior trecho   $(Format-Reading $cpu.total)%   ·   Jogo $(Format-Reading $cpu.jogo)%   ·   Outros $(Format-Reading $cpu.outros)%"
+    }else{$null}
     $win.FindName('HeavySlow').Text=if($load.fpsUmPorCento){"$(Format-Reading $load.fpsUmPorCento) FPS"}else{'—'}
     $detail=if($load.janelasEmCompilacao -or $load.janelasComDescartes){
         "$($load.janelasEmCompilacao) trechos com compilação   ·   $($load.janelasComDescartes) com descartes"
@@ -342,10 +394,14 @@ function Show-SessionOverview($info){
     $g=$info.ultimaEmJogo
     $model=switch($info.console){'series-s'{'Series S'}'series-x'{'Series X'}default{'Console indefinido'}}
     $scale=if($g.scale_req -eq 'off'){'Padrão do jogo'}else{Format-GraphicsState $g.scale}
+    if($g.aa_req -eq 'on' -and $g.size_source -eq 'paired' -and $g.render -and $g.render -ceq $g.output -and $g.fallback -eq 'no'){
+        if($g.scale -eq 'dlss'){$scale='DLAA'}elseif($g.scale -eq 'fsr'){$scale='FSR AA'}
+    }
     $inactive=Format-InactiveGeneration $info
     $fg=if($info.janelasComGeracao){"FG confirmado em $($info.janelasComGeracao)/$($info.janelas) amostras"}elseif($info.solicitado.frame_generation -eq 'off'){'FG desligado'}elseif($inactive){'FG indisponível'}else{'FG sem confirmação'}
     $win.FindName('SessionLine').Text="$model   ·   $($info.resolucao)   ·   $scale`n$(Format-Reading $info.duracaoSegundos) s de jogo   ·   $fg"
     $warnings=@(
+        if($info.cenario -in 'sim3060','sim3060fg'){"Simulação de 12 GB. FPS medidos na $($info.gpu)."}
         if($info.encerramento -eq 'gravacao'){'Falha com os saves. Preserve uma cópia em Perfis antes de jogar.'}
         elseif($info.encerramento -eq 'erro'){'O motor registrou uma falha. Confira os detalhes ou use Modo seguro.'}
         elseif(!$info.encerramentoConfirmado){'Saída ainda sem confirmação. Confira os detalhes.'}
@@ -411,6 +467,7 @@ function Show-Hardware($hw){
     $win.FindName('TestsTitle').Text="Testes desta placa   $($hw.Tests.Count)/3"
     $win.FindName('TestResults').Text=Format-TestResults $hw.Tests
     Show-SessionOverview $hw.Summary
+    $win.FindName('ShareNote').Text='A caixa só acrescenta dados ao arquivo. Para compartilhar, exporte o resumo e envie pelo canal que preferir.'
     $win.FindName('ExportReport').IsEnabled=[bool]$hw.Summary
     $win.FindName('PreviewReport').IsEnabled=[bool]$hw.Summary
     $win.FindName('ReportPC').IsEnabled=($hw.Summary -and $hw.GPU -and $hw.Summary.gpu -eq $hw.GPU -and $hw.Summary.driver -eq $hw.Driver)
@@ -516,6 +573,16 @@ $win.FindName('ExportRuns').Add_Click({
         }
     }catch{[void][Windows.MessageBox]::Show($win,'Não foi possível salvar. Escolha uma pasta em que você possa gravar.','Dimas Vodka')}
 })
+function Open-LocalReportReader([string]$base) {
+    $page=Get-LocalPath $base 'Ler-resumos.html'
+    if(![IO.File]::Exists($page)){throw 'Leitor indisponível'}
+    # Apenas a página do programa. Nenhum caminho de resumo é passado ao navegador.
+    Start-Process -FilePath $page -ErrorAction Stop
+}
+$win.FindName('ReadReports').Add_Click({
+    try{Open-LocalReportReader $PSScriptRoot}
+    catch{[void][Windows.MessageBox]::Show($win,'Abra Ler-resumos.html na pasta do Dimas Vodka com seu navegador. Se o arquivo não estiver lá, reinstale a beta.','Dimas Vodka')}
+})
 $win.FindName('ExportReport').Add_Click({
     try{
         $summary=$ui.pc.Summary
@@ -525,6 +592,7 @@ $win.FindName('ExportReport').Add_Click({
         $picker.FileName='Dimas-Vodka-desempenho.json'
         if($picker.ShowDialog($win)){
             Export-SessionSummary $summary $picker.FileName -Machine $machine
+            $win.FindName('ShareNote').Text='Resumo salvo neste PC. Para compartilhar, envie o arquivo salvo em particular. Nenhum dado foi enviado pelo painel.'
         }
     }catch{[void][Windows.MessageBox]::Show($win,$_.Exception.Message,'Dimas Vodka')}
 })
@@ -555,7 +623,7 @@ $filterDelay.Add_Tick({$filterDelay.Stop();if($ui.stage -eq 'Advanced'){Show-Opt
 $search.Add_TextChanged({$filterDelay.Stop();$filterDelay.Start()})
 $win.Add_Closed({$filterDelay.Stop()})
 $win.FindName('Reset').Add_Click({Read-Advanced;Read-Extras;Open-Page $ui.stage;Request-Forecast})
-foreach($id in 'Resolution','Frames','Scale','Generation','Engine','Display','Brand','CardBudget','StreamBudget','PipelineMode','FsrVersion'){$win.FindName($id).Add_SelectionChanged({Request-Forecast})}
+foreach($id in 'Resolution','Frames','Scale','Generation','Engine','Display','Brand','CardBudget','StreamBudget','PipelineMode','FsrVersion','FsrPacing','FsrNativeS'){$win.FindName($id).Add_SelectionChanged({Request-Forecast})}
 foreach($id in 'SeriesS','SeriesX','SkipMods','Record','AntiLag'){$win.FindName($id).Add_Click({Request-Forecast})}
 if($inGame){$win.FindName('Save').IsEnabled=$false}
 if($Teste){

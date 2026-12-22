@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'none'; img-src 'none'; font-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; object-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'">
+<title>Resumos de desempenho · Dimas Vodka</title>
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#0e101a;--fg:#f5f6ff;--muted:#bac1d8;--line:#33394b;--panel:#191e2d;--well:#111624;
+  --first:#58ede4;--second:#ff86bb;--warning:#ffd48c;--error:#ff9f97;--ink:#091d22;
+}
+@media(prefers-color-scheme:light){
+  :root{color-scheme:light;--bg:#eff2f6;--fg:#182038;--muted:#495573;--line:#c9d2df;--panel:#fff;
+  --well:#f3f5fa;--first:#006b69;--second:#ae1761;--warning:#805000;--error:#ae2434;--ink:#fff}
+}
+*{box-sizing:border-box}
+body{margin:0;color:var(--fg);background:var(--bg);font:16px/1.5 "Segoe UI",system-ui,sans-serif;overflow-wrap:anywhere}
+body::before{content:"";display:block;height:4px;background:linear-gradient(90deg,var(--second),#8466e4,var(--first))}
+main{margin:0 auto;max-width:1192px;padding:32px clamp(14px,4vw,48px) 48px}
+header,.actions,.intro,.key,.rowheader,.stats,.rowtitle{display:flex;align-items:center;flex-wrap:wrap;gap:10px 16px}
+header,.intro,.rowheader{justify-content:space-between}
+header{margin-bottom:32px}
+.brand{font-size:14px;font-weight:800;letter-spacing:.12em;display:flex;gap:10px;align-items:center}
+.brand svg{width:32px;fill:none;stroke:var(--second);stroke-width:2.5;stroke-linejoin:round}
+.private{font-size:14px;color:var(--muted)}
+.private::before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--first);margin-right:8px}
+h1,h2,h3,p,dl,dd{margin:0}
+h1{font-size:clamp(27px,4vw,40px);line-height:1.16;letter-spacing:-.035em;font-weight:690}
+h2{font-size:21px;line-height:1.28;letter-spacing:-.02em}
+h3{font-size:18px;font-weight:640;line-height:1.3}
+p{color:var(--muted);max-width:78ch}
+.intro p{margin-top:6px}
+button{font:inherit;font-size:15px;font-weight:630;border:1px solid var(--line);border-radius:9px;background:var(--panel);color:var(--fg);padding:9px 16px;min-height:44px}
+.action{background:var(--first);color:var(--ink);border-color:transparent}
+button:hover,summary:hover{filter:brightness(1.13);text-decoration:underline;text-underline-offset:3px}
+button:disabled{opacity:.65}
+:focus-visible{outline:3px solid var(--second);outline-offset:4px}
+#drop{padding:clamp(26px,5vw,54px) 18px;border:2px dashed var(--line);border-radius:16px;margin-top:24px;background:var(--well);text-align:center}
+#drop p{margin:6px auto 0}
+#drop svg{width:62px;stroke:var(--first);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;margin-bottom:13px}
+#drop .action{margin:21px 0 8px}
+#drop .hint{font-size:13px}
+body.drag #drop,body.drag main{outline:3px solid var(--first);outline-offset:-3px}
+.guide{margin:24px 0 0;background:var(--panel);padding:21px 24px;border-radius:14px}
+.guide ol{margin:12px 0 0;padding-left:22px}
+li{margin-top:7px;color:var(--muted);padding-left:4px}
+li::marker{font-weight:650;color:var(--first)}
+strong,b{font-weight:650;color:var(--fg)}
+#status,#issues{font-size:14px;padding-top:10px}
+#issues{color:var(--error)}
+#status:empty,#issues:empty{display:none}
+.note{font-size:14px;line-height:1.5}
+.muted,dt,.hint,.caption{color:var(--muted)}
+.hint,dt,.caption{font-size:14px}
+.caption{margin-top:4px}
+.caption+.caption{margin-top:2px}
+.key{font-size:14px;color:var(--muted);margin-top:22px}
+.key span::before{content:"";display:inline-block;background:var(--first);width:13px;height:9px;margin-right:7px;border-radius:2px}
+.key span+span::before{background:var(--second)}
+.group{margin-top:28px}
+.group>p{margin-top:4px;font-size:14px}
+article{margin:12px 0;border:1px solid var(--line);border-radius:14px;background:var(--panel);padding:18px 21px;font-variant-numeric:tabular-nums}
+.index{font-weight:700;letter-spacing:.04em;font-size:13px;color:var(--first)}
+.rowtitle{min-width:0;flex:1;gap:6px 12px}
+.rowtitle h3{min-width:0}
+.rowheader button{font-size:14px;padding:4px 9px;border:0;color:var(--muted);text-decoration:underline}
+.profile{color:var(--fg);font-size:15px;font-weight:600}
+.bodygrid{display:grid;grid-template-columns:minmax(240px,1.03fr) minmax(0,1fr);gap:16px 28px;align-items:center;margin-top:15px}
+.bar{display:grid;grid-template-columns:66px minmax(32px,1fr) 74px;gap:9px;align-items:center;font-size:14px;margin:5px 0}
+.bar b{font-size:18px;text-align:right}
+.bar .track{background:color-mix(in srgb,var(--muted) 15%,transparent);height:10px;border-radius:4px;overflow:hidden}
+.fill{height:100%;background:var(--first);border-radius:4px}
+.output .fill{background:var(--second)}
+.bar:first-child b{color:var(--first)}
+.output b{color:var(--second)}
+.stats{gap:12px 20px;justify-content:space-between}
+.stats>div{min-width:83px}
+.stats dd{font-weight:630;font-size:17px}
+.warn{color:var(--warning);font-size:14px;margin:9px 0 0}
+summary{font-weight:600;min-height:36px;line-height:1.35;padding:9px 0}
+.more{font-size:14px;border-top:1px solid var(--line);margin-top:14px}
+.more dl{display:grid;grid-template-columns:minmax(132px,26%) 1fr;gap:6px 14px;padding:8px 0}
+.more dd{min-width:0;color:var(--fg)}
+.more dt{font-size:inherit}
+footer{border-top:1px solid var(--line);margin-top:28px;padding-top:15px;font-size:14px;color:var(--muted)}
+[hidden]{display:none!important}
+@media(max-width:785px){
+  .bodygrid{grid-template-columns:1fr}
+  .stats{justify-content:start;gap:10px 24px}
+  article,.guide{padding:14px}
+}
+@media(max-width:500px){
+  body{font-size:15px}
+  main{padding-top:18px}
+  header{margin-bottom:20px;gap:4px}
+  h2{font-size:19px}
+  .more dl{grid-template-columns:1fr;gap:0}
+  .more dd{padding-bottom:9px}
+  .stats{display:grid;grid-template-columns:1fr 1fr;gap:9px 6px}
+  .rowtitle{align-items:start;display:block}
+  .rowtitle h3{margin-top:4px}
+  .bar{grid-template-columns:51px minmax(24px,1fr) 69px;gap:7px}
+  summary{padding:12px 0}
+  .rowheader{align-items:start;gap:4px}
+  .actions{gap:8px}
+}
+@media print{
+  body{--bg:white;--panel:white;--well:white;--fg:black;--muted:#343434;--first:#006b69;--second:#8a1456;--warning:#673800}
+  article{break-inside:avoid}
+  button,#drop,.guide,.hint,#status,#issues{display:none}
+}
+</style>
+</head>
+<body>
+<main>
+ <header>
+  <div class="brand"><svg viewBox="0 0 32 28" aria-hidden="true"><path d="M2 3h15a11 11 0 0 1 0 22H6l7-7h4a4 4 0 0 0 0-8H9z"/><path d="m4 20 6-6"/></svg>DIMAS VODKA</div>
+  <div class="private">Leitura local · sem envio de dados</div>
+ </header>
+ <div class="intro">
+  <div><h1>Resumos de desempenho</h1><p id="lead">Compare os testes que seus amigos enviaram.</p></div>
+  <div class="actions" id="actions" hidden>
+   <button class="action" id="more" type="button">Adicionar arquivos</button>
+   <button type="button" id="clear">Limpar</button>
+  </div>
+ </div>
+ <input id="files" type="file" multiple accept=".json,.txt" hidden>
+ <section id="drop" aria-labelledby="invitation">
+  <svg viewBox="0 0 64 54" aria-hidden="true"><path d="M6 42V15c0-3 1-5 5-5h14l6 6h21a5 5 0 0 1 5 5v21c0 2-2 4-5 4H11c-3 0-5-2-5-4Z"/><path d="M15 32h8l4-7 6 13 5-9 3 3h7"/></svg>
+  <h2 id="invitation">Arraste os resumos para cá</h2>
+  <p>Você pode abrir vários arquivos juntos, mesmo que tenham o mesmo nome.</p>
+  <button type="button" class="action" id="pick">Escolher arquivos</button>
+  <p class="hint">JSON da beta ou TXT do Resumo.cmd · até 512 KiB por arquivo</p>
+ </section>
+ <p id="status" role="status" aria-live="polite"></p>
+ <div id="issues" role="alert"></div>
+ <section id="content" hidden>
+  <div class="key"><span>FPS reais</span><span>FPS de saída do motor</span></div>
+  <div id="reports"></div>
+  <details class="guide"><summary>Como ler as medidas</summary>
+   <p>Os FPS e o P99 da beta são medianas de janelas válidas. O P99 mostra o tempo abaixo do qual ficaram 99% dos intervalos de cada janela. Quanto menor, melhor. A saída inclui quadros extras quando o motor consegue medi-los. O traço indica informação ausente.</p>
+   <p>Compare a mesma cena, resolução e perfil. Uma simulação de VRAM ajusta o orçamento de memória. Os FPS continuam a ser medidos na placa instalada. A leitura da última partida pode aparecer também no histórico dos testes 01 a 03. O leitor mantém as seções separadas e não calcula uma média entre arquivos.</p>
+  </details>
+ </section>
+ <section id="how" class="guide">
+  <h2>Como pedir um resumo</h2>
+  <ol>
+   <li>Na beta, após sair do jogo, abra <strong>Meu PC → Ver prévia</strong>. Marcar a caixa de hardware só muda o conteúdo do arquivo.</li>
+   <li>Clique em <strong>Exportar resumo</strong>. Salve <strong>Dimas-Vodka-desempenho.json</strong> e envie esse arquivo em particular.</li>
+   <li>Na versão 0.5.9, abra <strong>Resumo.cmd</strong> na pasta do programa e envie só o <strong>Resumo-…txt</strong> gerado ali.</li>
+  </ol>
+ </section>
+ <footer>Os arquivos ficam no seu computador. O leitor não salva cópias e descarta a lista ao fechar ou recarregar a página.</footer>
+</main>
+<script>
+"use strict";
+// Campos permitidos. Dados de um relatório nunca viram código, caminhos ou marcação.
+const maxBytes = 512 * 1024;
+const dash = "—";
+const fmt = (n, max = 2) => n == null ? dash : n.toLocaleString("pt-BR", {maximumFractionDigits:max});
+const unit = (n, suffix) => n == null ? dash : fmt(n) + suffix;
+const isRecord = x => x !== null && typeof x === "object" && !Array.isArray(x);
+const options = x => isRecord(x) ? x : {};
+const choice = (x, set) => typeof x === "string" && Object.hasOwn(set, x) ? set[x] : null;
+const clean = (x, pattern) => typeof x === "string" && x.length <= 125 && pattern.test(x) ? x : null;
+const val = (x, max = 10000, min = 0) => Number.isFinite(x) && min <= x && x <= max ? x : null;
+const count = (x, max = 1e9) => Number.isSafeInteger(x) ? val(x, max) : null;
+const rate = x => val(x, 10000, 0.001);
+const size = x => clean(x, /^[1-9]\d{2,4}x[1-9]\d{2,4}$/)?.replace("x"," × ") ?? null;
+const engine = x => choice(x, {dlss:"DLSS",fsr:"FSR",xess:"XeSS",off:"Desligado"});
+const scale = x => choice(x, {native:"Nativo",quality:"Qualidade",balanced:"Equilibrado",performance:"Desempenho","ultra performance":"Ultra desempenho","ultra quality":"Ultra qualidade"});
+const tests = {base:"01 · Comum",quality:"02 · Qualidade",fg:"03 · Geração 2×"};
+const groups = {
+  session:"Última partida",base:tests.base,quality:tests.quality,fg:tests.fg,
+  stable:"Estabilidade",legacy:"Resumo da versão principal"
+};
+const labels = {
+  native:"Teste nativo",sim3060:"Simulação RTX 3060 · DLAA",sim3060fg:"Simulação RTX 3060 · DLSS + FSR 2×",
+  city:"Cidade",citydetail:"Cidade detalhada",cityfg:"Cidade com FG",safe:"Modo seguro",
+  custom:"Personalizado",recommended:"Recomendado",night:"Noite",road:"Estrada",base:tests.base,quality:tests.quality,fg:tests.fg
+};
+const merge = (...args) => args.filter(x=>x!=null && x!=="").join("  ·  ");
+function requireValue(ok, msg = "Conteúdo incompatível. Use o resumo original do Dimas Vodka.") {
+  if (!ok) throw new ReaderError(msg);
+}
+class ReaderError extends Error {}
+function parseJSON(s) {
+  const d = JSON.parse(s);
+  // Rejeita nomes repetidos, inclusive se um usa escapes. Não imprime o texto recebido.
+  const stack = [];
+  const tokens = /"(?:[^"\\]|\\.)*"\s*:?|[\[\]{}]/g;
+  for (const [token] of s.matchAll(tokens)) {
+    if (token === "{" || token === "[") {
+      stack.push(new Set());
+      requireValue(stack.length <= 32);
+    } else if (token === "}" || token === "]") stack.pop();
+    else if (token.endsWith(":")) {
+      const name = JSON.parse(token.slice(0,-1));
+      const keys = stack[stack.length - 1];
+      requireValue(keys && !keys.has(name), "O JSON repete uma chave. Exporte o resumo de novo.");
+      keys.add(name);
+    }
+  }
+  return d;
+}
+function addInfo(row, label, value) {
+  if (value != null && value !== "" && value !== dash) row.details.push([label,String(value)]);
+}
+function baseInfo(d, group) {
+  const version = clean(d.versao,/^\d{1,4}\.\d{1,4}\.\d{1,4}$/);
+  const gpu = clean(d.gpu,/^(?:NVIDIA|AMD|Intel)[a-zA-Z0-9 .()_-]{1,82}$/);
+  const driver = clean(d.driver,/^[0-9]{1,8}(?:\.[0-9]{1,8}){1,4}$/);
+  requireValue(version && gpu && driver, "Confira versão, placa e driver. Use um resumo exportado pelo painel.");
+  return {group,version,gpu,driver,details:[],warnings:[],base:null,output:null,stats:[]};
+}
+function hardware(row,d) {
+  const pc = options(d.pcAtual);
+  addInfo(row,"Processador",clean(pc.processador,/^(?:Intel|AMD|Qualcomm)[a-zA-Z0-9 ®™().@_+-]{2,100}$/));
+  const specs = [];
+  if (val(pc.nucleos,512,1)) specs.push(fmt(pc.nucleos)+" núcleos");
+  if (val(pc.threads,1024,1)) specs.push(fmt(pc.threads)+" threads");
+  if (val(pc.ramGiB,8192,0.1)) specs.push(fmt(pc.ramGiB)+" GiB de RAM");
+  if (val(pc.vramGiB,1024,0.1)) specs.push(fmt(pc.vramGiB)+" GiB de VRAM");
+  if (val(pc.monitorHz,2000,1)) specs.push(fmt(pc.monitorHz)+" Hz");
+  if (val(pc.buildWindows,999999,1)) specs.push("Windows build "+pc.buildWindows);
+  addInfo(row,"PC ao exportar",merge(...specs));
+}
+function loadInfo(row, d) {
+  const cpu = options(d.usoDeCPU);
+  const game = val(cpu.jogo,100), other = val(cpu.outros,100);
+  if (game!=null && other!=null) addInfo(row,"CPU",fmt(game)+"% no jogo · "+fmt(other)+"% em outros programas");
+  for (const [key, label] of [["memoriaDeVideo","VRAM · Windows"],["memoriaDoMotor","VRAM · motor"]]) {
+    const mem = options(d[key]);
+    if (count(mem.amostras) && val(mem.picoMiB,1048576) != null && val(mem.orcamentoNoPicoMiB,1048576,1)) {
+      addInfo(row, label,fmt(mem.picoMiB)+" de "+fmt(mem.orcamentoNoPicoMiB)+" MiB no pico");
+    }
+  }
+}
+function measures(row,n,p99,pauses) {
+  row.stats=[["P99",unit(p99," ms")],["Pausas > 50 ms",unit(pauses,"/min")],["Janelas",fmt(n)]];
+}
+function sessionRow(d) {
+  const row = baseInfo(d,"session");
+  const n=count(d.janelas,1000000), secs=val(d.duracaoSegundos,6500000);
+  requireValue(n!=null);
+  if (n) {
+    row.base=rate(d.medianaFPS);
+    row.output=rate(d.medianaApresentados);
+    requireValue(row.base && (secs==null || (secs>=n*4-.02 && secs<=n*6.5+.02)), "Duração ou FPS incompatíveis com as janelas do resumo.");
+    if (d.medianaApresentados != null && d.medianaApresentados !== 0) requireValue(row.output);
+    if (n<6) row.warnings.push("Menos de seis janelas válidas. Use um trecho mais longo para comparar.");
+  } else row.warnings.push("Sem janelas válidas. Jogue com a campanha em primeiro plano e exporte de novo.");
+  const requested=options(d.solicitado), active=options(d.ultimaEmJogo);
+  const route=options(d.geracaoMedida), generated=count(d.quadrosGeradosConfirmados);
+  const genWindows=count(d.janelasComGeracao);
+  const sim=d.cenario==="sim3060" || d.cenario==="sim3060fg";
+  const model=choice(d.console,{"series-s":"Series S","series-x":"Series X"});
+  row.profile=merge(choice(d.cenario,labels),model,size(d.resolucao),d.mods===true?"Com mods":null);
+  if (sim) row.warnings.push("Simulação de orçamento. Os FPS pertencem à placa instalada acima.");
+  if (d.perfilAlteradoDuranteJogo===true) row.warnings.push("As configurações mudaram durante a partida.");
+  if (d.adaptador==="placa" || d.adaptador==="driver") row.warnings.push("A placa ou o driver da partida difere da referência.");
+  if (n && count(d.primeiroPlano)===0) row.warnings.push("Sem janelas confirmadas em primeiro plano.");
+  if (d.encerramentoConfirmado===false || (Number.isInteger(d.codigoDeSaida) && d.codigoDeSaida!==0)) row.warnings.push("O encerramento normal não foi confirmado.");
+  if (generated && genWindows) {
+    const source = ["dlss","fsr","xess"].includes(route.tecnologia) ? engine(route.tecnologia) : null;
+    row.caption=merge(source ? "Geração "+source : "Geração confirmada",fmt(generated)+" extras em "+fmt(genWindows)+" janelas");
+  } else if (requested.frame_generation==="off" && !d.perfilAlteradoDuranteJogo && !genWindows) {
+    row.caption="Geração desligada no perfil";
+  } else row.caption="Geração sem confirmação";
+  if (n && !row.output) row.warnings.push("O motor não mediu a saída neste resumo.");
+  measures(row,n,val(d.medianaP99ms,60000,0.001),val(d.pausas50PorMinuto));
+  const excluded=count(d.excluidas);
+  addInfo(row,"Amostra",merge(secs!=null ? fmt(secs)+" s aceitos" : null,excluded!=null ? fmt(excluded)+" janelas excluídas" : null));
+  addInfo(row,"Imagem solicitada",merge(engine(requested.upscaler),scale(requested.upscaler_mode)));
+  const dims = size(active.render) && size(active.output) ? size(active.render)+" → "+size(active.output) : null;
+  addInfo(row,"Última janela válida",merge(engine(active.scale),dims,engine(active.fg) ? "FG · "+engine(active.fg):null));
+  const h=options(d.cargaAlta), goal=options(h.meta3060), windows=count(h.janelas);
+  if (windows) {
+    addInfo(row,"Carga alta",merge(fmt(windows)+" janelas",rate(h.fpsBaseMinimo)?fmt(h.fpsBaseMinimo)+" FPS na pior janela":null,rate(h.fpsUmPorCento)?"1% low de "+fmt(h.fpsUmPorCento)+" FPS":null));
+    const verified=count(goal.escalaNativa,windows), reached=count(goal.nativos60,windows);
+    if (verified && reached!=null && reached<=verified) {
+      addInfo(row,"60 FPS nativos",fmt(reached)+" de "+fmt(windows)+" janelas · "+fmt(verified)+" com resolução nativa confirmada");
+    } else if (d.cenario==="native" || d.cenario==="sim3060") addInfo(row,"60 FPS nativos","Resolução sem confirmação suficiente");
+    const both=count(goal.base30Saida60,windows), out=count(goal.comSaida,windows);
+    if (out && count(goal.comGeracao,windows) && both!=null && both<=out)
+      addInfo(row,"30 reais e 60 de saída",fmt(both)+" de "+fmt(windows)+" janelas · "+fmt(out)+" com saída medida");
+  }
+  if (val(d.limiteVramMiB,1048576,1)) {
+    const cap = count(d.limiteConfirmadoMiB,1048576);
+    addInfo(row,"Teto de VRAM",fmt(d.limiteVramMiB)+" MiB"+(cap===d.limiteVramMiB?" confirmados":" solicitados · sem confirmação"));
+  }
+  loadInfo(row,d);
+  hardware(row,d);
+  return row;
+}
+function caseRow(d,t) {
+  requireValue(isRecord(t) && choice(t.teste,tests));
+  const row=baseInfo(d,t.teste), n=count(t.janelas,1000000), sec=val(t.segundos,6500000);
+  requireValue(n>=6 && sec>=4*n-.02 && sec<=6.5*n+.02);
+  requireValue(t.teste==="base" ? t.imagem==="off" : ["fsr","dlss"].includes(t.imagem));
+  requireValue(t.teste==="fg" ? ["fsr","dlss"].includes(t.geracao) : t.geracao==="off");
+  row.base=rate(t.fpsBase);
+  row.output=rate(t.fpsSaidaMotor);
+  const a=val(t.p50ms,60000,0.001),b=val(t.p95ms,60000,0.001),p=val(t.p99ms,60000,0.001);
+  const s=val(t.pausas50PorMinuto),long=val(t.pausas100PorMinuto);
+  requireValue(row.base && row.output && row.base<=row.output && (t.teste==="fg" || row.base===row.output));
+  requireValue(a && b && p && a<=b && b<=p && s!=null && long!=null && long<=s);
+  row.profile=merge("Imagem · "+engine(t.imagem),"Geração · "+engine(t.geracao));
+  row.caption=fmt(sec)+" s aceitos";
+  measures(row,n,p,s);
+  addInfo(row,"P50 e P95",fmt(a)+" e "+fmt(b)+" ms");
+  addInfo(row,"Pausas > 100 ms",fmt(long)+"/min");
+  loadInfo(row,t);
+  return row;
+}
+function stabilityRow(d) {
+  const row=baseInfo(d,"stable");
+  requireValue(Array.isArray(d.sessoes) && d.sessoes.length<=30);
+  const total=d.sessoes.length;
+  const ok=count(d.aberturasSeguidas,total), best=count(d.melhorSequencia,total);
+  const missed=count(d.naoConfirmadas,total), failures=count(d.falhas,total);
+  const cleanSec=count(d.maiorSemModsSegundos), modSec=count(d.maiorComModsSegundos);
+  requireValue([ok,best,missed,failures,cleanSec,modSec].every(x=>x!=null) && ok<=best && best+missed+failures<=total);
+  row.profile=merge(fmt(total)+" sessões",fmt(failures)+" falhas",fmt(missed)+" sem confirmação");
+  row.stats=[["Seguidas",fmt(ok)+" / 10"],["Sem mods",fmt(Math.floor(cleanSec/60))+" min"],["Com mods",fmt(Math.floor(modSec/60))+" min"]];
+  row.caption="Maior sequência de "+fmt(best)+" aberturas. A meta é de 120 minutos em cada modo.";
+  return row;
+}
+function legacyRow(s) {
+  const header=s.match(/^Dimas Vodka (0\.5\.[0-9]{1,3}) \| \d{8}-\d{6}-\d{3}-modo[0-3]\r?$/m);
+  requireValue(header && s.startsWith("Dimas Vodka ") && /^FSR FG \| contextos criados: \d+ \| falhas com retorno aos quadros originais: \d+\r?$/m.test(s), "Use o TXT criado por Resumo.cmd na versão 0.5.9.");
+  const sample=s.match(/^FPS base medianos em (\d{1,7}) janelas com pelo menos 1000 desenhos\/quadro: (\d{1,5}(?:[,.]\d{1,9})?)\r?$/m);
+  const windows=sample?count(Number(sample[1])):null, base=sample?rate(Number(sample[2].replace(",","."))):null;
+  if (sample) requireValue(windows && base);
+  const model=s.match(/^Xbox Series ([SX])\r?$/m);
+  const image=s.match(/^upscaler = (dlss|fsr|xess|off)\r?$/m);
+  const pauses=s.match(/^Pausas registradas de pelo menos 1 s \(inclui carregamento\): (\d{1,7})\r?$/m);
+  return {group:"legacy",version:header[1],gpu:"Placa não informada",driver:null,
+    profile:merge(model?"Series "+model[1]:null,image?"Imagem solicitada · "+engine(image[1]):null),
+    base,output:null,stats:[["Janelas",fmt(windows)],["Pausas ≥ 1 s",pauses?fmt(Number(pauses[1])):dash]],
+    caption:"O TXT inclui carregamentos nas pausas e usa outro critério para os FPS.",
+    warnings:base?[]:["O TXT não contém janelas com FPS suficientes."],details:[]};
+}
+function readReport(s,ext) {
+  s=s.replace(/^\uFEFF/,"").trim();
+  if (ext==="txt") return [legacyRow(s)];
+  const d=parseJSON(s);
+  requireValue(isRecord(d));
+  if (d.tipo==="Dimas-Vodka-estabilidade-1") return [stabilityRow(d)];
+  requireValue(d.schema===1);
+  const rows=[], seen=new Set();
+  if (d.janelas!=null) rows.push(sessionRow(d));
+  if (d.testes!=null) {
+    requireValue(Array.isArray(d.testes) && d.testes.length<=3);
+    for (const t of d.testes) {
+      const r=caseRow(d,t);
+      requireValue(!seen.has(r.group));
+      seen.add(r.group);
+      rows.push(r);
+    }
+  }
+  requireValue(rows.length);
+  return rows;
+}
+</script>
+<script>
+"use strict";
+const byId=id=>document.getElementById(id);
+const reports=new Map();
+let busy=false, next=1;
+const fileLimit=40;
+const create = (tag,text,cls) => {
+  const x=document.createElement(tag);
+  if(text!=null) x.textContent=text;
+  if(cls) x.className=cls;
+  return x;
+};
+function bars(label,v,top,cls) {
+  const bar=create("div",null,"bar "+cls);
+  const track=create("div",null,"track");
+  track.setAttribute("aria-hidden","true");
+  if(v!=null) {
+    const fill=create("div",null,"fill");
+    fill.style.width=(v/top*100)+"%";
+    track.append(fill);
+  }
+  bar.append(create("span",label),track,create("b",fmt(v)));
+  return bar;
+}
+function removeFile(id) {
+  if (busy) return;
+  reports.delete(id);
+  show();
+  byId("issues").replaceChildren();
+  byId("status").textContent="Resumo "+id+" retirado da leitura. O arquivo permanece no computador.";
+  byId(reports.size ? "more" : "pick").focus();
+}
+function renderRow(id,name,r,top) {
+  const card=create("article");
+  const header=create("div",null,"rowheader");
+  const title=create("div",null,"rowtitle");
+  title.append(create("span","ARQ. "+String(id).padStart(2,"0"),"index"),create("h3",r.gpu));
+  const del=create("button","Retirar");
+  del.type="button";
+  del.setAttribute("aria-label","Retirar o arquivo "+id+" da leitura");
+  del.addEventListener("click",()=>removeFile(id));
+  header.append(title,del);
+  card.append(header,create("p",merge("Dimas "+r.version,r.driver?"Driver "+r.driver:null,name),"hint"));
+  if (r.profile) card.append(create("p",r.profile,"profile"));
+  const body=create("div",null,"bodygrid");
+  const chart=create("div");
+  if (r.group!=="stable") chart.append(bars("Reais",r.base,top,"base"),bars("Saída",r.output,top,"output"));
+  if (r.caption) chart.append(create("p",r.caption,"caption"));
+  const stats=create("dl",null,"stats");
+  for (const [label,value] of r.stats) {
+    const item=create("div");
+    item.append(create("dt",label),create("dd",value));
+    stats.append(item);
+  }
+  body.append(chart,stats);
+  card.append(body);
+  for (const message of r.warnings) card.append(create("p",message,"warn"));
+  if (r.details.length) {
+    const more=create("details",null,"more");
+    const list=create("dl");
+    for(const [k,v] of r.details) list.append(create("dt",k),create("dd",v));
+    more.append(create("summary","Ver detalhes do teste"),list);
+    card.append(more);
+  }
+  return card;
+}
+function show() {
+  const empty=!reports.size;
+  byId("drop").hidden=!empty;
+  byId("how").hidden=!empty;
+  byId("content").hidden=empty;
+  byId("actions").hidden=empty;
+  byId("lead").textContent=empty?"Compare os testes que seus amigos enviaram.":
+    (reports.size===1?"1 arquivo aberto":reports.size+" arquivos abertos")+" · Solte mais resumos em qualquer ponto da página.";
+  const host=byId("reports");
+  host.replaceChildren();
+  const all=[];
+  for(const [id,file] of reports) for(const row of file.rows) all.push({id,name:file.name,row});
+  const max=Math.max(60,...all.map(x=>Math.max(x.row.base??0,x.row.output??0)));
+  const top=Math.ceil(max/10)*10;
+  document.querySelector(".key").hidden=all.every(x=>x.row.group==="stable");
+  for(const [key,title] of Object.entries(groups)) {
+    const list=all.filter(x=>x.row.group===key);
+    if(!list.length) continue;
+    const section=create("section",null,"group");
+    section.append(create("h2",title));
+    if(key==="session") section.append(create("p","Medianas das janelas válidas de cada partida. Abra os detalhes para conferir os trechos de carga alta."));
+    if(key==="legacy") section.append(create("p","O formato TXT não identifica a GPU nem confirma os quadros gerados."));
+    if(Object.hasOwn(tests,key)) section.append(create("p","Teste do histórico. Ele pode vir de uma partida anterior à última sessão."));
+    for(const entry of list) section.append(renderRow(entry.id,entry.name,entry.row,top));
+    host.append(section);
+  }
+}
+function clearAll() {
+  if (busy) return;
+  reports.clear();
+  next=1;
+  byId("files").value="";
+  byId("issues").replaceChildren();
+  byId("status").textContent="";
+  show();
+  byId("pick").focus();
+}
+function safeName(file) {
+  return file.name.replace(/[\x00-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069]/g,"").slice(0,94);
+}
+async function addFiles(files) {
+  if(busy || !files.length) return;
+  busy=true;
+  const status=byId("status"), issues=byId("issues");
+  const errors=[];
+  let added=0;
+  const buttons=[...document.querySelectorAll("button")];
+  for(const button of buttons) button.disabled=true;
+  issues.replaceChildren();
+  status.textContent="Lendo arquivos neste computador…";
+  try {
+    if(files.length>fileLimit) errors.push("Selecione até "+fileLimit+" arquivos de cada vez.");
+    else for (const file of files) {
+      const name=safeName(file);
+      if(reports.size>=fileLimit) {
+        errors.push("Limite de "+fileLimit+" resumos abertos. Retire um arquivo antes de adicionar outro.");
+        break;
+      }
+      try {
+        const ext=file.name.toLowerCase().match(/\.(json|txt)$/)?.[1];
+        requireValue(ext,"Escolha um resumo em JSON ou TXT.");
+        requireValue(file.size>0 && file.size<=maxBytes,"O arquivo está vazio ou passa de 512 KiB.");
+        const bytes=await file.arrayBuffer();
+        requireValue(bytes.byteLength<=maxBytes);
+        const raw=new TextDecoder("utf-8",{fatal:true}).decode(bytes);
+        const rows=readReport(raw,ext);
+        const key=JSON.stringify(rows);
+        const known=[...reports.entries()].find(([,o])=>o.key===key && o.name===name);
+        if(known) {
+          errors.push(name+" · Mesmas medidas e nome do arquivo "+known[0]+". Se for outro PC, renomeie o resumo para distingui-lo.");
+          continue;
+        }
+        reports.set(next++,{rows,key,name});
+        added++;
+      } catch(e) {
+        errors.push(name+" · "+(e instanceof ReaderError ? e.message : "Falha ao ler o arquivo. Use o resumo original em UTF-8."));
+      }
+    }
+    if(added) show();
+    status.textContent=added===1?"1 novo arquivo lido.":added+" novos arquivos lidos.";
+    for (const message of errors) issues.append(create("div",message));
+  } finally {
+    for(const button of buttons) button.disabled=false;
+    byId("files").value="";
+    busy=false;
+  }
+}
+for(const id of ["pick","more"]) byId(id).addEventListener("click",()=>byId("files").click());
+byId("files").addEventListener("change",e=>addFiles(Array.from(e.target.files)));
+byId("clear").addEventListener("click",clearAll);
+window.addEventListener("dragover",e=>{
+  e.preventDefault();
+  if(e.dataTransfer.types.includes("Files")) document.body.classList.add("drag");
+});
+window.addEventListener("dragleave",e=>{if(!e.relatedTarget) document.body.classList.remove("drag")});
+window.addEventListener("drop",e=>{
+  e.preventDefault();
+  document.body.classList.remove("drag");
+  addFiles(Array.from(e.dataTransfer.files));
+});
+window.addEventListener("pageshow",e=>{if(e.persisted) clearAll()});
+</script>
+</body>
+</html>

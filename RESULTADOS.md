@@ -2,6 +2,153 @@
 
 [Guia para testar na RX 7600](VALIDACAO.md) · [Roteiro da 1.0](ROADMAP.md) · [Voltar ao painel](README.md)
 
+## Geração de quadros e cidade na 1.0.1 RC
+
+**PC de teste** • RTX 4090, Core i9-14900K e 32 GiB de RAM. A versão do jogo, a hora e o trânsito influenciam o resultado. O ensaio com FSR mede a implementação na GeForce. A RX 7600 física ainda precisa de validação.
+
+### O que motivou o perfil de cidade
+
+Uma partida da 1.0.0 RC em Series X com saída 4K, DLSS Qualidade e DLSS 2× registrou 121 trechos de carga alta. Destes, 97 chegaram a 30 FPS reais e 96 confirmaram ao mesmo tempo 30 reais e 60 de saída. Três trechos ficaram sem medição da saída. Nos 12 trechos com pelo menos oito mil chamadas de desenho por quadro, só seis confirmaram as duas metas.
+
+A menor média de base foi 22,64 FPS, com 8.889 chamadas por quadro, P99 de 75,17 ms e 24 intervalos acima de 50 ms. Nesse trecho o motor registrou zero descartes e fila de compilação vazia. Os registros de pausas mostraram trabalho na preparação e na tradução de listas de comandos. Essa partida serve para identificar sintomas. Uma nova passagem com outro trânsito não mede o ganho exato em relação a ela.
+
+### Como comparar
+
+As passagens curtas usam uma cópia do mesmo progresso, sem mods. Repetimos uma caminhada curta e uma série de giros de câmera. Contamos os lotes encerrados após 112 s e até 233 s do início do registro, com a campanha e a janela ativas, inclusive lotes com quedas ou compilação. Cada lote cobre cerca de cinco segundos. Os FPS médios são ponderados pela duração. O 1% low usa o inverso da média dos intervalos mais lentos de cada linha. Nas linhas agrupadas, reunimos os intervalos de ambas as passagens. P99 e contagem acima de 33,33 ms usam os intervalos reais gravados. **30/60** indica quantos lotes atingiram as duas metas simultaneamente. O motor conta as apresentações, sem medir a varredura do monitor nem a latência do mouse.
+
+### DLSS 2× na RTX 4090
+
+Series X, Reflex e DLSS Qualidade. O modo 4K ampliou de 2560 × 1440 para 3840 × 2160. A saída em 1440p partiu de 1712 × 960. A referência manteve os 128 valores do arquivo de ajustes da partida analisada. O perfil **Cidade com FG 2×** escolheu 1440p, distância, pedestres e trânsito a 75%, com texturas completas. A única alteração ao perfil para coleta foi ligar o registro de intervalos. Repetimos a ordem inversa depois da terceira passagem.
+
+| Passagem | Ajustes | Base → saída | Pior base → pior saída | 1% low | P99 | Acima de 33,33 ms | CPU de outros programas | 30/60 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | Original 4K | 34,95 → 69,91 | 27,53 → 55,06 | 16,91 | 43,24 ms | 325 de 4.258 | 19,9% | 23/24 |
+| 2 | Original 1440p | 31,29 → 62,58 | 28,37 → 56,74 | 16,59 | 47,38 ms | 1.277 de 3.658 | 41,0% | 20/23 |
+| 3 | Cidade 1440p | 45,60 → 91,21 | 42,96 → 85,92 | 33,19 | 28,58 ms | 1 de 5.530 | 17,3% | 24/24 |
+| 4 | Cidade 1440p | 46,26 → 92,52 | 44,42 → 88,84 | 33,62 | 28,22 ms | 0 de 5.380 | 16,6% | 23/23 |
+| 5 | Original 1440p | 45,64 → 91,27 | 43,76 → 87,53 | 32,69 | 28,16 ms | 2 de 5.309 | 16,4% | 23/23 |
+| 6 | Original 4K | 37,37 → 74,75 | 35,47 → 70,94 | 28,01 | 33,32 ms | 45 de 4.548 | 16,0% | 24/24 |
+
+O perfil Cidade entregou **45,93 FPS reais e 91,85 de saída** em 237,56 s, com 10.910 quadros reais e 10.910 extras. O P99 conjunto foi 28,45 ms e o 1% low foi 33,38 FPS. Em 4K os valores conjuntos foram **36,16 e 72,33 FPS**, P99 de 39,38 ms e 1% low de 20,01 FPS. Em uma pausa de 456,5 ms, 409,7 ms ocorreram à espera de espaço na fila de listas de comandos.
+
+A quarta e a quinta passagens mostram resultados próximos na mesma resolução. A diferença entre as duas passagens em 1440p com os ajustes originais coincidiu com uma mudança importante na ocupação de CPU por outros programas. Na segunda passagem também foi feita uma consulta adicional de uso da CPU. Essa passagem fica na tabela para mostrar a variação observada. Os números não isolam um ganho por reduzir o trânsito. Nenhuma dessas seis passagens chegou à carga de oito mil chamadas por quadro em média em um lote.
+
+### FSR 2× na RTX 4090
+
+Series S com FSR 3.1.6, de 1280 × 720 para 1920 × 1080, gerador FSR e Reflex desligado. Testamos primeiro o padrão, depois a recuperação de quadros adiantados e por último a recuperação junto com a economia de trabalho atrasado. Repetimos em ordem inversa.
+
+| Modo | Desenhos por quadro | Base → saída | Extras por 100 reais | Pior base → pior saída | 1% low | P99 | Acima de 33,33 ms | 30/60 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Padrão | 4.716 | 52,17 → 94,96 | 82,0 | 47,92 → 87,28 | 32,93 | 28,80 ms | 4 de 12.643 | 48/48 |
+| Recuperação isolada | 4.583 | 52,29 → 97,93 | 87,3 | 45,41 → 80,76 | 31,88 | 29,39 ms | 18 de 12.678 | 48/48 |
+| Recuperação com economia | 4.608 | 52,69 → 99,04 | 88,0 | 50,33 → 91,66 | 34,06 | 28,06 ms | 1 de 12.764 | 48/48 |
+
+O pior lote de base e o pior lote de saída podem ser diferentes. O primeiro controle usou uma compilação de desenvolvimento anterior à revisão da contagem de recuperação, com os dois ajustes desligados. As outras cinco passagens usaram o mesmo motor. Com os dois ajustes, o motor apresentou 11.228 quadros extras, registrou 625 pares recuperados e evitou 708 pedidos de interpolação atrasados. Os últimos dois contadores não se somam aos quadros gerados.
+
+A opção **Recuperar quadros** combina os dois ajustes. A diferença de carga média entre os extremos foi de 2,3%. A cena não chegou a oito mil chamadas por quadro e as medições não bastam para prever a resposta dos comandos. Em particular, o par recuperado pode apresentar a imagem real meio intervalo depois da interpolada.
+
+### Cena diurna com alta densidade de objetos
+
+Começamos de outro ponto da campanha e repetimos os mesmos movimentos de câmera perto de veículos, trânsito e vegetação. O personagem ficou a pé. O tráfego e o enquadramento variaram. Para comparar carga parecida, a tabela usa só os lotes com **média de pelo menos 8.000 chamadas de desenho por quadro**, dentro da janela de 112 a 233 segundos. Lotes com preparação de pipelines ou descartes continuam no cálculo. Cada linha reúne duas passagens sem captura de vídeo e sem mods. A geração foi DLSS 2× em Series X. A saída média e a pior saída usam somente os lotes com contagem disponível.
+
+| Perfil | Desenhos por quadro | Base → saída | Pior base → pior saída | 1% low | P99 | Acima de 33,33 ms | 30/60 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Original 1440p | 9.531 | 44,11 → 88,67 | 39,26 → 81,89 | 26,08 | 34,58 ms | 179 de 8.929 | 37/40 |
+| Cidade 1440p | 9.353 | 46,08 → 92,17 | 43,28 → 86,55 | 28,65 | 32,64 ms | 41 de 7.228 | 31/31 |
+| Cidade 1440p com seis tarefas | 9.526 | 44,51 → 89,01 | 42,75 → 85,51 | 28,67 | 31,75 ms | 55 de 10.801 | 48/48 |
+
+No original em 1440p, os 40 lotes alcançaram 30 FPS reais. Três ficaram sem leitura da saída. No perfil Cidade com oito tarefas de tradução, os 7.228 quadros reais tiveram 7.228 extras confirmados. Em seis tarefas, a média caiu e o 1% low mudou só 0,02 FPS. Mantivemos a escolha automática de tarefas.
+
+Sem o filtro de 8.000 chamadas, Cidade em 1440p registrou 45 lotes ativos nas duas passagens, com 46,35 FPS de base e 92,71 de saída. Três lotes ficaram fora por perda de foco. Os intervalos individuais acima de 33,33 ms e o 1% low abaixo de 30 FPS deixam claro que atingir as duas médias por lote ainda permite travadas curtas.
+
+As passagens em 4K tiveram perda de foco e ficaram fora da comparação da cena densa. A série anterior em 4K usa outra rota.
+
+### Recuperação de quadros com FSR em cena densa
+
+Repetimos a rota diurna em Series S, de 1280 × 720 para 1920 × 1080, com FSR 3.1.6 e o gerador FSR 2×. Nos quatro testes, os 128 valores do arquivo de opções eram iguais, incluindo a preferência por texturas próximas. Alternamos a cadência em **Padrão, Recuperar quadros, Recuperar quadros, Padrão**. A recuperação altera o agendamento no motor. Cada passagem confirmou 24 lotes de campanha em primeiro plano.
+
+| Cadência | Desenhos por quadro | Base → saída | Pior base → pior saída | Extras a cada 100 reais | 1% low | P99 | Acima de 33,33 ms | 30/60 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Padrão | 8.292 | 50,90 → 92,28 | 49,20 → 86,90 | 81,28 | 32,22 | 28,91 ms | 11 de 12.337 | 48/48 |
+| Recuperar quadros | 8.291 | 51,17 → 96,81 | 50,02 → 92,80 | 89,17 | 32,90 | 28,71 ms | 8 de 12.407 | 48/48 |
+
+Na ordem de execução, a saída foi de 92,77, 96,49, 97,12 e 91,79 FPS. A média subiu 4,53 FPS, cerca de 4,9%. O padrão entregou 10.027 quadros extras em 242,36 s, com três pausas acima de 50 ms. A recuperação entregou 11.063 extras em 242,44 s, com uma pausa acima de 50 ms. Nenhum intervalo ultrapassou 100 ms e não houve descarte de desenho.
+
+O modo experimental recuperou 1.130 pares e evitou 654 pedidos atrasados. A maior taxa de saída se repetiu nas duas ordens com a **RTX 4090**. Ainda precisamos avaliar o atraso dos comandos e os artefatos em movimento na RX 7600. Para testar, primeiro escolha **Cidade com FG 2×**. Depois ajuste **Perfis → Cadência da geração FSR 2×** e inicie a partida. O botão da cidade repõe a cadência padrão.
+
+### Referência em resolução nativa
+
+Em **Guia → Testar nativo**, a meta é 60 FPS de base com a cena e a saída no tamanho solicitado e sem geração. O orçamento por quadro é de 16,67 ms. Usamos a **RTX 4090 nas duas passagens**. A segunda exercita o caminho do FSR com o orçamento do motor em 8.192 MiB. A validação em uma RX 7600 física continua pendente.
+
+Repetimos a rota diurna com giro de câmera entre carros e pedestres. Cada passagem contém 24 janelas em foco, terminadas entre 112 e 233 segundos. Contamos todos os intervalos da rota, inclusive os mais lentos. O registro detalhado ficou ativo, os mods e a captura de vídeo ficaram desligados. A contagem de 60 nativos exige [evidência da resolução em cada janela](DESENVOLVIMENTO.md#resolução-nativa-e-cobertura-de-amostras).
+
+| Perfil | Cena e saída | Desenhos por quadro | Média | Pior janela | 1% low | P99 | Acima de 16,67 ms | 100% confirmado | 60 nativos |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Series S · DLAA | 2560 × 1440 | 8.273 | 51,14 | 49,51 | 31,80 | 29,68 ms | 4.877 de 6.197 | 24/24 | 0/24 |
+| Series X · FSR Native AA | 1920 × 1080 | 9.247 | 47,25 | 45,52 | 26,24 | 34,31 ms | 4.706 de 5.732 | 23/24 | 0/24 |
+
+Em 1440p, cinco intervalos passaram de 33,33 ms e um passou de 50 ms. Em 1080p foram 109 e três, respectivamente. Nenhum passou de 100 ms. Uma janela do FSR ficou sem confirmação suficiente da geometria. Não houve descarte de desenho ou fila de compilação pendente durante a medição. O perfil de console e a carga da cena mudaram junto com o filtro. O teste não isola o custo de cada técnica.
+
+### FSR Native AA em 1080p com limite de 8 GB
+
+Comparamos Series S e Series X **na RTX 4090**, com o motor limitado a 8.192 MiB. Usamos FSR 3.1.6 e três passagens de cada perfil em uma compilação de teste. A sequência foi S, X, X, S, X, S. As 128 opções do arquivo eram idênticas. O modelo de console altera a carga da cena.
+
+| Perfil | Média nas três passagens | Média conjunta | Pior janela | 1% low | P99 | Pico do processo | Nativo confirmado |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Series S | 51,21 / 52,25 / 51,89 | 51,78 | 49,39 | 30,10 | 30,41 ms | 6.139 MiB | 71/71 |
+| Series X | 48,52 / 47,67 / 47,70 | 47,97 | 45,97 | 26,97 | 34,32 ms | 6.771 MiB | 67/70 |
+
+Na janela de teste, o pico de VRAM do processo foi 632 MiB menor no Series S. O motor registrou 8.284 chamadas de desenho por quadro em S e 9.312 em X. Em S, 33 de 18.562 intervalos passaram de 33,33 ms. Em X foram 302 de 16.969. Os dois perfis tiveram seis intervalos acima de 50 ms e nenhum acima de 100 ms. Três janelas de X não tiveram cobertura suficiente para atestar a resolução. Nenhuma janela alcançou 60 FPS nativos. Os dados não medem o desempenho da RX 7600.
+
+A opção **Guia → Testar nativo** na Radeon escolhe Series S e permite o teste em 1920 × 1080. Essa opção é experimental. A Series X permanece disponível para quem preferir comparar a cena mais detalhada.
+
+### Testes de compilação e qualidade em 1440p
+
+Na mesma rua em 1440p com DLAA, repetimos quatro compilações do motor em ordem inversa na segunda rodada. As 128 opções eram iguais nas oito passagens. O registro detalhado continuou habilitado e os arquivos de shader já estavam preparados. As duas médias individuais mostram a variação entre partidas. O 1% low e o P99 usam todos os intervalos das duas passagens juntos.
+
+| Motor | FPS na 1ª passagem | FPS na 2ª passagem | Quadros reais | 1% low | P99 | 60 nativos |
+|---|---:|---:|---:|---:|---:|---:|
+| Referência portátil | 52,31 | 52,11 | 12.644 | 33,40 | 28,51 ms | 0/48 |
+| Instruções x86-64-v3 | 52,67 | 51,27 | 12.350 | 32,82 | 28,89 ms | 0/47 |
+| Reuso de memória temporária ao traduzir comandos | 52,63 | 51,10 | 12.312 | 33,17 | 28,86 ms | 0/47 |
+| Compilação guiada por quatro partidas | 52,50 | 52,96 | 12.780 | 33,59 | 28,68 ms | 0/48 |
+
+O número de janelas varia conforme o encerramento de cada lote dentro do período de 112 a 233 segundos. A compilação guiada teve média de 52,73 FPS contra 52,21 na referência. Em outras duas passagens de controle, a referência chegou a 52,94 e 52,90. A amostra é pequena e o trânsito variou. Mantivemos a compilação portátil. O instalador não inclui o coletor usado para orientar a compilação.
+
+Também testamos nove combinações de distância de desenho, texturas, vegetação, sombras, iluminação e efeitos. Mantivemos pedestres em 50% e trânsito em 45%. As nove médias ficaram entre 51,1 e 52,8 FPS, com 56.771 quadros medidos. Todas as 215 janelas confirmaram a resolução nativa e nenhuma atingiu 60 FPS. Gravar uma opção no arquivo não prova que ela mudou a imagem. Esses ensaios não justificam reduzir os detalhes por padrão.
+
+### Simulação de orçamento da RTX 3060 de 12 GB
+
+Os dois cenários rodaram em uma **RTX 4090**, com o mesmo driver e o processador do PC de teste. Confirmamos no motor um orçamento de 12.288 MiB. A identificação da placa no resumo permaneceu RTX 4090. O limite considera também o orçamento menor que o Windows possa impor. A memória, a largura de banda e a capacidade de processamento de uma RTX 3060 física ainda precisam de validação.
+
+Usamos Series S, a mesma rota diurna a pé e movimentos de câmera em volta de veículos. Uma passagem de cada perfil. Lotes completos em foco de 112 a 233 segundos após o início. Nos dois casos foram 24 trechos e cerca de 121 segundos medidos, sem mods nem captura de vídeo, com o registro local de intervalos habilitado para a análise.
+
+| Perfil | Imagem → saída | FPS reais → saída | Pior média real | 1% low real | P99 | Pico de VRAM |
+|---|---|---:|---:|---:|---:|---:|
+| DLAA sem FG | 1920 × 1080 → 1920 × 1080 | 52,35 → 52,35 | 51,43 | 33,43 | 28,61 ms | 7.043 MiB |
+| DLSS Qualidade + FSR 2× | 1280 × 720 → 1920 × 1080 | 51,00 → 91,22 | 50,21 | 31,73 | 29,87 ms | 6.710 MiB |
+
+Sem geração, os 24 trechos confirmaram resolução nativa. Foram 6.342 quadros reais e 4.913 intervalos acima de 16,67 ms. Nenhum trecho chegou a 60 FPS reais. No segundo teste houve 6.181 quadros reais e 4.874 extras. A menor média de saída foi 88,92 FPS. O piso auxiliar de 30 reais e 60 de saída foi atingido em 24 de 24 trechos. As opções de imagem e geração mudaram juntas, então a diferença de desempenho não isola o custo do gerador. Nenhum dos testes atingiu o orçamento de memória. Considerando toda a campanha em foco, inclusive fora da janela de comparação, o pico com DLAA foi de 7.057 MiB. Isso equivale a 57,4% dos 12.288 MiB confirmados pelo motor. O Windows informava 21.840 MiB nesse instante. Esses resultados descrevem a execução na placa de teste e não estimam os FPS de uma RTX 3060.
+
+### Repetição com o instalador da 1.0.1 RC
+
+Após a correção da contagem de quadros no diagnóstico do Motor 3 e a seleção explícita de FSR Native AA em Series S, repetimos os quatro perfis com o Motor 1. Cada linha usa a mesma partida diurna no i9-14900K e na **RTX 4090**. Todos os testes abaixo tiveram 24 janelas de aproximadamente cinco segundos em primeiro plano, entre 112 s e 233 s após o início do registro. Usamos o cache já preparado, sem capturar imagens durante a medição.
+
+| Series S · imagem e orçamento | FPS reais → saída | Pior janela de base | 1% low | P99 | Intervalos > 50 ms | Meta da linha |
+|---|---:|---:|---:|---:|---:|---:|
+| 1440p DLAA, automático | 50,59 → 50,59 | 48,96 | 32,33 | 29,59 ms | 0 | 0/24 a 60 nativos |
+| 1080p FSR Native AA, 8 GB | 51,29 → 51,29 | 49,40 | 29,43 | 30,66 ms | 2 | 0/24 a 60 nativos |
+| 1080p DLAA, 12 GB | 52,96 → 52,96 | 51,04 | 33,77 | 28,33 ms | 0 | 0/24 a 60 nativos |
+| 1080p DLSS Qualidade e FSR 2×, 12 GB | 50,36 → 90,52 | 49,06 | 32,42 | 29,95 ms | 0 | 24/24 a 30 reais e 60 de saída |
+
+Nos três modos nativos, a imagem em 100% foi confirmada nos 72 trechos. A fração de intervalos acima de 16,67 ms foi de 78,98%, 82,03% e 75,38%, respectivamente. Uma tentativa anterior com 12 GB e DLAA perdeu o foco em sete janelas de 24 e foi refeita. A linha com geração partiu de 1280 × 720. O motor confirmou 6.108 quadros reais e 4.871 extras. A menor média de saída foi 87,04 FPS. O pedido de 2× não garante que cada quadro real ganhe um extra.
+
+As medidas acima usam apenas o trecho comparável. **Meu PC** e **Ler resumos** mostram a mediana da sessão inteira entre as janelas válidas. No perfil de 12 GB com geração, por exemplo, o resumo registrou 50,61 FPS reais e 90,85 de saída em 34 janelas. O diagnóstico continuou identificando a 4090. A simulação ajusta opções e orçamento de memória do motor. Ainda faltam medições em uma RTX 3060 e em uma RX 7600 reais.
+
+Em uma execução separada do Motor 3, a contagem do diagnóstico de envio de comandos coincidiu com a contagem do motor em 47 de 47 janelas, ante zero de 47 antes da correção. A falha afetava a média do custo por quadro indicada nesse diagnóstico. O contador de FPS usa outro cálculo.
+
+A revisão visual usou duas referências e uma candidata por modo, em corridas separadas com FSR AA em 1080p e DLAA em 1440p. Os clipes de sete segundos mostraram a mesma cena, com variação de trânsito e posição da câmera. Houve diferenças locais e temporais nos mapas de comparação. Essa inspeção não comprova equivalência visual em outras cenas ou placas.
+
 ## Escolha do gerador nas RTX
 
 Na preparação da 1.0.0 RC, testamos o pedido **NVIDIA primeiro** em uma RTX 4090. Para simular a indisponibilidade de DLSS-G, duas partidas receberam uma pasta vazia como origem do Streamline, sem mover ou alterar bibliotecas do usuário. As três partidas mantiveram DLSS Qualidade para reconstruir a imagem de 1280 × 720 para 1920 × 1080, com o perfil Series S.

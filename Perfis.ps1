@@ -47,7 +47,7 @@ function Read-PortableProfile([string]$path){
 function Set-FormProfile($o,$advanced,[string]$kind='custom'){
     $ui.settingProfile=$true
     try{
-        $script:restoreDefaults=$kind -in 'safe','base','quality','fg','city','citydetail','recommended'
+        $script:restoreDefaults=$kind -in 'safe','base','quality','fg','city','citydetail','cityfg','native','sim3060','sim3060fg','recommended'
         Read-Advanced
         foreach($key in $catalog.Keys){
             if($advanced -and $advanced.ContainsKey($key) -and $advanced[$key] -cin $catalog[$key].items -and $advanced[$key] -cne $ui.saved[$key]){
@@ -62,16 +62,17 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
         $choice.ConsoleModel=$o.ConsoleModel
         Set-ConsoleChoice $choice
         Sync-Brand
-        foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion'){$win.FindName($k).SelectedIndex=$choice[$k]}
+        foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion','FsrPacing','FsrNativeS'){$win.FindName($k).SelectedIndex=$choice[$k]}
         $engine.SelectedIndex=if($o.Engine -in 1,2,3){[int]$o.Engine-1}else{0}
         $win.FindName('Record').IsChecked=[bool]$o.Record
         $win.FindName('SkipMods').IsChecked=$true
         $win.FindName('AntiLag').IsChecked=[bool]$o.AntiLag -and $win.FindName('AntiLag').IsEnabled
-        if($kind -in 'safe','base','quality','fg','city','citydetail'){
+        if($kind -in 'safe','base','quality','fg','city','citydetail','cityfg','native','sim3060','sim3060fg'){
             foreach($key in 'frame_warp','reflex','neural_rendering','ray_reconstruction','hdr'){
                 if('off' -cin $catalog[$key].items){$script:edits[$key]='off'}
             }
         }
+        if($kind -eq 'cityfg'){$script:edits['reflex']=$advanced.reflex}
         $script:scenario=$kind
         Open-Page 'General'
         Update-OutputHint
@@ -82,7 +83,7 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
 function Get-ProfileChanges {
     $o=Get-FormProfile
     $old=Read-MenuOptions
-    $fieldsText=@{FsrVersion='Versão da imagem FSR';PipelineMode='Carregamento';PadBackend='Controles';PadTriggers='Gatilhos';PadTouch='Touchpad';CardBudget='Limite de VRAM';StreamBudget='Texturas e geometria';Frames='Limite';Resolution='Resolução';Scale='Imagem';Generation='Geração';Display='Janela'}
+    $fieldsText=@{FsrNativeS='FSR nativo no Series S';FsrPacing='Cadência da geração FSR';FsrVersion='Versão da imagem FSR';PipelineMode='Carregamento';PadBackend='Controles';PadTriggers='Gatilhos';PadTouch='Touchpad';CardBudget='Limite de VRAM';StreamBudget='Texturas e geometria';Frames='Limite';Resolution='Resolução';Scale='Imagem';Generation='Geração';Display='Janela'}
     if($o.ConsoleModel -ne $old.ConsoleModel){"Console   $($old.ConsoleModel) → $($o.ConsoleModel)"}
     foreach($k in $fields.Keys){
         if($o.$k -ne $old.$k){"$($fieldsText[$k])   $($labels[$k][$old.$k]) → $($labels[$k][$o.$k])"}
@@ -143,6 +144,24 @@ function Update-ProfileList {
 function Invoke-ProfileAction([string]$action){
     try{
         switch($action){
+            'native' {
+                $plan=Get-NativeFramePlan $script:graphics.GPU
+                if(!$plan.profile){throw $plan.note}
+                Set-FormProfile $plan.profile $plan.ini 'native'
+                $win.FindName('ProfileNote').Text=$plan.note+'   ·   Meta de 60 FPS. Salve ou jogue para aplicar.'
+            }
+            {$_ -in 'sim3060','sim3060fg'} {
+                $plan=Get-GeForce3060Plan $script:graphics.GPU -WithFG:($action -eq 'sim3060fg')
+                if(!$plan){throw 'Esta simulação requer uma RTX com os componentes de imagem e geração selecionados.'}
+                Set-FormProfile $plan.profile $plan.ini $plan.kind
+                $win.FindName('ProfileNote').Text=$plan.note+'   ·   Os FPS medidos são da placa instalada.'
+                break
+            }
+            'cityfg' {
+                $plan=Get-CityFramePlan $script:graphics.GPU
+                Set-FormProfile $plan.profile $plan.ini 'cityfg'
+                $win.FindName('ProfileNote').Text=$plan.note+'   ·   Sem mods. Salve ou jogue para aplicar.'
+            }
             'LastGood' {
                 $p=Get-LastGood
                 if(!$p){throw 'Ainda não há uma partida encerrada com ajustes recuperáveis.'}
@@ -197,7 +216,7 @@ function Invoke-ProfileAction([string]$action){
         [void][Windows.MessageBox]::Show($win,$_.Exception.Message,'Perfis')
     }
 }
-foreach($name in 'Suggested','SafeMode','StandardTest','QualityTest','GenerationTest','CityLight','CityDetail','GuideCity','GuideUse','GuideUseFG','GuideSafe'){
+foreach($name in 'Suggested','SafeMode','StandardTest','QualityTest','GenerationTest','CityLight','CityDetail','NativeTest','GuideNative','Sim3060Native','Sim3060FG','CityFG','GuideCityFG','GuideCity','GuideUse','GuideUseFG','GuideSafe'){
     $win.FindName($name).Add_Click({Invoke-ProfileAction $this.Tag})
 }
 foreach($name in 'LastGood','Compare','LoadProfile','RemoveProfile','StoreProfile','ExportProfile','ImportProfile'){

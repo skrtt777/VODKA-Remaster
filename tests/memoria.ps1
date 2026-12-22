@@ -27,6 +27,23 @@ $pc=@(
 )
 $m=Get-VideoMemoryReport ($excluded+$pc)
 Assert-MemoryCase ($m.amostras -eq 2 -and $m.picoMiB -eq 6673 -and $m.orcamentoNoPicoMiB -eq 21840 -and $m.menorFolgaMiB -eq 15167 -and $m.maiorPercentual -eq 30.6) 'Memória em primeiro plano'
+$ack="2026-12-22T01:15:36.453792Z  INFO larp_gpu::cardmem: card memory: budget 12288 MB (--card-budget); the lower of it and the system's holds"
+$cap=Get-EngineVideoLimit ("entrada`r`n$ack`r`nsaída")
+Assert-MemoryCase ($cap -eq 12288) 'Teto de 12 GiB informado pelo motor'
+foreach($badHeader in @('', "outra origem $ack", "$ack`n$ack", $ack.Replace('12288','12345'), $ack.Replace('INFO','WARN'), $ack.Replace('12288','12288.0'))){
+    Assert-MemoryCase ($null -eq (Get-EngineVideoLimit $badHeader)) 'Sem confirmação inequívoca do teto'
+}
+$none=Get-EngineVideoLimit 'sem teto manual'
+$json=[pscustomobject]@{cap=$none;memoria=Get-VideoMemoryReport $excluded -EngineLimit $cap} | ConvertTo-Json | ConvertFrom-Json
+Assert-MemoryCase ($null -eq $json.cap -and $null -eq $json.memoria) 'Leituras ausentes permanecem nulas no arquivo exportado'
+$sim=Get-VideoMemoryReport ($excluded+$pc) -EngineLimit $cap
+Assert-MemoryCase ($sim.amostras -eq 2 -and $sim.orcamentoNoPicoMiB -eq 12288 -and $sim.menorFolgaMiB -eq 5615 -and $sim.maiorPercentual -eq 54.3) 'Cálculo com 12 GiB na placa de 24 GiB'
+$mix=@(New-Reading '11500' '21840'
+       New-Reading '8800' '9000'
+       New-Reading '9900' '8600')
+$sim=Get-VideoMemoryReport ($mix+$excluded) -EngineLimit $cap
+Assert-MemoryCase ($sim.amostras -eq 3 -and $sim.picoMiB -eq 11500 -and $sim.orcamentoNoPicoMiB -eq 12288 -and $sim.menorOrcamentoMiB -eq 8600 -and $sim.menorFolgaMiB -eq -1300 -and $sim.pertoDoLimite -eq 2 -and $sim.acimaDoLimite -eq 1) 'O orçamento menor do Windows prevalece por leitura'
+Assert-MemoryCase ((Get-VideoMemoryReport $pc).menorFolgaMiB -eq 15167) 'As leituras originais do sistema ficam intactas'
 $near=@(
     New-Reading '7600' '8100'
     New-Reading '6300' '7000'

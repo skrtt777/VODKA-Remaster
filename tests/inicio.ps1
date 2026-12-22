@@ -18,12 +18,41 @@ try{
     $opt=Get-LaunchSettings $o -BeforeInstall
     Check ($opt.LARP_SDL -eq '0' -and $opt.LARP_DS_TOUCHPAD -eq 'auto' -and $opt.LARP_DS_TRIGGERS -eq 'auto') 'Automático e fallback'
     Check ($opt.LARP_LAZY_PIPELINES -eq '0' -and $opt.LARP_LAZY_DRAWN_REPLAY -eq '0') 'Antecipado'
+    Check ($opt.REMASTER_FSR_EARLY_PAIR -ceq '0' -and $opt.REMASTER_FSR_SKIP_MISSED -ceq '0') 'Perfil de teste sem recuperação'
+    Check ($opt.REMASTER_FSR_NATIVE_S -ceq '0') 'FSR AA desligado por padrão'
+    $o.Remove('FsrNativeS')
+    Check ((Get-LaunchSettings $o -BeforeInstall).REMASTER_FSR_NATIVE_S -ceq '0') 'Preferências anteriores não ativam FSR nativo'
+    foreach($bad in -1,2,'1',$true){
+        $denied=$false
+        $o.FsrNativeS=$bad
+        try{[void](Get-LaunchSettings $o -BeforeInstall)}catch{$denied=$true}
+        Check $denied 'Recusar escolha inválida de FSR nativo'
+    }
+    $o.FsrNativeS=1
+    $o.Scale=9
+    $testAA=Get-LaunchSettings $o -BeforeInstall
+    Check ($testAA.REMASTER_FSR_NATIVE_S -ceq '1' -and $testAA.LARP_UPSCALER -ceq 'fsr' -and $testAA.LARP_UPSCALER_SCALE -ceq 'native' -and $testAA.LARP_RESOLUTION -ceq '1920x1080') 'FSR nativo solicitado no Series S'
+    $o.ConsoleModel='series-x'
+    Check ((Get-LaunchSettings $o -BeforeInstall).REMASTER_FSR_NATIVE_S -ceq '0') 'Series X independe da opção do Series S'
+    $o.ConsoleModel='series-s'
+    $o.Scale=4
+    $o.FsrNativeS=0
+    $o.Remove('FsrPacing')
+    Check ((Get-LaunchSettings $o -BeforeInstall).REMASTER_FSR_EARLY_PAIR -ceq '0') 'Preferência anterior ao ajuste de cadência'
+    foreach($bad in -1,2,'1',$true){
+        $denied=$false
+        $o.FsrPacing=$bad
+        try{[void](Get-LaunchSettings $o -BeforeInstall)}catch{$denied=$true}
+        Check $denied 'Recusar cadência inválida'
+    }
+    $o.FsrPacing=1
     foreach($id in 0,1,2){
         $o.FsrVersion=$id
         $o.Scale=6
         $o.Generation=3
         $a=Get-LaunchSettings $o -BeforeInstall
         Check ($a.REMASTER_FSR_IMAGE -ceq @('auto','4','3.1')[$id] -and $a.LARP_FRAME_GENERATOR -ceq 'fsr' -and $a.LARP_FRAME_GENERATION -ceq '2x') 'Versão só na imagem FSR'
+        Check ($a.REMASTER_FSR_EARLY_PAIR -ceq '1' -and $a.REMASTER_FSR_SKIP_MISSED -ceq '1') 'Recuperar só com o apresentador FSR'
         $o.Scale=0
         $a=Get-LaunchSettings $o -BeforeInstall
         Check ($a.REMASTER_FSR_IMAGE -ceq 'auto' -and $a.LARP_UPSCALER -ceq 'dlss') 'DLL de imagem independente'
@@ -35,6 +64,7 @@ try{
         Check $denied 'Recusar seletor inválido'
     }
     $o.FsrVersion=0
+    $o.FsrPacing=0
     $o.Scale=4
     $o.Generation=1
     $o.PipelineMode=1

@@ -60,6 +60,53 @@ sealed class Painel : Form {
        }
     }
     public string scaleRequested,fgRequested,p50,p95,p99,render,output,neuralFrames,generated;
+    public string frames,requestedExtra,sizeSource,geometryFrames,over16,aaRequested,aaFrames,aaPeriods;
+    public double windowMs;
+    public bool ActiveCounts{
+       get{
+          int real,extra;
+          if(!hasCounts||gameplay!="playing"||focus!="active"||outRate<=0||
+             !int.TryParse(frames,out real)||real<=0||!int.TryParse(generated,out extra)||
+             extra<0||extra>real*7||windowMs<1000||windowMs>12000)return false;
+          return Math.Abs(real*1000.0/windowMs-baseRate)<0.06&&
+                 Math.Abs((real+extra)-outRate*windowMs/1000.0)<=2.1;
+       }
+    }
+    public bool MeasuredGeometry{
+       get{
+          bool title=scaleRequested=="off"&&(scale=="off"||scale=="unknown")&&aaRequested!="on"&&sizeSource=="geometry";
+          bool paired=aaRequested=="on"&&(scale=="dlss"||scale=="fsr")&&scaleRequested==scale&&sizeSource=="paired";
+          if(!ActiveCounts||(!title&&!paired)||fgRequested!="off"||generator!="off"||fallback!="no"||
+             neuralFrames!="0"||requestedExtra!="0"||generated!="0"||
+             windowMs<4000||windowMs>6500)return false;
+          int geo=ParseCount(geometryFrames),real=ParseCount(frames);
+          int aa=ParseCount(aaFrames),ticks=ParseCount(aaPeriods);
+          if(paired&&(aa<2||aa>ticks||Math.Abs(ticks-real)>2||aa*10<ticks*9))return false;
+          double presented=outRate*windowMs/1000.0;
+          return geo>=2&&geo*10>=real*9&&geo<=real&&
+             Math.Abs(real-baseRate*windowMs/1000.0)<=0.04&&
+             Math.Abs(Math.Round(presented)-presented)<=0.04&&Math.Abs(Math.Round(presented)-real)<=2&&
+             Regex.IsMatch(render,@"^[1-9][0-9]{2,4}x[1-9][0-9]{2,4}$")&&
+             Regex.IsMatch(output,@"^[1-9][0-9]{2,4}x[1-9][0-9]{2,4}$");
+       }
+    }
+    public bool NativeScale{get{return MeasuredGeometry&&render==output;}}
+    public bool MetNative60{get{return NativeScale&&ParseCount(frames)*1000.0>=60.0*windowMs;}}
+    public bool MatchesOutput(string requested){
+       return !String.IsNullOrEmpty(requested)&&output==requested.Replace(" × ","x");
+    }
+    public bool Interrupted{get{return focus=="active"&&gameplay=="playing"&&hasCounts&&
+       outRate==0&&generated=="unknown"&&windowMs>=1000&&windowMs<=12000&&
+       (generator=="dlss"||generator=="fsr"||generator=="xess")&&fallback=="no";}}
+    public bool Confirmed{get{return ActiveCounts&&ParseCount(generated)>0&&
+       (generator=="dlss"||generator=="fsr"||generator=="xess");}}
+    public bool SameRequest(GpuWindow current){
+       return current!=null&&fgRequested==current.fgRequested&&requestedExtra==current.requestedExtra&&
+          scaleRequested==current.scaleRequested&&output==current.output&&render==current.render;
+    }
+    public string MeasureText(){
+       return frames+" reais + "+generated+" gerados em "+(windowMs/1000).ToString("0.0",CultureInfo.GetCultureInfo("pt-BR"))+" s";
+    }
     public bool Fresh(DateTime now){return now>=stamp&&(now-stamp).TotalSeconds<=9;}
     static string Token(Dictionary<string,string> fields,string key,string allowed){
        string v;
@@ -85,7 +132,10 @@ sealed class Painel : Form {
        string making=Token(fields,"making","[0-9]{1,9}"),drops=Token(fields,"dropped","[0-9]{1,9}");
        if(!double.TryParse(Token(fields,"base_fps",rate),NumberStyles.Float,inv,out rendered)||rendered<=0)return null;
        if(!double.TryParse(Token(fields,"present_fps",rate),NumberStyles.Float,inv,out shown)||shown<=0)shown=0;
+       double period;
+       double.TryParse(Token(fields,"window_ms",@"[0-9]{1,6}(?:\.[0-9]{1,6})?"),NumberStyles.Float,inv,out period);
        return new GpuWindow{
+          frames=Token(fields,"frames","[0-9]{1,6}"),requestedExtra=Token(fields,"fg_extra_req","[0-7]"),windowMs=period,
           stamp=time,baseRate=rendered,outRate=shown,
           focus=Token(fields,"focus","active|background|mixed"),
           gameplay=Token(fields,"gameplay","playing|inactive|mixed"),
@@ -101,6 +151,10 @@ sealed class Painel : Form {
           scaleRequested=Token(fields,"scale_req",backend+"|auto"),fgRequested=Token(fields,"fg_req",backend+"|auto"),
           p50=Milliseconds(fields,"p50_ms"),p95=Milliseconds(fields,"p95_ms"),p99=Milliseconds(fields,"p99_ms"),
           render=Token(fields,"render",@"\d{2,5}x\d{2,5}"),output=Token(fields,"output",@"\d{2,5}x\d{2,5}"),
+          aaRequested=Token(fields,"aa_req","on|off"),aaFrames=Token(fields,"aa_frames","[0-9]{1,6}"),
+          aaPeriods=Token(fields,"aa_periods","[0-9]{1,6}"),
+          sizeSource=Token(fields,"size_source","geometry|dispatch|paired"),geometryFrames=Token(fields,"geo_frames","[0-9]{1,6}"),
+          over16=Token(fields,"over16","[0-9]{1,6}"),
           neuralFrames=Token(fields,"nr_frames",@"\d{1,6}"),generated=Token(fields,"generated",@"\d{1,6}")
        };
     }
@@ -115,6 +169,10 @@ sealed class Painel : Form {
        return val.ToUpperInvariant();
     }
     public string ScaleText(){
+       if(MeasuredGeometry){
+          if(!NativeScale)return render+" → "+output;
+          return (scale=="dlss"?"DLAA":scale=="fsr"?"FSR AA":"100%")+" · "+output;
+       }
        return Label(scale)+(scaleVersion=="unknown"?"":" "+scaleVersion);
     }
     public string FgText(){
@@ -122,18 +180,39 @@ sealed class Painel : Form {
     }
  }
  volatile GpuWindow latestGpu;
+ volatile GpuWindow previousGame;
+ long invalidBefore;
+ void InvalidateRates(DateTime boundary){
+    Interlocked.Exchange(ref invalidBefore,boundary.Ticks);
+    latestGpu=previousGame=null;lastGpuCheck=-2000;
+ }
+ bool NewWindow(GpuWindow value){
+    long changed=Interlocked.Read(ref invalidBefore);
+    if(value==null)return false;
+    // A batch which straddled Apply or an external settings write is not
+    // evidence for the new configuration, even if it finished afterwards.
+    return changed==0||value.stamp.Ticks-changed>=(long)(Math.Max(0,value.windowMs)*TimeSpan.TicksPerMillisecond);
+ }
+ GpuWindow LastInGame(GpuWindow current,DateTime now){
+    var prev=previousGame;
+    if(current==null||prev==null||!prev.ActiveCounts||prev.stamp>current.stamp||
+       (!current.Away&&(!current.Interrupted||prev.generator!=current.generator||!prev.Confirmed||(now-prev.stamp).TotalSeconds>16))||
+       !NewWindow(prev)||!prev.SameRequest(current)||prev.stamp>now||(now-prev.stamp).TotalSeconds>45)return null;
+    return prev;
+ }
+
  long logOffset=-1,lastGpuCheck=-2000;
  int checkingGpu;
  GpuWindow CurrentGpu(){
     var window=latestGpu;
-    return window!=null&&window.Fresh(DateTime.UtcNow)?window:null;
+    return NewWindow(window)&&window.Fresh(DateTime.UtcNow)?window:null;
  }
  void ReadGpuLog(){
     // Bound the read cost independently of session length. Only complete new
     // lines can refresh the timestamps so unrelated log writes stay harmless.
     using(var stream=new FileStream(logPath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
        long end=stream.Length;
-       if(logOffset>end){latestGpu=null;logOffset=-1;}
+       if(logOffset>end){latestGpu=previousGame=null;logOffset=-1;}
        if(logOffset==end)return;
        long start=Math.Max(Math.Max(0,end-65536),logOffset);
        bool clipped=start>0&&start!=logOffset;
@@ -146,13 +225,24 @@ sealed class Painel : Form {
        logOffset=start+complete+1;
        var text=Encoding.UTF8.GetString(bytes,0,complete+1);
        string[] lines=text.Split('\n');
-       for(int i=lines.Length-2;i>=(clipped?1:0);i--){
-          if(!lines[i].Contains("DIMAS_GPU_V1 "))continue;
-          DateTime observed=File.GetLastWriteTimeUtc(logPath),stamp;
+       for(int i=clipped?1:0;i<lines.Length-1;i++){
+          bool changed=lines[i].Contains("DIMAS_SETTINGS_V1 ")&&lines[i].Contains("live_profile_changed=1");
+          if(!changed&&!lines[i].Contains("DIMAS_GPU_V1 "))continue;
+          DateTime stamp=DateTime.MinValue;
           int sep=lines[i].IndexOf(' ');
-          if(sep>0&&DateTime.TryParse(lines[i].Substring(0,sep),inv,DateTimeStyles.AdjustToUniversal|DateTimeStyles.AssumeUniversal,out stamp))observed=stamp;
-          latestGpu=GpuWindow.Parse(lines[i],observed);
-          return;
+          bool timed=sep>0&&DateTime.TryParse(lines[i].Substring(0,sep),inv,DateTimeStyles.AdjustToUniversal|DateTimeStyles.AssumeUniversal,out stamp);
+          if(!timed){latestGpu=previousGame=null;continue;}
+          if(changed){
+             if(stamp.Ticks>Interlocked.Read(ref invalidBefore))Interlocked.Exchange(ref invalidBefore,stamp.Ticks);
+             latestGpu=previousGame=null;
+             continue;
+          }
+          var value=GpuWindow.Parse(lines[i],stamp);
+          if(value==null||!NewWindow(value))previousGame=null;
+          else if(value.ActiveCounts)previousGame=value;
+          else if(previousGame!=null&&(!previousGame.SameRequest(value)||
+             (!value.Away&&(!value.Interrupted||previousGame.generator!=value.generator))))previousGame=null;
+          latestGpu=value;
        }
     }
  }
@@ -547,13 +637,32 @@ sealed class Painel : Form {
     using(var sha=System.Security.Cryptography.SHA256.Create())
     using(var input=File.OpenRead(path))return BitConverter.ToString(sha.ComputeHash(input)).Replace("-","");
  }
+ int engineBudget;
+ static int ReadVideoLimit(int previous,string line){
+    if(!line.Contains("larp_gpu::cardmem: card memory: budget "))return previous;
+    var cap=Regex.Match(line,@"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?Z +INFO +larp_gpu::cardmem: card memory: budget ([0-9]{1,6}) MB \(--card-budget\)(?:;[^\r\n]*)?\r?$",RegexOptions.CultureInvariant);
+    if(!cap.Success)return previous;
+    if(previous!=0)return -1;
+    int value=int.Parse(cap.Groups[1].Value,CultureInfo.InvariantCulture);
+    switch(value){
+       case 6144:case 7168:case 8192:case 10240:case 12288:case 16384:case 20480:return value;
+       default:return -1;
+    }
+ }
+ static string EffectiveVideoBudget(string raw,int limit){
+    int system;
+    if(!int.TryParse(raw,NumberStyles.None,CultureInfo.InvariantCulture,out system)||system<=0)return "—";
+    return (limit>0?Math.Min(system,limit):system).ToString(CultureInfo.InvariantCulture);
+ }
  void ReadLoaded(){
+    engineBudget=0;
     loadedMods.Clear();if(game==null)return;
     try{
        using(var stream=new FileStream(logPath,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete))
        using(var reader=new StreamReader(stream)){
           for(int i=0;i<5000;i++){
              string line=reader.ReadLine();if(line==null||line.Contains("draws/frame"))break;
+             if(i<800)engineBudget=ReadVideoLimit(engineBudget,line);
              string label=ActiveAdapter(line);
              if(label!=null){adapter=label;continue;}
              if(!line.Contains("::mods:")&&!line.StartsWith("Mod ",StringComparison.Ordinal))continue;
@@ -764,7 +873,7 @@ sealed class Painel : Form {
     
     var changes=new Dictionary<string,string>();
     string[] levels={"native","ultra quality","quality","balanced","performance","ultra performance","default"};
-    bool active=values["upscaler"]==brand;
+    bool active=SelectedScale()==brand;
     if(!active){
        changes["upscaler"]=brand;changes["upscaler_mode"]="quality";
        changes["frame_generator"]=generator;changes["frame_generation"]="off";
@@ -780,7 +889,7 @@ sealed class Painel : Form {
     }
     if(!quality){
        bool turnOff=active&&values["frame_generation"]=="2x"&&
-          (values["frame_generator"]==generator||(!amd&&TrialDlss()&&values["frame_generator"]!="xess"));
+          (values["frame_generator"]==generator||(!amd&&TrialDlss()&&dir<0&&values["frame_generator"]!="xess"));
        if(!turnOff)changes["frame_generator"]=generator;
        changes["frame_generation"]=turnOff?"off":"2x";
        if(!turnOff&&(generator=="fsr"||generator=="default"))changes["frame_warp"]="off";
@@ -789,12 +898,25 @@ sealed class Painel : Form {
     foreach(var e in changes)values[e.Key]=e.Value;
     Pending();
  }
+ string SelectedScale(){
+    string choice=values["upscaler"];
+    if(choice!="default")return choice;
+    string[] r;
+    if(actual.TryGetValue("upscaler",out r)&&r[2]=="default"&&r[3]=="running"&&(DateTime.UtcNow-reportTime).TotalSeconds<=16){
+       if(r[4]=="DLSS is active.")return "dlss";
+       if(r[4]=="FSR is active.")return "fsr";
+    }
+    var sampleGpu=CurrentGpu();
+    if(sampleGpu!=null&&sampleGpu.scaleRequested=="auto"&&
+        (sampleGpu.scale=="dlss"||sampleGpu.scale=="fsr"||sampleGpu.scale=="xess"))return sampleGpu.scale;
+    return choice;
+ }
  void ReadBrands(){
     foreach(string b in new[]{"amd","nv"}){
        string vendor=b=="amd"?"fsr":"dlss";
-       values[b+"Quality"]=values["upscaler"]==vendor?values["upscaler_mode"]:"Inativo";
+       values[b+"Quality"]=SelectedScale()==vendor?values["upscaler_mode"]:"Inativo";
        bool selected=values["frame_generator"]==vendor;
-       if(b=="nv"&&values["upscaler"]=="dlss"&&(values["frame_generator"]=="default"||
+       if(b=="nv"&&SelectedScale()=="dlss"&&(values["frame_generator"]=="default"||
           (TrialDlss()&&values["frame_generator"]=="fsr")))selected=true;
        values[b+"FG"]=selected?values["frame_generation"]:"Inativo";
     }
@@ -949,7 +1071,7 @@ sealed class Painel : Form {
  readonly Dictionary<string,string> requestedValues=new Dictionary<string,string>();
  string token="",lastSummary="";
  DateTime sent,lastReport,reportTime;
- bool waiting;
+ bool waiting,acceptedFrame;
  bool HasBridge(){return game!=null&&!string.IsNullOrEmpty(bridge);}
  string RealKey(string key){
     if(key=="nvQuality"||key=="amdQuality")return "upscaler_mode";
@@ -963,10 +1085,15 @@ sealed class Painel : Form {
  static string ProviderKey(string provider,bool fg){
     return (provider=="dlss"?"nv":provider=="fsr"?"amd":provider=="xess"?"xess":"auto")+(fg?"FG":"Quality");
  }
+ static bool NativeModeAllowed(string console,string backend,int index,bool allowFsrS){
+    // Same size and provider policy as the engine. Only the engine can
+    // certify the actual output and render pools at runtime.
+    return console=="Xbox Series X"||(backend=="dlss"&&index>=1&&index<=7)||
+       (console=="Xbox Series S"&&backend=="fsr"&&index==2&&allowFsrS);
+ }
  bool NativeAllowed(string backend){
-    // Keep this in sync with larp_gpu::dlss::native_allowed.
-    int index=Array.IndexOf(outputs,values["Resolution"]);
-    return consoleLabel=="Xbox Series X"||(backend=="dlss"&&index>=1&&index<=7);
+    return NativeModeAllowed(consoleLabel,backend,Array.IndexOf(outputs,values["Resolution"]),
+       Environment.GetEnvironmentVariable("REMASTER_FSR_NATIVE_S")=="1");
  }
  bool Compatible(List<string> keys){
     foreach(string k in keys){
@@ -984,12 +1111,12 @@ sealed class Painel : Form {
     if(reason==null&&changingFG&&explicitFG){
        if(values["frame_generator"]=="default"){
           reason=Missing("amdFG");
-          if(IsRtx(adapter,""))reason=Missing("nvFG")??reason;
+          if(IsRtx(adapter,"")&&Missing("nvFG")==null)reason=null;
        }else reason=Missing(ProviderKey(values["frame_generator"],true));
     }
     if((keys.Contains("upscaler_mode")||keys.Contains("upscaler")||keys.Contains("Resolution"))&&values["upscaler_mode"]=="native"&&values["upscaler"]!="off"&&!NativeAllowed(values["upscaler"]))
        reason="Nativo indisponível neste perfil S. Escolha Qualidade.";
-    if((changingFG||keys.Contains("upscaler"))&&explicitFG&&(values["upscaler"]=="off"||values["upscaler"]=="default"))
+    if((changingFG||keys.Contains("upscaler"))&&explicitFG&&(SelectedScale()=="off"||SelectedScale()=="default"))
        reason="Ative DLSS, FSR ou XeSS para gerar quadros.";
     if((keys.Contains("frame_warp")||keys.Contains("frame_generator")||keys.Contains("frame_generation"))&&values["frame_warp"]=="on"&&values["frame_generation"]=="2x"&&(values["frame_generator"]=="fsr"||values["frame_generator"]=="xess"||values["frame_generator"]=="default"))
        reason="Desative Frame Warp para geração automática, FSR ou XeSS.";
@@ -1005,7 +1132,7 @@ sealed class Painel : Form {
        foreach(string k in keys)if(k!="speed"&&!IsMod(k)&&k!="Resolution"&&k!="priority"&&k!="refresh"&&!IsLive(k))next[k]=values[k];
        if(next.Count==0)return;
     }
-    if(waiting)return;
+    if(waiting||keys==null&&requestedValues.Count!=0&&(DateTime.UtcNow-sent).TotalSeconds<=35)return;
     try{
        string path=Path.Combine(bridge,"apply.txt");
        string id=Guid.NewGuid().ToString("N");
@@ -1014,9 +1141,10 @@ sealed class Painel : Form {
        string temp=path+"."+id+".tmp";
        File.WriteAllText(temp,body.ToString(),new UTF8Encoding(false));
        if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
-       token=id;sent=DateTime.UtcNow;waiting=true;lastSummary="";
+       token=id;sent=DateTime.UtcNow;waiting=true;lastSummary="";acceptedFrame=false;
+       if(next.ContainsKey("frame_generator")||next.ContainsKey("frame_generation")||next.ContainsKey("upscaler")||next.ContainsKey("upscaler_mode"))InvalidateRates(sent);
        requestedValues.Clear();foreach(var kv in next)requestedValues[kv.Key]=kv.Value;
-       if(next.Count>0)Status("Salvo · aguardando o motor","Feche o menu nativo se estiver aberto.","FFD790");
+       if(next.Count>0)Status("Salvo · aguardando o motor",embedded?"Aguardando confirmação do jogo.":"Feche o menu nativo se estiver aberto.","FFD790");
     }catch(Exception ex){
        Log(ex.Message);Status("Sem comunicação","O motor não recebeu o pedido. Confira o perfil.","FF909A");
     }
@@ -1031,10 +1159,16 @@ sealed class Painel : Form {
        waiting=false;
        if(requestedValues.Count>0)Status("Sem confirmação","Verifique o menu nativo e o estado do motor.","FFD790");
     }
-    if(!waiting&&!opened&&!(pinned&&Visible))return;
+    bool tracking=requestedValues.Count!=0&&(now-sent).TotalSeconds<=35;
+    if(!tracking&&title=="Verificando a geração de quadros"){
+       unconfirmed=true;
+       Status("Geração ainda sem medição","Volte à partida. Abra a linha de geração para conferir os quadros.", "FFD790");
+    }
+    if(tracking)RequestGpu();
+    if(!waiting&&!opened&&!(pinned&&Visible)&&!tracking)return;
     if((now-lastReport).TotalMilliseconds<400)return;
     lastReport=now;
-    if(!waiting&&(now-sent).TotalSeconds>10){SendEngine(null);return;}
+    if(!waiting&&!tracking&&(now-sent).TotalSeconds>10){SendEngine(null);return;}
     try{
        string path=Path.Combine(bridge,"status.txt");
        var stamp=File.GetLastWriteTimeUtc(path);
@@ -1059,12 +1193,20 @@ sealed class Painel : Form {
        RecheckRestart();
        if(requestedValues.Count==0){if(pendingRestart&&title=="Tudo pronto"||!needsRestart&&title=="Reinício necessário")Result();return;}
        int bad=0,later=0,queued=0,ok=0;
+       // Remember the receipt for this Apply only. The live cards below
+       // still require current counts, including after a camera cut.
+       if(requestedValues.ContainsKey("frame_generation")||requestedValues.ContainsKey("frame_generator")){
+          var sample=CurrentGpu();
+          if(sample!=null&&sample.ActiveCounts&&sample.stamp>=sent)acceptedFrame=FrameProof(sample);
+       }
        foreach(var kv in requestedValues){
           string[] a;
           if(!actual.TryGetValue(kv.Key,out a)||a[1]!=kv.Value||a[3]=="env"||a[3]=="fallback"){bad++;continue;}
           if(a[3]=="restart"){later++;continue;}
           if(a[3]=="pending"){queued++;continue;}
-          if(HasNoConsumer(kv.Key)||IsExperimental(kv.Key)||a[2]!=kv.Value||Problem(a[4])){bad++;continue;}
+          if(FrameField(kv.Key)&&values["frame_generation"]!="off"&&a[2]==kv.Value&&
+              (!Problem(a[4])||PendingSample(a[4]))&&!acceptedFrame){queued++;continue;}
+          if(HasNoConsumer(kv.Key)||IsExperimental(kv.Key)||a[2]!=kv.Value||(Problem(a[4])&&!(FrameField(kv.Key)&&PendingSample(a[4])&&acceptedFrame))){bad++;continue;}
           ok++;
        }
        string summary=ok+(ok==1?" aceito":" aceitos")+" · "+later+" reinício · "+queued+" em fila · "+bad+" com ressalva";
@@ -1072,8 +1214,56 @@ sealed class Painel : Form {
        lastSummary=summary;Log("Motor "+token+" "+summary);
        unconfirmed=bad+queued>0;
        if(needsRestart||later>0)Status("Reinicie o jogo",summary,"FFD790");
+       else if(queued!=0&&bad==0&&(requestedValues.ContainsKey("frame_generation")||requestedValues.ContainsKey("frame_generator")))
+          Status("Verificando a geração de quadros","Jogue alguns segundos para o motor medir os quadros extras.","FFD790");
        else if(unconfirmed)Status("Confira o estado de cada opção",summary,"FFD790");
        else Status("Valores recebidos pelo motor",summary,"56EAF6");
+ }
+ static bool FrameField(string key){return key=="frame_generator"||key=="frame_generation";}
+ static bool PendingSample(string status){
+    return Regex.IsMatch(status??"", @"waiting for samples|recent average\s+1(?:\.0+)?x\b",RegexOptions.IgnoreCase);
+ }
+ bool FrameProof(GpuWindow sample){
+    if(sample==null||!sample.Confirmed||sample.fallback!="no"||
+       ParseCount(sample.requestedExtra)<1||sample.fgRequested!="auto"&&sample.fgRequested!=sample.generator)return false;
+    string fg,mode;
+    if(!values.TryGetValue("frame_generator",out fg)||!values.TryGetValue("frame_generation",out mode))return false;
+    if(fg!="default"&&fg!=sample.generator||mode=="off")return false;
+    return mode=="default"||mode==(1+ParseCount(sample.requestedExtra))+"x";
+ }
+ static int ParseCount(string text){int n;return int.TryParse(text,out n)?n:-1;}
+ string ExplainFrame(GpuWindow sample,bool previous,out string body,out string color){
+    color="FFD790";
+    if(sample==null){
+       body="Aguarde uma medição de 5 s com o jogo em primeiro plano.";
+       return "Geração configurada · aguardando a partida";
+    }
+    if(sample.Away){
+       body="Volte ao jogo. O motor precisa de alguns segundos em foco.";
+       return "Aguardando foco do jogo";
+    }
+    if(sample.gameplay!="playing"){
+       body="A medição continua quando você voltar a jogar.";
+       return "Aguardando a partida";
+    }
+    if(sample.ActiveCounts){
+       string time=sample.stamp.ToLocalTime().ToString("HH:mm:ss",inv);
+       string when=previous?"Última leitura em jogo · "+time:"Medição das "+time;
+       string gen=GpuWindow.Label(sample.generator);
+       body=sample.MeasureText()+"\n"+when+"  ·  Saída do motor";
+       if(!sample.Confirmed){
+          if(sample.generated=="0")return "Nenhum quadro extra nesta medição";
+          return "Quadros extras · gerador não identificado";
+       }
+       bool matches=FrameProof(sample);
+       if(!previous&&matches&&sample.fallback!="yes")color="56EAF6";
+       double factor=sample.outRate/sample.baseRate;
+       string value=gen+" · "+factor.ToString("0.00",CultureInfo.GetCultureInfo("pt-BR"))+"× medido";
+       if(sample.fallback=="yes"||!matches)value+=" · confira o perfil";
+       return value;
+    }
+    body="O motor ainda não confirmou quantos quadros extras apresentou.";
+    return "Aguardando uma medição completa";
  }
  void DrawEngine(Graphics g){
     if(!ready||legacyCatalog){
@@ -1087,7 +1277,7 @@ sealed class Painel : Form {
        var report=CurrentGpu();
        Box(g,"1C2538",10,655,472,78);
        string label=report==null?"Diagnóstico · aguardando dados do motor":"Diagnóstico · "+report.ScaleText()+"  /  FG "+report.FgText();
-       if(report!=null&&report.Away)label="Jogo sem foco · feche o F4 para medir a geração";
+       if(report!=null&&report.Away)label="Aguardando novos quadros com o jogo em foco";
        Fitted(g,label,21,660,446,14,"56EAF6",true);
        if(report!=null){
           Fitted(g,"Tempo por quadro   ·   P50  "+report.p50+" ms    P95  "+report.p95+" ms    P99  "+report.p99+" ms",21,682,446,12,"E1E8FA",false);
@@ -1137,12 +1327,43 @@ sealed class Painel : Form {
        if(k=="reflex")evidence="Reflex detectado "+GpuWindow.Label(sampleGpu.reflex);
        if(evidence!=null){
           if(actual.ContainsKey(k)&&actual[k][3]=="running")a="Motor · "+Pretty(k);
-          b=evidence+(sampleGpu.Away?"\nJogo sem foco. Feche o F4 para medir os quadros gerados.":"\nÚltima amostra da sessão. Traço indica ausência de confirmação.");
+          b=evidence+(sampleGpu.Away?"\nVolte à partida para atualizar a medição.":"\nÚltima amostra da sessão. Traço indica ausência de confirmação.");
           if(sampleGpu.fallback=="yes")color="FFD790";
        }
     }
+    if(FrameField(k)&&missing==null&&ready&&values.ContainsKey(k)&&values[k]==initial[k]&&
+       values["frame_generator"]==initial["frame_generator"]&&values["frame_generation"]==initial["frame_generation"]&&
+       (!actual.ContainsKey(k)||(actual[k][3]=="running"&&values[k]==actual[k][2]))){
+       var previous=LastInGame(sampleGpu,DateTime.UtcNow);
+       string raw=actual.ContainsKey(k)?actual[k][4]:"";
+       if(values["frame_generation"]=="off"){
+          a="Geração de quadros desligada";b="Os FPS de saída podem acompanhar os FPS base sem interpolação.";color="ADB8D1";
+       }else if((sampleGpu!=null&&sampleGpu.ActiveCounts)||previous!=null||!Problem(raw)||PendingSample(raw)){
+          a=ExplainFrame(previous??sampleGpu,previous!=null,out b,out color);
+       }
+    }
+    if(FrameField(k)&&missing==null&&ready&&
+       (values["frame_generator"]!=initial["frame_generator"]||values["frame_generation"]!=initial["frame_generation"])){
+       a="Alteração ainda não aplicada";
+       b="A medição acima é do ajuste em uso. Selecione Aplicar para trocar.";
+       color="FFD790";
+    }
+    if((k=="scaling_mode"||k=="Resolution"||k=="upscaler"||k=="upscaler_mode"||k=="frame_generation")&&
+       sampleGpu!=null&&sampleGpu.MeasuredGeometry&&missing==null&&available&&Changes().Count==0&&
+       !waiting&&!needsRestart&&!unconfirmed&&(!actual.ContainsKey(k)||(DateTime.UtcNow-reportTime).TotalSeconds<=16)){
+       a=sampleGpu.ScaleText()+" · Sem geração";
+       string resolution;
+       bool requested=initial.TryGetValue("Resolution",out resolution)&&sampleGpu.MatchesOutput(resolution);
+       string goal=!requested?"Saída diferente da resolução solicitada":
+          !sampleGpu.NativeScale?"Resolução interna diferente da saída":
+          sampleGpu.MetNative60?"Atingiu 60 FPS nativos":"Abaixo de 60 FPS nativos";
+       int slow=ParseCount(sampleGpu.over16);
+       b=goal+" nesta amostra.\n"+sampleGpu.frames+" quadros"+
+         (slow>=0&&slow<=ParseCount(sampleGpu.frames)?" · "+slow+" intervalos acima de 16,67 ms":"");
+       color=requested&&sampleGpu.MetNative60?"56EAF6":"FFD790";
+    }
     Box(g,"1C2538",10,655,472,78);
-    TextAt(g,a,21,660,14,color,true);
+    Fitted(g,a,21,660,446,14,color,true);
     using(var f=new Font("Segoe UI",12,FontStyle.Regular,GraphicsUnit.Pixel))
     using(var brush=new SolidBrush(C("E1E8FA")))
     using(var fmt=new StringFormat(){Trimming=StringTrimming.EllipsisCharacter})
@@ -1319,7 +1540,7 @@ sealed class Painel : Form {
  }
  protected override void OnMouseWheel(MouseEventArgs e){if(opened&&trustKey==null)MoveSelection(e.Delta>0?-1:1);}
  protected override void OnMouseDown(MouseEventArgs e){
-   if(!opened){SetForegroundWindow(target);return;}
+   if(!opened){if(!embedded)SetForegroundWindow(target);return;}
    int x=(int)(e.X/scale),y=(int)(e.Y/scale);
    if(e.Button!=MouseButtons.Left)return;
    if(trustKey!=null){
@@ -1343,6 +1564,159 @@ sealed class Painel : Form {
       else if(x>=276)Edit(x<321?-1:1);
       Invalidate();
    }
+ }
+  // DVM1. Only this run's verified engine can request an off-screen render.
+ // Hotkeys, focus and all gameplay input stay with the game window.
+ [DllImport("kernel32.dll",SetLastError=true)]
+ static extern bool GetNamedPipeClientProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe,out uint pid);
+ const uint panelMagic=0x314D5644;
+ bool embedded;
+ Bitmap canvas;
+ byte[] imageBytes;
+ string lastLayout;
+ uint layoutVersion,shownSession;
+ long nextPaint;
+ protected override CreateParams CreateParams{
+    get{
+       var p=base.CreateParams;
+       // The optional compact monitor is click-through and cannot activate.
+       if(embedded)p.ExStyle|=0x08000000|0x20;
+       return p;
+    }
+ }
+ void Listen(string name,int pid){
+    while(!IsDisposed&&!Disposing){
+       try{ListenOnce(name,pid);}
+       catch(EndOfStreamException){}
+       catch(InvalidOperationException){return;}
+       catch(Exception ex){Log("Canal de imagem encerrado ("+ex.GetType().Name+").");}
+       try{Invoke(new Action(delegate{if(opened)ReturnGame();shownSession=0;}));}
+       catch(InvalidOperationException){return;}
+       // Recreate the ACL and recheck the client PID on every reconnect.
+       Thread.Sleep(250);
+    }
+ }
+ void ListenOnce(string name,int pid){
+    {
+       var acl=new System.IO.Pipes.PipeSecurity();
+       acl.SetAccessRuleProtection(true,false);
+       using(var self=System.Security.Principal.WindowsIdentity.GetCurrent()){
+          acl.AddAccessRule(new System.IO.Pipes.PipeAccessRule(self.User,System.IO.Pipes.PipeAccessRights.FullControl,
+             System.Security.AccessControl.AccessControlType.Allow));
+       }
+       using(var pipe=new System.IO.Pipes.NamedPipeServerStream("DimasVodka-"+name,System.IO.Pipes.PipeDirection.InOut,1,
+             System.IO.Pipes.PipeTransmissionMode.Byte,System.IO.Pipes.PipeOptions.None,4096,65536,acl)){
+          uint owner;
+          pipe.WaitForConnection();
+          if(!GetNamedPipeClientProcessId(pipe.SafePipeHandle,out owner)||owner!=(uint)pid)throw new InvalidDataException();
+          Log("Painel integrado conectado ao motor.");
+          var read=new BinaryReader(pipe);
+          var send=new BinaryWriter(pipe);
+          var request=new uint[8];
+          while(pipe.IsConnected){
+             for(int j=0;j<request.Length;j++)request[j]=read.ReadUInt32();
+             if(request[0]!=panelMagic||request[2]>4)throw new InvalidDataException();
+             long received=Stopwatch.GetTimestamp();
+             var reply=request[1]==0?new uint[]{panelMagic,0,0,0,0,0,0}:
+                (uint[])Invoke(new Func<uint[]>(delegate{
+                   // If a blocked UI thread missed the deadline, do not
+                   // execute a stale key or click after reconnection.
+                   if(Stopwatch.GetTimestamp()-received>=2L*Stopwatch.Frequency)
+                      return new uint[]{panelMagic,request[1],0,0,0,0,1};
+                   return RenderRequest(request);
+                }));
+             foreach(uint value in reply)send.Write(value);
+             if(reply[3]!=0)send.Write(imageBytes,0,checked((int)(reply[3]*reply[4]*4)));
+          }
+       }
+    }
+ }
+ void LaunchPanel(){
+    if(!embedded)return;
+    string name=Environment.GetEnvironmentVariable("REMASTER_PANEL_SESSION");
+    int pid=game.Id;
+    var runner=new Thread(new ThreadStart(delegate{Listen(name,pid);}));
+    runner.IsBackground=true;runner.Name="Dimas Overlay";runner.Start();
+ }
+ bool InGame(){
+    if(game==null)return true;
+    game.Refresh();
+    target=game.HasExited?IntPtr.Zero:game.MainWindowHandle;
+    return target!=IntPtr.Zero&&!IsIconic(target)&&GetForegroundWindow()==target;
+ }
+ void BeginPanel(){
+    opened=true;message="";
+    if(Changes().Count==0)ReadValues();
+    if(!waiting&&(DateTime.UtcNow-sent).TotalSeconds>(requestedValues.Count==0?12:35))SendEngine(null);
+    if(game!=null){lastGpuCheck=-2000;RequestGpu();}
+ }
+ void UpdateLayout(Rectangle rect){
+    // Rate-only updates keep the same hit targets. Modal transitions, a
+    // different list of mods or a resize invalidate old pointer events.
+    var state=new StringBuilder();
+    foreach(string key in Changes()){
+       string value;
+       state.Append(key.Length).Append(':').Append(key);
+       if(values.TryGetValue(key,out value))state.Append(value.Length).Append(':').Append(value);
+    }
+    string now=tab+"|"+sel+"|"+scroll+"|"+rect+"|"+trustKey+"|"+trustHash+"|"+state+"|"+string.Join("\n",names);
+    if(now!=lastLayout){
+       lastLayout=now;
+       if(++layoutVersion==0)layoutVersion=1;
+    }
+ }
+ uint[] RenderRequest(uint[] r){
+    uint id=r[1],kind=r[2];
+    var response=new uint[]{panelMagic,id,0,0,0,0,0};
+    if(id==0)return response;
+    if(kind==2||!InGame()){
+       if(opened&&(id==shownSession||kind==1))ReturnGame();
+       response[6]=1;return response;
+    }
+    if(kind==1){
+       if(Visible)Hide();
+       CancelTrust();shownSession=id;lastLayout=null;
+       BeginPanel();Log("Painel aberto dentro do jogo");
+       if(game!=null)Poll();
+    }
+    if(id!=shownSession||!opened){response[6]=1;return response;}
+    int w=(int)Math.Min(32768u,r[6]),h=(int)Math.Min(32768u,r[7]);
+    if(w<=0||h<=0){w=1280;h=720;}
+    var rect=FittedBounds(new Rectangle(0,0,w,h),true,hud,corner,out scale);
+    UpdateLayout(rect);
+    // Never let a buffered key authorize a new DLL or commit an unseen
+    // draft. Escape remains available even when the last frame is stale.
+    bool seen=r[5]!=0&&r[5]==layoutVersion;
+    bool guarded=r[4]==1&&(r[3]==0x0d||r[3]==0x54);
+    if(kind==3&&seen&&r[3]<(uint)rect.Width&&r[4]<(uint)rect.Height){
+       OnMouseDown(new MouseEventArgs(MouseButtons.Left,1,(int)r[3],(int)r[4],0));
+    }else if(kind==4&&r[3]<256&&r[4]<2&&(!guarded||seen)){
+       var m=new Message();
+       ProcessCmdKey(ref m,(Keys)r[3]|(r[4]==1?Keys.Control:Keys.None));
+    }
+    if(!opened){response[6]=1;return response;}
+    if(kind==0&&clock.ElapsedMilliseconds<nextPaint&&canvas!=null&&canvas.Size==rect.Size)return response;
+    UpdateLayout(rect);
+    Rasterize(rect.Size);
+    nextPaint=clock.ElapsedMilliseconds+timer.Interval-30;
+    response[2]=layoutVersion;
+    response[3]=(uint)rect.Width;response[4]=(uint)rect.Height;response[5]=(uint)rect.X;
+    return response;
+ }
+ void Rasterize(Size size){
+    if(size.Width>1100||size.Height>1640)throw new InvalidDataException();
+    const System.Drawing.Imaging.PixelFormat fmt=System.Drawing.Imaging.PixelFormat.Format32bppPArgb;
+    if(canvas==null||canvas.Size!=size){
+       if(canvas!=null)canvas.Dispose();
+       canvas=new Bitmap(size.Width,size.Height,fmt);
+       imageBytes=new byte[checked(size.Width*size.Height*4)];
+    }
+    using(var g=Graphics.FromImage(canvas))PaintPanel(g);
+    var bits=canvas.LockBits(new Rectangle(Point.Empty,size),System.Drawing.Imaging.ImageLockMode.ReadOnly,fmt);
+    try{
+       if(bits.Stride!=size.Width*4)throw new InvalidDataException();
+       Marshal.Copy(bits.Scan0,imageBytes,0,imageBytes.Length);
+    }finally{canvas.UnlockBits(bits);}
  }
  bool demo=false;
  bool opened,pinned,registered,hotF,hotI;
@@ -1391,6 +1765,7 @@ sealed class Painel : Form {
  protected override void Dispose(bool disposing){
     if(disposing){
        timer.Dispose();
+       if(canvas!=null)canvas.Dispose();
        if(logoRemaster!=null)logoRemaster.Dispose();
        if(statsProcess!=null&&game==null)statsProcess.Dispose();
     }
@@ -1407,6 +1782,7 @@ sealed class Painel : Form {
           }else logoRemaster=new Bitmap(art,64,64);
        }
     }catch(Exception e){Log("Logo indisponível "+e.GetType().Name);}
+    embedded=proc!=null&&Regex.IsMatch(Environment.GetEnvironmentVariable("REMASTER_PANEL_SESSION")??"",@"\A[0-9a-fA-F]{32}\z");
     game=proc;statsProcess=proc??Process.GetCurrentProcess();file=bindings;
     FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;
     DoubleBuffered=true;BackColor=C("111420");KeyPreview=true;StartPosition=FormStartPosition.Manual;
@@ -1441,9 +1817,9 @@ sealed class Painel : Form {
       CheckEngine();CheckControls();game.Refresh();if(game.HasExited){KeysOn(false);timer.Stop();Application.ExitThread();return;}
       target=game.MainWindowHandle;
       IntPtr fg=GetForegroundWindow();
-      if(fg==Handle&&!Visible&&target!=IntPtr.Zero&&!IsIconic(target)){SetForegroundWindow(target);fg=GetForegroundWindow();}
-      bool active=target!=IntPtr.Zero&&!IsIconic(target)&&(fg==target||(fg==Handle&&Visible));
-      KeysOn(active);
+      if(!embedded&&fg==Handle&&!Visible&&target!=IntPtr.Zero&&!IsIconic(target)){SetForegroundWindow(target);fg=GetForegroundWindow();}
+      bool active=target!=IntPtr.Zero&&!IsIconic(target)&&(fg==target||(!embedded&&fg==Handle&&Visible));
+      KeysOn(!embedded&&active);
       if(!active){if(started>=0){started=-1;Status("Teste cancelado","Mantenha o jogo em foco durante os 30 segundos.","FFD790");}if(trustKey!=null)CancelTrust();opened=false;if(Visible)Hide();return;}
       if(!opened&&!pinned&&started<0){if(Visible)Hide();return;}
       if(pinned&&token=="")SendEngine(null);
@@ -1458,6 +1834,7 @@ sealed class Painel : Form {
       Bench(clock.ElapsedMilliseconds);
       if(!opened&&!pinned){if(Visible)Hide();return;}
       if(DateTime.Now>resetMsg)message="";
+      if(embedded&&opened){if(Visible)Hide();return;}
       PositionPanel();if(!Visible)Show();
       Invalidate();
     }catch(InvalidOperationException){if(game.HasExited)Application.ExitThread();}
@@ -1500,17 +1877,19 @@ sealed class Painel : Form {
  void Toggle(){
     if(opened){ReturnGame();return;}
     if(target==IntPtr.Zero||!registered||IsIconic(target)||GetForegroundWindow()!=target)return;
-    opened=true;message="";if(Changes().Count==0)ReadValues();if(!waiting&&(DateTime.UtcNow-sent).TotalSeconds>12)SendEngine(null);PositionPanel();Show();if(!demo){Activate();SetForegroundWindow(Handle);}Poll();Log("Painel aberto");
+    if(embedded)return;
+    BeginPanel();PositionPanel();Show();if(!demo){Activate();SetForegroundWindow(Handle);}Poll();Log("Painel aberto");
  }
  void ReturnGame(){
     CancelTrust();opened=false;Hide();
-    if(target!=IntPtr.Zero){
+    if(!embedded&&target!=IntPtr.Zero){
        SetForegroundWindow(target);
     }
     Log("Painel fechado");
  }
  protected override void WndProc(ref Message m){
-    if(m.Msg==0x312){
+    if(embedded&&m.Msg==0x21){m.Result=(IntPtr)3;return;}
+    if(!embedded&&m.Msg==0x312){
        demo=false;
        IntPtr current=GetForegroundWindow();
        if(current==target||(opened&&current==Handle))Toggle();
@@ -1569,6 +1948,8 @@ sealed class Painel : Form {
     string mint="56EAF6",warm="FFD790",sub="B7C5DC";
     int y=compact?3:67;
     var report=CurrentGpu();
+    var previous=compact?null:LastInGame(report,DateTime.UtcNow);
+    if(previous!=null)report=previous;
     string rendered=fps,output="—",elapsed=ms,caption="SAÍDA · SEM DADOS";
     if(report!=null){
        rendered=report.baseRate.ToString("0",inv);
@@ -1577,13 +1958,16 @@ sealed class Painel : Form {
           output=report.outRate.ToString("0",inv);
           caption="FPS SAÍDA · MOTOR";
        }
-       if(report.Away)caption="SAÍDA · SEM FOCO";
+       if(previous!=null)caption="ÀS "+previous.stamp.ToLocalTime().ToString("HH:mm:ss",inv);
+       else if(report.Away)caption="SAÍDA · SEM FOCO";
     }else{
        string estimated=FgReading();
        if(estimated!="--"){output=estimated;caption="FPS COM FG · EST.";}
     }
-    string kind=report==null?"":report.SceneLabel;
-    TextAt(g,rendered,14,y,23,mint,true);TextAt(g,kind==""?"FPS BASE":kind,15,y+30,10,kind==""?sub:warm,true);
+    string kind=previous!=null?"ANTERIOR":report==null?"":report.SceneLabel;
+    bool native=kind==""&&report!=null&&report.NativeScale;
+    if(native)rendered=Math.Floor(1000.0*ParseCount(report.frames)/report.windowMs).ToString("0",inv);
+    TextAt(g,rendered,14,y,23,mint,true);TextAt(g,kind==""?(native?"FPS NATIVOS":"FPS BASE"):kind,15,y+30,10,kind==""?sub:warm,true);
     TextAt(g,output,99,y,23,warm,true);TextAt(g,caption,100,y+30,10,sub,true);
     TextAt(g,elapsed+" ms",286,y+6,elapsed.Length>5?13:16,"F2F5FF",true,true);TextAt(g,"TEMPO BASE",286,y+30,10,sub,true,true);
  }
@@ -1591,7 +1975,7 @@ sealed class Painel : Form {
     var window=CurrentGpu();
     Box(g,"1C2538",298,69,184,54);
     string scale=window==null?"Diagnóstico de quadros":window.ScaleText()+"  ·  FG "+GpuWindow.Label(window.generator);
-    string memory=window==null?"Aguardando o motor":("VRAM "+GpuWindow.Label(window.vram)+" / "+GpuWindow.Label(window.budget)+" MiB");
+    string memory=window==null?"Aguardando o motor":("VRAM "+GpuWindow.Label(window.vram)+" / "+EffectiveVideoBudget(window.budget,engineBudget)+" MiB");
     Fitted(g,scale,305,75,171,12,"56EAF6",true);
     Fitted(g,memory,305,98,171,12,"E1E8FA",false);
  }
@@ -1774,7 +2158,134 @@ sealed class Painel : Form {
     }
     Log("Catálogo "+t.catalog.Count+" · reinício, faixas, navegação e limites verificados");
  }
+ static void VerifyEmbedded(Painel t){
+    int old=t.tab;
+    t.embedded=true;
+    try{
+       const uint id=73;
+       var request=new uint[]{panelMagic,id,1,0,0,0,2560,1440};
+       var frame=t.RenderRequest(request);
+       if(!t.opened||t.Visible||frame[2]==0||frame[3]<600||frame[4]<1000||
+          t.imageBytes.Length!=frame[3]*frame[4]*4)throw new Exception("Imagem integrada");
+       int tab=t.tab;
+       request[2]=4;request[3]=0x22;
+       var second=t.RenderRequest(request);
+       if(t.tab==tab||frame[2]==second[2])throw new Exception("Mudança de aba sem invalidar cliques");
+       request[2]=3;request[3]=(uint)(t.scale*330);request[4]=(uint)(t.scale*22);
+       request[5]=frame[2];t.RenderRequest(request);
+       if(t.tab==perfTab)throw new Exception("Clique de aba antiga");
+       request[5]=second[2];t.RenderRequest(request);
+       if(t.tab!=perfTab)throw new Exception("Clique incorporado");
+       request[6]=3840;request[7]=2160;request[2]=0;
+       frame=t.RenderRequest(request);
+       if(frame[3]>1100||frame[4]>1640||frame[3]<1000||frame[4]<1500)throw new Exception("Tamanho do painel 4K");
+       t.trustKey="mod:fixture.asi";t.trustHash=new string('a',64);
+       request[2]=4;request[3]=0x54;request[4]=1;request[5]=frame[2];
+       var modal=t.RenderRequest(request);
+       if(t.trustKey==null||modal[2]==frame[2])throw new Exception("Confirmação antes de ver o aviso");
+       request[3]=0x1b;request[4]=0;
+       t.RenderRequest(request);
+       if(!t.opened||t.trustKey!=null)throw new Exception("Esc na confirmação");
+       string hud=t.values["speed"];
+       t.values["speed"]=hud=="off"?"on":"off";
+       request[3]=0x0d;request[4]=1;request[5]=modal[2];
+       var draft=t.RenderRequest(request);
+       if(draft[2]==modal[2]||t.Changes().Count==0)throw new Exception("Aplicação de rascunho invisível");
+       t.values["speed"]=hud;request[3]=0x1b;request[4]=0;
+       if(t.RenderRequest(request)[6]!=1||t.opened||t.Visible)throw new Exception("Fechar menu integrado");
+       request[1]=id+1;request[2]=1;t.RenderRequest(request);request[1]=id;request[2]=2;t.RenderRequest(request);
+       if(!t.opened)throw new Exception("Fechamento de sessão antiga");
+       request[1]=id+1;t.RenderRequest(request);
+       if(t.opened)throw new Exception("Fechar por troca de foco");
+       Log("Painel incorporado OK · teclas, clique, 4K, foco, modal e reabertura.");
+    }finally{t.embedded=false;t.opened=true;t.scale=1;t.SetTab(old);t.ReadValues();}
+ }
+ static void VerifyFrameMeasurement(Painel t,Bitmap screen){
+    string oldTabKey=t.names[t.sel];int old=t.tab;
+    const string live="DIMAS_GPU_V1 scale_req=dlss scale=dlss fg_req=dlss fg=dlss fg_extra_req=1 reflex=on vram_mib=11828 budget_mib=21840 base_fps=24.96 present_fps=49.93 generated=127 fallback=no window_ms=5087.52 frames=127 render=2560x1440 output=3840x2160 draws=7395.61 min_draws=6926.93 dropped=0 making=0 p50_ms=38.592 p95_ms=52.542 p99_ms=60.751 focus=active gameplay=playing";
+    string away=live.Replace("focus=active","focus=background").Replace("fg=dlss","fg=unknown").Replace("generated=127","generated=unknown").Replace("49.93","unknown");
+    var now=DateTime.UtcNow;
+    t.latestGpu=t.previousGame=null;t.logOffset=-1;
+    File.WriteAllText(t.logPath,now.AddSeconds(-6).ToString("o")+" "+live+"\n"+now.AddMilliseconds(-5).ToString("o")+" "+away+"\n");
+    t.ReadGpuLog();
+    if(t.CurrentGpu()==null||!t.CurrentGpu().Away||t.CurrentGpu().Playable||
+       t.LastInGame(t.CurrentGpu(),now)==null||t.LastInGame(t.CurrentGpu(),now.AddSeconds(41))!=null)throw new Exception("Última leitura ativa");
+    string message,color;
+    var real=t.LastInGame(t.CurrentGpu(),now);
+    if(!real.Confirmed||!real.MeasureText().Contains("127 reais + 127 gerados")||
+       !t.ExplainFrame(real,true,out message,out color).Contains("medido")||!message.Contains("Última leitura"))throw new Exception("Contadores em foco");
+    if(GpuWindow.Parse(live.Replace("49.93","unknown"),now).Confirmed||
+       GpuWindow.Parse(live.Replace("127 fallback","0 fallback"),now).Confirmed||
+       GpuWindow.Parse(live.Replace("frames=127","frames=17"),now).ActiveCounts||
+       GpuWindow.Parse(live.Replace("fg=dlss","fg=mixed"),now).Confirmed||
+       !GpuWindow.Parse(live.Replace("dlss","fsr"),now).Confirmed||
+       !PendingSample("DLSS 2x configured, recent average 1.0x."))throw new Exception("Medição de FG inválida");
+    var save=new Dictionary<string,string>(t.values);var before=new Dictionary<string,string>(t.initial);
+    t.SetTab(2);t.sel=1;
+    t.values["upscaler"]="dlss";t.values["upscaler_mode"]="quality";
+    t.values["frame_generator"]="dlss";t.values["frame_generation"]="2x";
+    t.RefreshAliases();foreach(var v in t.values)t.initial[v.Key]=v.Value;
+    if(!t.FrameProof(real)||t.FrameProof(GpuWindow.Parse(live.Replace("dlss","fsr"),now)))throw new Exception("Provedor de geração errado");
+    t.actual["frame_generation"]=new[]{"frame_generation","2x","2x","running","DLSS 2x configured, waiting for samples."};
+    var originalSession=new Dictionary<string,string>(t.sessionStart);
+    foreach(var v in t.values)t.sessionStart[v.Key]=v.Value;
+    t.unconfirmed=false;t.RecheckRestart();t.Result();
+    if(t.needsRestart)throw new Exception("Leitura inicial pediu reinício");
+    using(var g=Graphics.FromImage(screen))t.PaintPanel(g);
+    screen.Save(Path.Combine(home,"geracao-anterior.png"));
+    File.AppendAllText(t.logPath,now.ToString("o")+" "+live+"\n");t.ReadGpuLog();
+    if(t.CurrentGpu()==null||!t.CurrentGpu().Confirmed)throw new Exception("Retorno do foco");
+    using(var g=Graphics.FromImage(screen))t.PaintPanel(g);
+    screen.Save(Path.Combine(home,"geracao-medida.png"));
+    string missing=live.Replace("generated=127","generated=unknown").Replace("49.93","unknown");
+    File.AppendAllText(t.logPath,now.ToString("o")+" "+missing+"\n");t.ReadGpuLog();
+    var interrupted=t.CurrentGpu();
+    if(interrupted==null||!interrupted.Interrupted||t.FrameProof(interrupted)||
+       t.LastInGame(interrupted,now)==null||t.LastInGame(interrupted,now.AddSeconds(17))!=null||
+       t.LastInGame(GpuWindow.Parse(missing.Replace("fg=dlss","fg=fsr"),now),now)!=null||
+       t.LastInGame(GpuWindow.Parse(missing.Replace("fallback=no","fallback=yes"),now),now)!=null)
+       throw new Exception("Janela incompleta após geração confirmada");
+    t.token=Guid.NewGuid().ToString("N");t.sent=now.AddSeconds(-7);
+    t.requestedValues.Clear();t.requestedValues["frame_generation"]="2x";
+    string[] status={t.token,"frame_generation\t2x\t2x\trunning\tDLSS 2x configured, waiting for samples."};
+    t.ReceiveEngine(status,now);
+    if(!t.unconfirmed||t.acceptedFrame)throw new Exception("Janela incompleta confirmou alteração");
+    t.latestGpu=GpuWindow.Parse(live,now);t.ReceiveEngine(status,now);
+    if(t.unconfirmed||!t.acceptedFrame)throw new Exception("Alteração medida não foi confirmada");
+    t.latestGpu=interrupted;t.ReceiveEngine(status,now);
+    if(t.unconfirmed||!t.acceptedFrame)throw new Exception("Leitura interrompida voltou para fila");
+    t.latestGpu=GpuWindow.Parse(live.Replace("generated=127","generated=0").Replace("49.93","24.96"),now);
+    t.ReceiveEngine(status,now);
+    if(!t.unconfirmed||t.acceptedFrame)throw new Exception("Zero quadros extras manteve o aceite");
+    t.requestedValues.Clear();t.token=t.lastSummary="";t.unconfirmed=false;
+    File.AppendAllText(t.logPath,"sem-hora "+live+"\n");t.ReadGpuLog();
+    if(t.CurrentGpu()!=null||t.previousGame!=null)throw new Exception("Amostra sem horário");
+    t.actual.Clear();
+    File.AppendAllText(t.logPath,now.AddSeconds(1).ToString("o")+" DIMAS_SETTINGS_V1 live_profile_changed=1\n"+now.AddSeconds(3).ToString("o")+" "+live+"\n");
+    t.ReadGpuLog();
+    if(t.NewWindow(t.latestGpu)||t.previousGame!=null)throw new Exception("Amostra atravessou Aplicar");
+    t.invalidBefore=0;
+    t.values["upscaler"]="default";t.values["frame_generation"]="off";
+    t.latestGpu=GpuWindow.Parse(live.Replace("scale_req=dlss","scale_req=auto"),now);
+    t.Edit(1);
+    if(t.values["upscaler"]!="default"||t.values["frame_generation"]!="2x"||
+       !t.Compatible(new List<string>{"frame_generator","frame_generation"}))throw new Exception("Escala automática com DLSS ativo");
+    t.latestGpu=null;
+    if(t.Compatible(new List<string>{"frame_generation"}))throw new Exception("Escala automática sem evidência");
+    t.values.Clear();t.initial.Clear();
+    foreach(var kv in save)t.values[kv.Key]=kv.Value;
+    foreach(var kv in before)t.initial[kv.Key]=kv.Value;
+    t.sessionStart.Clear();foreach(var v in originalSession)t.sessionStart[v.Key]=v.Value;
+    t.SetTab(old);t.sel=Math.Max(0,Array.IndexOf(t.names,oldTabKey));t.RecheckRestart();t.Result();
+    t.latestGpu=t.previousGame=null;t.logOffset=-1;
+ }
  static void VerifyTelemetry(Painel t,Bitmap screen,string fixture){
+    const string cardBudget="2026-12-22T01:15:36.453792Z  INFO larp_gpu::cardmem: card memory: budget 12288 MB (--card-budget); the lower of it and the system's holds";
+    int engine=ReadVideoLimit(0,cardBudget);
+    if(engine!=12288||EffectiveVideoBudget("21840",engine)!="12288"||EffectiveVideoBudget("8000",engine)!="8000"||
+       EffectiveVideoBudget("21840",0)!="21840"||EffectiveVideoBudget("0",engine)!="—"||EffectiveVideoBudget("unknown",engine)!="—"||
+       ReadVideoLimit(0,"data: "+cardBudget)!=0||ReadVideoLimit(engine,cardBudget)>0||
+       ReadVideoLimit(0,cardBudget.Replace("12288","12345"))>0)throw new Exception("Orçamento de VRAM");
     const string report="DIMAS_GPU_V1 scale_req=fsr scale=fsr scale_ver=4.1.2 fg_req=fsr fg=fsr fg_ver=3.1.5 reflex_req=off reflex=off vram_mib=6217 budget_mib=8192 base_fps=39.92 present_fps=79.31 generated=197 fallback=no render=1280x720 output=1920x1080 nr_frames=0 p50_ms=24.976 p95_ms=31.001 p99_ms=42.003";
     string old=t.logPath;
     t.logPath=Path.Combine(fixture,"perf-"+Guid.NewGuid().ToString("N")+".log");
@@ -1784,6 +2295,28 @@ sealed class Painel : Form {
     File.AppendAllText(t.logPath,"\n");t.ReadGpuLog();
     var item=t.CurrentGpu();
     string active=report+" gameplay=playing focus=active min_draws=3870.00 making=0 dropped=0 antilag=on";
+    const string fullSize="DIMAS_GPU_V1 scale_req=off scale=unknown fg_req=off fg=off fg_extra_req=0 nr_frames=0 fallback=no render=2560x1440 output=2560x1440 size_source=geometry geo_frames=270 frames=300 over16=69 window_ms=5000 base_fps=60.00 present_fps=60.00 generated=0 focus=active gameplay=playing min_draws=9300 making=0 dropped=0";
+    var at60=GpuWindow.Parse(fullSize,DateTime.UtcNow);
+    if(!at60.MatchesOutput("2560 × 1440")||at60.MatchesOutput("3840 × 2160")||at60.MatchesOutput(null))
+       throw new Exception("Saída real diferente da solicitada");
+    if(!at60.MetNative60||at60.over16!="69"||at60.ScaleText()!="100% · 2560x1440"||
+       GpuWindow.Parse(fullSize.Replace("5000","5000.2"),DateTime.UtcNow).MetNative60)
+       throw new Exception("Meta nativa sem arredondamento");
+    foreach(string aa in new[]{"dlss","fsr"}){
+       string input=fullSize.Replace("scale_req=off scale=unknown","scale_req="+aa+" scale="+aa+" aa_req=on aa_frames=270 aa_periods=300").Replace("geometry","paired");
+       var nativeAA=GpuWindow.Parse(input,DateTime.UtcNow);
+       if(!nativeAA.MetNative60||!nativeAA.ScaleText().StartsWith(aa=="fsr"?"FSR AA":"DLAA"))
+          throw new Exception("AA na resolução de saída");
+       foreach(string flag in new[]{"aa_req=off","aa_frames=269","aa_frames=301","aa_periods=294","aa_periods=303","size_source=dispatch","size_source=geometry","scale_req=off","render=1712x960","fallback=yes","fg=dlss","fg_req=fsr","nr_frames=1","geo_frames=269"})
+          if(GpuWindow.Parse(Regex.Replace(input,@"\b"+flag.Split('=')[0]+@"=\S+",flag),DateTime.UtcNow).NativeScale)
+             throw new Exception("AA sem confirmação "+flag);
+    }
+    var smaller=GpuWindow.Parse(fullSize.Replace("render=2560x1440","render=1706x960"),DateTime.UtcNow);
+    if(smaller.NativeScale||!smaller.MeasuredGeometry||!smaller.ScaleText().Contains("→"))
+       throw new Exception("Resolução interna inferior à saída");
+    foreach(string flag in new[]{"geo_frames=269","size_source=dispatch","fg_req=fsr","nr_frames=1","generated=1","scale=dlss","fallback=yes","focus=mixed","gameplay=inactive","output=unknown","fg_extra_req=1","scale_req=auto","window_ms=5110"})
+       if(GpuWindow.Parse(Regex.Replace(fullSize,@"\b"+flag.Split('=')[0]+@"=\S+",flag),DateTime.UtcNow).NativeScale)
+          throw new Exception("Amostra nativa inválida "+flag);
     var fresh=GpuWindow.Parse(active,DateTime.UtcNow);
     if(!fresh.Playable||fresh.SceneLabel!=""||fresh.antiLag!="on"||item==null||item.Playable||GpuWindow.Parse(report+" focus=active",DateTime.UtcNow).Playable)
        throw new Exception("Estado de jogo ativo");
@@ -1805,6 +2338,7 @@ sealed class Painel : Form {
     File.WriteAllText(t.logPath,DateTime.UtcNow.AddMinutes(-10).ToString("o")+" "+report+"\n");
     t.ReadGpuLog();
     if(t.CurrentGpu()!=null)throw new Exception("Amostra vencida");
+    VerifyFrameMeasurement(t,screen);
     File.Delete(t.logPath);t.logPath=old;t.latestGpu=null;t.logOffset=-1;
     Log("Amostras sintéticas · recuperação após linha parcial, valores desconhecidos e idade verificados");
  }
@@ -1932,6 +2466,14 @@ sealed class Painel : Form {
        if(!File.Exists(Path.Combine(dir,"preferencias.json")))File.WriteAllText(Path.Combine(dir,"preferencias.json"),"{\"Resolution\":2,\"ConsoleModel\":\"series-s\"}");
        var t=new Painel(null,Path.Combine(dir,"bindings.ini"),dir,Path.Combine(dir,"settings.ini"));
        if(!t.ready||!t.legacyCatalog&&t.catalog.Count<122||t.legacyCatalog&&File.Exists(Path.Combine(dir,"opcoes.json")))throw new Exception("Carga do catálogo");
+       for(int size=-1;size<outputs.Length;size++){
+          const string small="Xbox Series S",large="Xbox Series X";
+          if(NativeModeAllowed(small,"fsr",size,true)!=(size==2)||
+             NativeModeAllowed(small,"fsr",size,false)||NativeModeAllowed(small,"default",size,true)||
+             NativeModeAllowed(small,"xess",size,true)||!NativeModeAllowed(large,"fsr",size,false)||
+             NativeModeAllowed(small,"dlss",size,false)!=(size>=1&&size<=7))
+             throw new Exception("Limites do antisserrilhamento nativo");
+       }
        t.opened=true;t.fps="34";t.ms="29.4";t.sel=4;t.count=64;
        for(int i=0;i<64;i++)t.graph[i]=(float)(34+Math.Sin(i*.5)*5+(i%5));
        const string pair="DLSS 2x configured, recent average 2.0x.";
@@ -1948,7 +2490,7 @@ sealed class Painel : Form {
        t.opened=true;t.hud=0;t.actual.Clear();
        using(var bmp=new Bitmap(width,height))using(var g=Graphics.FromImage(bmp)){
         g.Clear(t.BackColor);t.PaintPanel(g);bmp.Save(Path.Combine(home,"painel.png"));
-        VerifyAdapters();VerifyMixedProfile(t,bmp,g);VerifyLayout(t,bmp);VerifyTelemetry(t,bmp,dir);VerifyBridge(t);VerifyConflicts(t);
+        VerifyAdapters();VerifyEmbedded(t);VerifyMixedProfile(t,bmp,g);VerifyLayout(t,bmp);VerifyTelemetry(t,bmp,dir);VerifyBridge(t);VerifyConflicts(t);
         string ini0=File.ReadAllText(t.video),pref0=File.ReadAllText(t.prefs);
         t.SetTab(3);t.Edit(1);t.SetTab(1);t.Edit(1);
         if(t.Changes().Count<2||File.ReadAllText(t.video)!=ini0||File.ReadAllText(t.prefs)!=pref0)throw new Exception("Rascunho");
@@ -2093,6 +2635,7 @@ sealed class Painel : Form {
              if(args.Length==2&&args[1]=="preview")f.CheckPanel();
              // Keep the verified process handle until its exit code is read.
              GC.KeepAlive(p.Handle);
+             f.LaunchPanel();
              Application.Run();
              if(args.Length==3)SaveExitCode(args[2],p);
           }

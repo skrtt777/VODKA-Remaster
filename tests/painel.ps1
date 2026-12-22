@@ -16,7 +16,7 @@ try{
     }
     [IO.File]::WriteAllText("$base\jogo.txt","$base\dummy.exe")
     [IO.File]::WriteAllText("$base\preferencias.json",'{invalido')
-    Copy-Item "$repo\*.ps1","$repo\opcoes.json","$repo\versao.txt","$repo\tema.png","$repo\logo.ico","$repo\logo.png","$repo\assinatura.pub" $base
+    Copy-Item "$repo\*.ps1","$repo\opcoes.json","$repo\versao.txt","$repo\tema.png","$repo\logo.ico","$repo\logo.png","$repo\assinatura.pub","$repo\Ler-resumos.html" $base
     $menu=[IO.File]::ReadAllText("$base\Menu.ps1").Replace("`r`n","`n")
     $marker="    Set-Motion `$true`n    if(`$win.FindName('Dust')"
     $menu=$menu.Replace("`r`n","`n")
@@ -27,7 +27,7 @@ try{
         $line='$script:graphics=Get-GraphicsInfo $PSScriptRoot'
         if(!$menu.Contains($line)){throw 'Consulta de placa mudou'}
         $vram=switch -Regex ($SimularPlaca){'7600'{8}'3060'{12}'4090'{24}'5090'{32}}
-        $menu=$menu.Replace($line,"`$script:graphics=@{GPU=@{Name='$SimularPlaca';Driver='Simulação';VRAM=$vram};Cards=@();Confirmed=`$false}")
+        $menu=$menu.Replace($line,"`$script:graphics=@{GPU=@{Name='$SimularPlaca';Driver='Simulação';VRAM=$vram;Screen='2560 × 1440 · 170 Hz'};Cards=@();Confirmed=`$false}")
         $startGuide=$test.IndexOf("SimulateClick 'GuideTab'")
         $test=$test.Substring(0,$test.IndexOf('Check $script:profileInvalid'))+$test.Substring($startGuide,$test.IndexOf('$beforeSave=')-$startGuide)
     }

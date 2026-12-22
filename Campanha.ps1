@@ -53,8 +53,10 @@ function Select-Engine {
         [Environment]::SetEnvironmentVariable($n,$null,'Process')
     }
     [Environment]::SetEnvironmentVariable("REMASTER_PANEL_DIR",$null,"Process")
+    [Environment]::SetEnvironmentVariable("REMASTER_PANEL_SESSION",$null,"Process")
     [Environment]::SetEnvironmentVariable("REMASTER_SPEED_FILE",$null,"Process")
     if($script:mode -ne 0){
+       if([IO.File]::Exists("$PSScriptRoot\Painel.exe")){$env:REMASTER_PANEL_SESSION=[Guid]::NewGuid().ToString("N")}
        $env:REMASTER_SPEED_FILE=Join-Path $PSScriptRoot 'velocimetro.txt'
        $env:REMASTER_PANEL_DIR=(New-Item -Type Directory -Path "$script:runFile-panel").FullName
     }
@@ -92,8 +94,8 @@ $fg=@('2x','off','keep','2x','3x','4x','2x')
 $windowModes=@('default','borderless','windowed')
 $cardMiB=@(0,6144,7168,8192,10240,12288,16384,20480)
 $streamMiB=@(0,2048,3072,4096,5120,6144)
-$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=$dlss.Count;Generation=$fg.Count;Display=3;CardBudget=$cardMiB.Count;StreamBudget=$streamMiB.Count;PadBackend=2;PadTouch=4;PadTriggers=2;PipelineMode=4;FsrVersion=3}
-$optionalSelectors=@('PipelineMode','FsrVersion','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers')
+$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=$dlss.Count;Generation=$fg.Count;Display=3;CardBudget=$cardMiB.Count;StreamBudget=$streamMiB.Count;PadBackend=2;PadTouch=4;PadTriggers=2;PipelineMode=4;FsrVersion=3;FsrPacing=2;FsrNativeS=2}
+$optionalSelectors=@('PipelineMode','FsrVersion','FsrPacing','FsrNativeS','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers')
 function Read-Options {
     $result=[ordered]@{Campaign=0;ConsoleModel='series-s'}
     $script:profileInvalid=$false
@@ -178,6 +180,8 @@ function Write-SessionMetadata($o){
         antilag=[bool]$o.AntiLag
         scenario=$script:scenario
         pipelineMode=[int]$o.PipelineMode
+        fsrPacing=[int]$o.FsrPacing
+        fsrNativeS=[int]($o.FsrNativeS -eq 1 -and $o.ConsoleModel -ceq 'series-s')
         fsrVersion=$(if($o.Scale -in 6,7,8,9,12,13){[int]$o.FsrVersion}else{0})
         cardMiB=$cardMiB[[int]$o.CardBudget]
         streamMiB=$streamMiB[[int]$o.StreamBudget]
@@ -210,11 +214,19 @@ function Get-LaunchSettings($o,[switch]$BeforeInstall){
     }
     $enable=$o.Scale -ne 4
     if($null -ne $o.FsrVersion -and ($o.FsrVersion -isnot [int] -or $o.FsrVersion -notin 0,1,2)){throw 'Versão de imagem FSR inválida.'}
+    if($null -ne $o.FsrPacing -and ($o.FsrPacing -isnot [int] -or $o.FsrPacing -notin 0,1)){throw 'Cadência da geração FSR inválida.'}
+    if($null -ne $o.FsrNativeS -and ($o.FsrNativeS -isnot [int] -or $o.FsrNativeS -notin 0,1)){throw 'Preferência de FSR nativo no Series S inválida.'}
+    # The FSR presenter reads these only when it is used. Keep them valid
+    # for an in-game provider switch or automatic fallback from DLSS.
+    $fsrTiming=if($o.FsrPacing -eq 1){'1'}else{'0'}
     $fsrImage=$o.Scale -in 6,7,8,9,12,13
     $launch=[ordered]@{
         LARP_NO_MODS='1'
         LARP_LAZY_PIPELINES=$(if($o.PipelineMode -in 1,2){'1'}else{'0'})
         LARP_LAZY_DRAWN_REPLAY=$(if($o.PipelineMode -eq 2){'1'}else{'0'})
+        REMASTER_FSR_NATIVE_S=$(if($o.FsrNativeS -eq 1 -and $o.ConsoleModel -ceq 'series-s'){'1'}else{'0'})
+        REMASTER_FSR_EARLY_PAIR=$fsrTiming
+        REMASTER_FSR_SKIP_MISSED=$fsrTiming
         REMASTER_QUAD_HISTORY=$(if($o.PipelineMode -eq 3){'1'}else{'0'})
         LARP_DATA_DIR=$data
         LARP_CACHE_DIR="$runner\cache"

@@ -58,8 +58,8 @@ Use `Arquivos/runtime` do ZIP obtido com `--fontes` como origem de `runtime`. Co
 
 ~~~powershell
 python -X utf8 Empacotar.py
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-1.0.0.zip -Teste
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-1.0.0.zip
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-1.0.1.zip -Teste
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-1.0.1.zip
 ~~~
 
 O instalador de teste usa um arquivo de marcação local no lugar do jogo. A abertura do F4 tem um ensaio com processos descartáveis e sem janela. Para a partida, o F4 confirma que o processo corresponde ao motor da sua própria instalação com [QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew). Isso evita depender de [MainModule](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.mainmodule?view=netframework-4.8.1) durante o carregamento.
@@ -82,7 +82,7 @@ Para repetir a verificação em diretório descartável, rode `.\tests\rtx.ps1 -
 
 ## Atualização incremental
 
-A versão publicada é numérica dentro do aplicativo. A beta usa a tag `v1.0.0-beta`, com o arquivo `Dimas-Vodka.exe`. O índice da ramificação `beta` contém os intervalos comprimidos e hashes dos arquivos de programa e de `Instalar.ps1`. Desde a 0.5.7, o painel principal valida o índice, reaproveita arquivos idênticos e baixa as diferenças. O instalador verificado recebe `-SomenteNova` e não altera uma beta já instalada. O canal `main` continua separado. Os perfis, mods locais, controles, saves e caches não entram no índice.
+A versão publicada é numérica dentro do aplicativo. A beta usa a tag `v1.0.1-beta`, com o arquivo `Dimas-Vodka.exe`. O índice da ramificação `beta` contém os intervalos comprimidos e hashes dos arquivos de programa e de `Instalar.ps1`. Desde a 0.5.7, o painel principal valida o índice, reaproveita arquivos idênticos e baixa as diferenças. O instalador verificado recebe `-SomenteNova` e não altera uma beta já instalada. O canal `main` continua separado. Os perfis, mods locais, controles, saves e caches não entram no índice.
 
 O mantenedor gera o índice com `Assinar-Versao.ps1 -Pacote` usando a chave não exportável instalada. Confira a identidade pública e o arquivo da versão antes de publicar o índice. Para a simulação de atualização, mantenha o EXE, o índice e o código da mesma compilação no diretório de trabalho. Use `.\tests\atualizacao.ps1 -Anterior CAMINHO` com o pacote anterior extraído e `-Online` após publicar. O teste usa arquivos pessoais fictícios.
 
@@ -92,7 +92,9 @@ Para testar o canal da 0.5.9 com esta versão, veja [as instruções de manuten�
 
 ## Ler um resumo de teste da RX 7600
 
-O jogador só precisa do painel. Em **Perfis**, execute os testes 01, 02 e 03. Depois use **Meu PC → Exportar resumo**. O arquivo é local. Revise o conteúdo antes de compartilhar. Para analisar um resumo recebido, use Python 3.10 ou posterior nesta ramificação.
+O jogador só precisa do painel. Em **Perfis**, execute os testes 01, 02 e 03. Depois use **Meu PC → Exportar resumo**. O arquivo é local. Revise o conteúdo antes de compartilhar. Para abrir um ou mais arquivos sem instalar ferramentas, use **Meu PC → Ler resumos**. A página estática `Ler-resumos.html` lê os arquivos escolhidos em memória, sem rede nem armazenamento do navegador. Aceita até 40 arquivos de 512 KiB cada. Ela exibe campos selecionados, evita agrupar jogos diferentes e separa os TXT da versão principal dos relatórios de estabilidade e desempenho da beta. O teste `node tests/leitor.js` verifica os formatos e o tratamento de dados inválidos.
+
+Para análises repetíveis dos perfis 01 a 03, use Python 3.10 ou posterior nesta ramificação.
 
 ~~~powershell
 python -I -B -X utf8 comparar_resumos.py "primeira.json"
@@ -116,6 +118,12 @@ O código do motor segue [GPL-3.0-or-later](LICENSE). O cabeçalho do [AMD Anti-
 [Voltar ao painel](README.md) · [Formato de mods](MODS.md)
 
 Se compilar o motor em um segundo checkout limpo, confirme que os arquivos coincidem com a base e o patch. Defina `REMASTER_COMPILATION_ROOT` com a pasta real que contém `.larp-root` antes de executar `Empacotar.py`. O empacotador normaliza o caminho de compilação do Cargo na cópia de distribuição e recusa caminhos locais residuais em UTF-8 ou UTF-16.
+
+## Cadência da geração FSR
+
+O seletor em **Perfis** grava `FsrPacing`. Perfis antigos e o modo seguro usam `0`. Com `1`, o lançador envia `REMASTER_FSR_EARLY_PAIR=1` e `REMASTER_FSR_SKIP_MISSED=1` ao motor. Só o apresentador FSR lê os dois controles. A imagem real e o HUD seguem para apresentação quando a interpolação perdeu o prazo. Na retomada de um par recente, a espera solicitada respeita o menor valor entre 2 ms e um oitavo do intervalo estimado de base. O apresentador testa novamente o foco e o prazo. A imagem real do par pode ficar programada para meio intervalo depois da interpolada. Isso pode aumentar a latência.
+
+Em testes locais, `REMASTER_FSR_TRACE=1` inclui `DIMAS_FSR_V1` com contagens agregadas por lote. `retimed` conta somente pares recuperados cuja imagem real também retornou sucesso na apresentação. `avoided` conta interpolações que o motor deixou de solicitar porque já estavam atrasadas. Os dois campos medem ações diferentes. Não some esses contadores à saída. Para a taxa de saída, use `present_fps` e confira a cobertura com `generated`. O resumo normal omite o rastreamento detalhado.
 
 ## Conferir a busca de shaders
 
@@ -142,3 +150,20 @@ A espera curta é padrão. Para comparar com o comportamento anterior use `REMAS
 A preferência de imagem FSR é opcional em perfis antigos. Os índices 0, 1 e 2 significam automático, 4 e 3.1. O motor consulta apenas as versões anunciadas para ampliação. A geração usa outro contexto. Em perfis de cidade, a memória precisa permanecer com folga por dois segundos antes de promover texturas próximas de um quarto para metade da resolução. Pressão, sinal inválido ou recusa de alocação suspendem a promoção. O orçamento da placa continua igual.
 
 O relatório precisa de pelo menos cinco intervalos válidos com o mesmo gerador, versão e pedido. Usa contagem de quadros, inclusive intervalos sem extras. O relatório aceita limitação explícita do driver para um pedido múltiplo, mas essa medição continua fora das previsões de um modo sem limitação. Um teto do Streamline só entra com estado de sucesso e pelo menos dois quadros apresentados na leitura. A estimativa de 3× ou 4× nas RTX 30 e 40 fica pendente.
+
+### Resolução nativa e cobertura de amostras
+
+Em **Guia → Testar nativo**, o painel pede DLAA ou FSR Native AA em 100%, sem geração. Compare a resolução solicitada, o tamanho observado na geometria da cena e o da apresentação. Uma escala 1/1 no INI, por si só, deixa a resolução sem comprovação. Na Radeon, o teste escolhe Series S em 1920 × 1080. A preferência `FsrNativeS` começa em zero e o painel só envia `REMASTER_FSR_NATIVE_S=1` para o perfil S com permissão ativa. O motor exige FSR explícito, escala 1, reserva confirmada e a mesma saída de 1920 × 1080 na criação da imagem. Auto, uma reserva ausente ou uma saída incompatível preservam o limite de Qualidade para FSR. Perfis importados sem a preferência ficam com a opção desligada. A imagem nativa em Series X independe da opção.
+
+- O motor registra `size_source=geometry` quando só há o filtro do jogo. Para DLAA e FSR Native AA, `paired` informa que o desenho da cena e a chamada do filtro concordam sobre os tamanhos. `dispatch` sozinho informa apenas o que o filtro recebeu.
+- Cada janela precisa de geometria em pelo menos 90% dos quadros. Com AA nativo, o filtro deve ter sucesso em pelo menos 90% dos ciclos de renderização. Cada ciclo conta no máximo uma vez. Aceitamos uma diferença de até dois entre `aa_periods` e `frames` porque a apresentação pode atravessar as extremidades da janela.
+- Tamanhos mistos, escalonamento interno, troca de tecnologia, renderização neural, geração ativa ou dados insuficientes ficam fora do total de 60 nativos. O resumo compara os quadros reais com o tempo medido antes de arredondar. Confira `cargaAlta.meta3060.nativos60`, `escalaNativa` e `resolucaoNativa`. O nome histórico `meta3060` vem das metas de 30 reais e 60 de saída.
+- No F4, abra **Vídeo** para comparar a imagem com a saída. Em **Meu PC → Detalhes**, confira quantas janelas pesadas confirmaram a meta. Para analisar intervalos individuais, habilite o registro local antes da partida. Evite capturar vídeo durante a medição.
+
+### Perfil de teste com 12 GB
+
+A opção `-SimularPlaca` nos testes de interface muda a placa exibida pela janela de teste. Já os botões em **Perfis → Simular RTX 3060 · 12 GB** mantêm o adaptador físico e pedem ao motor um orçamento de 12.288 MiB. O orçamento menor do sistema prevalece.
+
+1. Escolha **DLAA · Sem geração**, abra a campanha e faça um percurso em 1080p. Confira o cenário `sim3060`, o modelo real e os campos de memória. `limiteVramMiB` vem do pedido do painel e `limiteConfirmadoMiB` da confirmação do motor no início da partida. `memoriaDeVideo` preserva a leitura do Windows. `memoriaDoMotor` compara o uso com o menor dos dois orçamentos a cada leitura. Sem confirmação, esse último campo fica nulo.
+2. Repita a rota com **DLSS + FSR 2×**. Confira `sim3060fg` e os quadros extras. Um pedido de geração não garante que o apresentador entregou esses quadros.
+3. Selecione **Recomendado** ao terminar para voltar à gestão automática de memória. Separe os resultados por placa, resolução, versão do driver e cenário. Para medir a RTX 3060, use a placa física.

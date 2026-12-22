@@ -192,18 +192,38 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
       <TextBlock Name="GuideGpu" FontSize="13" Foreground="#85E9F1" Margin="0,3,8,0" TextTrimming="CharacterEllipsis"/>
      </StackPanel>
     </DockPanel>
-    <Border Margin="0,15,0,0" Padding="17,13,15,14" CornerRadius="10" Background="#112A35" BorderBrush="#235560" BorderThickness="1">
-     <DockPanel>
-      <Button Name="GuideUse" DockPanel.Dock="Right" Content="Usar recomendado" FontSize="13" Tag="recommended" Background="#166170" Padding="13,0" Height="39" VerticalAlignment="Center" Margin="12,0,0,0" ToolTip="Prepara os ajustes de fábrica sem mods. Salve ou jogue para aplicar."/>
-      <StackPanel>
-       <TextBlock Text="01    Prepare o perfil" Foreground="#75F5EC" FontWeight="SemiBold" FontSize="16"/>
-       <TextBlock Name="GuidePreset" Foreground="#E2F7FC" TextWrapping="Wrap" FontSize="13" Margin="0,5,0,0" LineHeight="20"/>
-      </StackPanel>
-     </DockPanel>
+    <Border Margin="0,13,0,0" Padding="16,12,16,13" CornerRadius="10" Background="#102631" BorderBrush="#235560" BorderThickness="1">
+     <StackPanel>
+      <DockPanel Margin="0,0,0,8">
+       <TextBlock DockPanel.Dock="Right" Text="SEM MODS" Foreground="#92CED8" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+       <TextBlock Text="01    Escolha um perfil" Foreground="#75F5EC" FontWeight="SemiBold" FontSize="16"/>
+      </DockPanel>
+      <DockPanel Name="GuideNativeRow" Margin="0,0,0,10">
+       <Button Name="GuideNative" DockPanel.Dock="Right" Tag="native" Content="Testar nativo" FontSize="13" Padding="12,0" Height="37" Width="154" Background="#54EBE8" Foreground="#08202B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+       <StackPanel VerticalAlignment="Center">
+        <TextBlock Text="Meta de 60 FPS reais" FontSize="14" FontWeight="SemiBold" Foreground="#F2FDFF"/>
+        <TextBlock Name="GuideNativeSpec" Foreground="#B3E8EE" TextWrapping="Wrap" FontSize="13" Margin="0,2,0,0" LineHeight="19"/>
+       </StackPanel>
+      </DockPanel>
+      <DockPanel Name="GuideCityFGRow" Margin="0,0,0,10">
+       <Button Name="GuideCityFG" DockPanel.Dock="Right" Tag="cityfg" Content="Cidade com FG 2×" FontSize="13" Padding="12,0" Height="37" Width="154" Background="#20505D" Foreground="#E4FCFF" Margin="10,0,0,0" VerticalAlignment="Center"/>
+       <StackPanel VerticalAlignment="Center">
+        <TextBlock Text="Com geração de quadros" FontSize="14" FontWeight="SemiBold" Foreground="#F2FDFF"/>
+        <TextBlock Name="GuideCitySpec" Foreground="#B3E8EE" TextWrapping="Wrap" FontSize="13" Margin="0,2,0,0" LineHeight="19"/>
+       </StackPanel>
+      </DockPanel>
+      <DockPanel>
+       <Button Name="GuideUse" DockPanel.Dock="Right" Content="Usar recomendado" FontSize="13" Tag="recommended" Background="#20505D" Foreground="#E4FCFF" Padding="12,0" Height="37" Width="154" VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="Prepara os ajustes de fábrica sem mods. Salve ou jogue para aplicar."/>
+       <StackPanel VerticalAlignment="Center">
+        <TextBlock Text="Sem geração de quadros" FontSize="14" FontWeight="SemiBold" Foreground="#F2FDFF"/>
+        <TextBlock Name="GuidePreset" Foreground="#B3E8EE" TextWrapping="Wrap" FontSize="13" Margin="0,2,0,0" LineHeight="19"/>
+       </StackPanel>
+      </DockPanel>
+     </StackPanel>
     </Border>
     <StackPanel Margin="17,15,14,0">
      <TextBlock Text="02    Clique em Jogar campanha" FontSize="16" FontWeight="SemiBold"/>
-     <TextBlock Text="A primeira abertura pode levar vários minutos. Aguarde a preparação dos shaders. Na tela do jogador, aperte Enter ou A no controle. Use F4 durante a partida para ajustar o jogo." TextWrapping="Wrap" LineHeight="20" FontSize="14" Margin="0,5,0,14" Foreground="#CFC9DF"/>
+     <TextBlock Text="Aguarde os shaders. Na tela do jogador, aperte Enter ou A no controle. Use F4 ou F10 para conferir os FPS durante a partida." TextWrapping="Wrap" LineHeight="20" FontSize="14" Margin="0,5,0,14" Foreground="#CFC9DF"/>
      <DockPanel Name="GuideCityRow" Visibility="Collapsed" LastChildFill="True" Margin="0,0,0,14">
       <Button Name="GuideCity" DockPanel.Dock="Right" Content="Cidade leve" Tag="city" FontSize="13" Padding="16,0" Height="36" Margin="12,0,0,0" Background="#144451" Foreground="#75FBFE" VerticalAlignment="Center"/>
       <TextBlock Text="Radeon com 8 GB? Teste a cidade em 1080p com menos trânsito. Depois, compare o FSR 2× em Geral." TextWrapping="Wrap" FontSize="14" Foreground="#B3E6EA" LineHeight="20"/>
@@ -212,7 +232,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
      <TextBlock Name="GuideFG" TextWrapping="Wrap" LineHeight="20" FontSize="14" Margin="0,5,0,12" Foreground="#CFC9DF"/>
      <WrapPanel>
       <Button Name="GuideUseFG" Height="34" Tag="fg" FontSize="13" Padding="13,0" Background="#125461" Foreground="#BEFCFF" Margin="0,0,8,0" ToolTip="Prepara o teste com geração 2×, perfil S a 1080p, sem limite e sem mods. Clique em Jogar campanha para aplicar."/>
-      <Button Name="GuideGeneral" Height="34" Content="Ajustar gráficos" Background="#32243F" Foreground="#F6DAEF" FontSize="13" Padding="13,0"/>
+       <Button Name="GuideGeneral" Height="34" Content="Ajustar gráficos" Background="#32243F" Foreground="#F6DAEF" FontSize="13" Padding="13,0"/>
       <Button Name="GuideTests" Height="34" Content="Comparar perfis" Background="#32243F" Foreground="#F6DAEF" FontSize="13" Padding="13,0" Margin="8,0,0,0"/>
       <Button Name="GuideGraphics" Height="34" Content="Recursos da placa" Background="#163747" Foreground="#75FBFE" FontSize="13" Padding="13,0" Margin="8,0,0,0"/>
      </WrapPanel>
@@ -236,6 +256,37 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         <TextBlock FontSize="21" FontWeight="SemiBold" Text="Perfis de partida"/>
       </DockPanel>
       <TextBlock Name="ProfileNote" Text="Escolha um perfil e confira as opções antes de salvar ou jogar." TextWrapping="Wrap" FontSize="13" Margin="0,6,0,14" Foreground="#C8C1D8"/>
+      <Button Name="NativeTest" Tag="native" Margin="0,0,0,10" Padding="15,8" Height="64" HorizontalContentAlignment="Stretch" Background="#163B40" ToolTip="Usa antisserrilhamento em escala de 100% e desliga a geração. Confira a medição em Meu PC ao sair.">
+       <DockPanel LastChildFill="True">
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="#6AEFF1" Text="Testar nativo  →" Margin="12,0,0,0"/>
+        <StackPanel VerticalAlignment="Center">
+         <TextBlock Text="Meta de 60 FPS nativos" FontWeight="SemiBold" FontSize="16" Foreground="#E7FCFF"/>
+         <TextBlock Name="NativeSpec" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" Foreground="#B5D8E9" FontSize="13"/>
+        </StackPanel>
+       </DockPanel>
+      </Button>
+      <Button Name="CityFG" Tag="cityfg" Margin="0,0,0,10" Padding="15,8" Height="64" HorizontalContentAlignment="Stretch" Background="#143744" ToolTip="Prepara uma partida sem mods. Aplique em Salvar ou Jogar campanha. Use F4 ou F10 para conferir se há quadros extras.">
+       <DockPanel LastChildFill="True">
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="#6AEFF1" Text="Preparar perfil  →" Margin="12,0,0,0"/>
+        <StackPanel VerticalAlignment="Center">
+         <TextBlock Text="Cidade com FG 2×" FontWeight="SemiBold" FontSize="16" Foreground="#E7FCFF"/>
+         <TextBlock Name="CitySpec" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" Foreground="#B5D8E9" FontSize="13"/>
+        </StackPanel>
+       </DockPanel>
+      </Button>
+      <Border Name="Sim3060Card" Background="#1B2431" Padding="14,11" CornerRadius="8" Margin="0,0,0,10">
+       <StackPanel>
+        <DockPanel LastChildFill="True">
+         <TextBlock DockPanel.Dock="Right" Text="SERIES S    ·    1080p" FontSize="11" FontWeight="SemiBold" Foreground="#ABEBDD" VerticalAlignment="Center"/>
+         <TextBlock Text="Simular RTX 3060   ·   12 GB" FontSize="16" FontWeight="SemiBold" Foreground="#F3FBFF"/>
+        </DockPanel>
+        <TextBlock Name="Sim3060Hint" Text="Simula o orçamento de VRAM. Os FPS são da placa instalada." TextWrapping="Wrap" FontSize="13" LineHeight="17" Margin="0,3,0,9" Foreground="#C9D7E6"/>
+        <UniformGrid Columns="2">
+         <Button Name="Sim3060Native" Tag="sim3060" Height="33" Margin="0,0,4,0" Background="#294750" Foreground="#B2FCF3" FontSize="13" Padding="6,2" ToolTip="DLAA em 1080p, sem limite, mods ou geração de quadros. Usa a RTX deste PC.">DLAA   ·   Sem geração</Button>
+         <Button Name="Sim3060FG" Tag="sim3060fg" Height="33" Margin="4,0,0,0" Background="#304059" Foreground="#D5E9FF" FontSize="13" Padding="6,2" ToolTip="DLSS Qualidade com geração AMD FSR 2×. A geração precisa ser confirmada durante a partida.">DLSS   +   FSR 2×</Button>
+        </UniformGrid>
+       </StackPanel>
+      </Border>
       <UniformGrid Columns="2" Rows="4">
         <Button Name="Suggested" Background="#12343D" Margin="0,0,5,9" Height="62" Tag="recommended"><StackPanel><TextBlock Text="Recomendado" Foreground="#6AEFF1" FontWeight="SemiBold"/><TextBlock Text="1080p  ·  40 FPS  ·  sem FG" FontSize="12" Foreground="#C4D8E6"/></StackPanel></Button>
         <Button Name="SafeMode" Background="#33243A" Margin="5,0,0,9" Height="62" Tag="safe"><StackPanel><TextBlock Text="Modo seguro" Foreground="#FFC4DB" FontWeight="SemiBold"/><TextBlock Text="Janela  ·  30 FPS  ·  sem mods" FontSize="12" Foreground="#E8CEE3"/></StackPanel></Button>
@@ -272,6 +323,16 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
          <Button Name="RestoreSave" Grid.Column="2" Height="36" FontSize="13" Padding="5,0" Margin="7,0,0,0" Content="Restaurar" Background="#572341" Foreground="#FFDCEC" IsEnabled="False"/>
         </Grid>
         <TextBlock Name="SaveCopyNote" Text="A restauração também preserva o progresso atual." Margin="0,7,0,0" TextWrapping="Wrap" FontSize="12" Foreground="#CDC3DC"/>
+       </StackPanel>
+      </Border>
+      <Border Background="#142333" CornerRadius="10" Padding="14,12" Margin="0,12,0,2">
+       <StackPanel>
+        <TextBlock Text="FSR Native AA no Series S" FontSize="15" FontWeight="SemiBold" Foreground="#6BEDE8"/>
+        <ComboBox Name="FsrNativeS" AutomationProperties.Name="FSR Native AA em 1080p no Series S" Margin="0,9,0,0" FontSize="13"/>
+        <TextBlock Text="Para testar, escolha FSR e Nativo em 1920 × 1080. O motor usa Qualidade se não confirmar a resolução e a memória reservada para a imagem." TextWrapping="Wrap" FontSize="13" Foreground="#BCD4EC" Margin="0,7,0,15"/>
+        <TextBlock Text="Cadência da geração FSR 2×" FontSize="15" FontWeight="SemiBold" Foreground="#6BEDE8"/>
+        <ComboBox Name="FsrPacing" AutomationProperties.Name="Cadência da geração FSR 2×" Margin="0,9,0,0" FontSize="13"/>
+        <TextBlock Text="A recuperação aproveita quadros adiantados e evita gerar os que já perderam o prazo. Pode aumentar o atraso dos comandos. Vale na próxima partida, só quando o FSR gerar os quadros." FontSize="13" Foreground="#CED8ED" TextWrapping="Wrap" LineHeight="19" Margin="0,7,0,0"/>
        </StackPanel>
       </Border>
       <Border Background="#142333" CornerRadius="10" Padding="14,12" Margin="0,12,0,2">
@@ -366,6 +427,10 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
     <Button Name="PreviewReport" DockPanel.Dock="Right" Content="Ver prévia" FontSize="12" Height="28" Width="112" Padding="8,0" Background="#302541" IsEnabled="False" ToolTip="Conferir o conteúdo do resumo antes de salvar"/>
     <CheckBox Name="ReportPC" Content="Incluir CPU, RAM, VRAM, Windows e Hz no arquivo" ToolTip="Opcional. O resumo já inclui a GPU e o driver. Nenhum arquivo é enviado automaticamente." FontSize="13" Foreground="#C8C1D8" IsEnabled="False" IsChecked="False" VerticalAlignment="Center" Margin="0,0,8,0"/>
    </DockPanel>
+   <DockPanel Margin="0,0,0,12">
+    <Button Name="ReadReports" DockPanel.Dock="Right" Content="Ler resumos" Background="#233A4C" Foreground="#87FFF2" FontSize="13" Width="112" Height="32" Padding="6,0" ToolTip="Abrir no navegador resumos de outros PCs ou de partidas anteriores. Leitura local, sem envio."/>
+    <TextBlock Name="ShareNote" Text="A caixa só acrescenta dados ao arquivo. Para compartilhar, exporte o resumo e envie pelo canal que preferir." FontSize="13" TextWrapping="Wrap" Foreground="#B8CBE2" VerticalAlignment="Center" Margin="0,0,10,0"/>
+   </DockPanel>
    <Border Name="PreviewPanel" Background="#162533" CornerRadius="9" Padding="14,10" Margin="0,0,0,12" Visibility="Collapsed">
     <StackPanel>
      <TextBlock Text="Prévia do resumo" FontSize="15" FontWeight="SemiBold" Foreground="#72EADC"/>
@@ -417,7 +482,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         </Grid>
        </Border>
       </StackPanel>
-      <StackPanel Name="VideoMemory" Visibility="Collapsed" Margin="0,11,0,1" ToolTip="O orçamento de memória varia durante o jogo. A barra mostra a maior proporção usada em uma mesma leitura da campanha em primeiro plano. Veja os valores em Detalhes.">
+      <StackPanel Name="VideoMemory" Visibility="Collapsed" Margin="0,11,0,1" ToolTip="O orçamento de memória varia durante o jogo. A barra compara o uso com o menor valor entre o teto confirmado pelo motor e o orçamento do Windows em cada leitura. Mostra o maior percentual da campanha em foco. Confira em Detalhes.">
        <Grid Margin="0,0,0,6">
         <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
         <TextBlock Name="VideoPeak" TextWrapping="Wrap" FontWeight="SemiBold" FontSize="13" Foreground="#F0ECFC"/>
@@ -445,6 +510,30 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
          <TextBlock Name="HeavySlow" FontSize="16" FontWeight="SemiBold" Foreground="#FFC899" Margin="0,2,0,0"/>
         </StackPanel>
        </Grid>
+       <StackPanel Name="HeavyGoals" Visibility="Collapsed" Margin="0,9,0,0" ToolTip="Médias em trechos de cerca de 5 s em jogo, em primeiro plano, com ao menos 3 mil chamadas de desenho por quadro em média. Inclui compilação e quedas. A meta nativa exige que a cena e a saída tenham o mesmo tamanho, sem geração. Um traço indica falta de confirmação.">
+        <Grid>
+         <Grid.ColumnDefinitions><ColumnDefinition Width="45*"/><ColumnDefinition Width="20"/><ColumnDefinition Width="55*"/></Grid.ColumnDefinitions>
+         <StackPanel Grid.Column="0">
+          <DockPanel Margin="0,0,0,5">
+           <TextBlock Name="HeavyBaseCount" Foreground="#65F2F0" FontSize="12" FontWeight="SemiBold" DockPanel.Dock="Right" Margin="6,0,0,0"/>
+           <TextBlock Name="HeavyBaseLabel" Text="30 FPS reais" Foreground="#EDE7FA" FontSize="12" TextWrapping="Wrap"/>
+          </DockPanel>
+          <Border Height="5" Background="#483B58" CornerRadius="2.5">
+           <Border Name="HeavyBaseBar" Background="#65F2F0" CornerRadius="2.5" RenderTransformOrigin="0,0.5"><Border.RenderTransform><ScaleTransform ScaleX="0"/></Border.RenderTransform></Border>
+          </Border>
+         </StackPanel>
+         <StackPanel Grid.Column="2">
+          <DockPanel Margin="0,0,0,5">
+           <TextBlock Name="HeavyBothCount" Foreground="#F6A9D6" FontSize="12" FontWeight="SemiBold" DockPanel.Dock="Right" Margin="6,0,0,0"/>
+           <TextBlock Name="HeavyBothLabel" Text="30 reais e 60 de saída" Foreground="#EDE7FA" FontSize="12" TextWrapping="Wrap"/>
+          </DockPanel>
+          <Border Height="5" Background="#483B58" CornerRadius="2.5">
+           <Border Name="HeavyBothBar" Background="#F6A9D6" CornerRadius="2.5" RenderTransformOrigin="0,0.5"><Border.RenderTransform><ScaleTransform ScaleX="0"/></Border.RenderTransform></Border>
+          </Border>
+         </StackPanel>
+        </Grid>
+        <TextBlock Name="HeavyGoal" TextWrapping="Wrap" FontSize="12" LineHeight="18" Foreground="#D4CDE4" Margin="0,7,0,0"/>
+       </StackPanel>
        <TextBlock Name="HeavyHint" TextWrapping="Wrap" FontSize="12" LineHeight="18" Foreground="#D4CDE4" Margin="0,4,0,0"/>
       </StackPanel>
       <TextBlock Name="SessionNotice" Foreground="#FFCC93" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,7,0,0" Visibility="Collapsed"/>
@@ -582,6 +671,8 @@ if(!$Teste){
     $win.Height=679*$factor
 }
 $labels=@{
+ FsrNativeS=@('Desligado   ·   Usar Qualidade','Permitir 1080p nativo   ·   Experimental')
+ FsrPacing=@('Padrão','Recuperar quadros   ·   Experimental')
  FsrVersion=@('Automática','Preferir FSR 4','Preferir FSR 3.1')
  PipelineMode=@('Padrão   ·   Antecipado','Sob demanda   ·   Experimental','Sob demanda com histórico   ·   Experimental','Seletivo   ·   Experimental')
  PadBackend=@('Automático','XInput')
@@ -603,13 +694,33 @@ $script:optionalGraphics=Get-OptionalGraphics $script:graphics.GPU.Name
 $initialGraphics=Get-InitialGraphics $script:graphics.GPU.Name
 $win.FindName('GuideGpu').Text=if($script:graphics.GPU.Name){$script:graphics.GPU.Name}else{'Placa de vídeo ainda sem identificação'}
 $guideScale=switch($initialGraphics.Scale){0{'DLSS Qualidade'}6{'FSR Qualidade'}default{'TAAU'}}
-$win.FindName('GuidePreset').Text="Series S em 1080p com $guideScale. Limite de 40 FPS, sem geração e sem mods."
+$win.FindName('GuidePreset').Text="Series S   ·   1080p   ·   $guideScale   ·   40 FPS"
 $support=Get-GraphicsSupport $script:graphics.GPU.Name
+$nativePlan=Get-NativeFramePlan $script:graphics.GPU
+$win.FindName('NativeSpec').Text=$nativePlan.note
+$win.FindName('GuideNativeSpec').Text=$nativePlan.note
+$win.FindName('GuideNative').ToolTip='Antisserrilhamento a 100%, sem geração. Confira o tamanho da cena e da saída em Meu PC após jogar.'
+foreach($id in 'GuideNative','NativeTest'){$win.FindName($id).IsEnabled=[bool]$nativePlan.profile}
+$win.FindName('Sim3060Native').IsEnabled=$support.DLSS
+$win.FindName('Sim3060FG').IsEnabled=($support.DLSS -and $support.FSRFG)
+if(!$support.DLSS){
+    $win.FindName('Sim3060Hint').Text='A simulação usa a GPU deste PC e requer uma RTX com DLSS.'
+}elseif(!$support.FSRFG){
+    $win.FindName('Sim3060Hint').Text='Simula só o orçamento de VRAM. Falta o componente de geração FSR.'
+}
 $win.FindName('GuideFG').Text=$support.Hint
 $script:nvidiaGenerators=@(Get-NvidiaGenerators $support)
 if($support.Generation -eq 1){
     $win.FindName('GuideUseFG').Visibility='Collapsed'
+    $win.FindName('CityFG').IsEnabled=$false
+    $win.FindName('GuideCityFG').Visibility='Collapsed'
+    $win.FindName('GuideCityFGRow').Visibility='Collapsed'
+    $win.FindName('CitySpec').Text='Confira os componentes em Meu PC → Recursos da placa.'
 }else{
+    $fastCity=Get-CityFramePlan $script:graphics.GPU
+    $win.FindName('CitySpec').Text=$fastCity.note+'   ·   Sem mods'
+    $win.FindName('GuideCitySpec').Text=$fastCity.note
+    $win.FindName('GuideCityFG').ToolTip=$fastCity.note+'   ·   Sem mods. Salve ou jogue para aplicar.'
     if($support.FSR -and $script:graphics.GPU.Name -match 'Radeon'){$win.FindName('GuideCityRow').Visibility='Visible'}
     $win.FindName('GuideUseFG').Content=if($support.Generation -eq 6){'Testar RTX 2×'}elseif($support.Generation -eq 0){'Testar DLSS 2×'}else{'Testar FSR 2×'}
 }
@@ -728,16 +839,24 @@ function Get-ConsoleChoice {
     return 'series-s'
 }
 Set-ConsoleChoice $choice
-$win.FindName('Reset').Add_Click({$script:restoreDefaults=$false;$script:settingsStamp=Get-SettingsStamp;$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion'){$win.FindName($k).SelectedIndex=$choice[$k]}})
+$win.FindName('Reset').Add_Click({$script:restoreDefaults=$false;$script:settingsStamp=Get-SettingsStamp;$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion','FsrPacing','FsrNativeS'){$win.FindName($k).SelectedIndex=$choice[$k]}})
 function Update-OutputHint {
     $idx=$win.FindName('Scale').SelectedIndex
-    $native4k=$idx -ge 0 -and ($mapping.Scale[$idx] -eq 9 -or ($mapping.Scale[$idx] -eq 3 -and $win.FindName('Resolution').SelectedIndex -notin 1,2,3,4,5,6,7))
+    $size=$win.FindName('Resolution').SelectedIndex
+    $fsrS=$size -eq 2 -and $win.FindName('FsrNativeS').SelectedIndex -eq 1
+    $native4k=$idx -ge 0 -and (($mapping.Scale[$idx] -eq 9 -and !$fsrS) -or ($mapping.Scale[$idx] -eq 3 -and $size -notin 1,2,3,4,5,6,7))
     $info=$win.FindName('Info')
-    if($native4k -and $seriesS.IsChecked){
+    if($script:scenario -in 'sim3060','sim3060fg'){
+       $info.Text='Simulação de 12 GB   ·   FPS da GPU instalada'
+       $info.Foreground='#7DF4E4'
+    }elseif($idx -ge 0 -and $mapping.Scale[$idx] -eq 9 -and $seriesS.IsChecked -and $fsrS){
+       $info.Text='FSR nativo em 1080p   ·   Experimental'
+       $info.Foreground='#7DF4E4'
+    }elseif($native4k -and $seriesS.IsChecked){
        $info.Text='Series S usará Qualidade nesta combinação nativa.'
        $info.Foreground='#FFE09C'
     }else{
-       $info.Text='Pressione F4 para abrir o painel em jogo'
+       $info.Text='Abra o painel com F4 ou F10'
        $info.Foreground='#F2F5FC'
     }
 }
@@ -745,6 +864,7 @@ $seriesS.Add_Checked({Update-OutputHint})
 $seriesX.Add_Checked({Update-OutputHint})
 $win.FindName('Resolution').Add_SelectionChanged({Update-OutputHint})
 $win.FindName('Scale').Add_SelectionChanged({Update-OutputHint})
+$win.FindName('FsrNativeS').Add_SelectionChanged({Update-OutputHint})
 Update-OutputHint
 
 $inGame=[bool](Get-Process vodka -ErrorAction SilentlyContinue)

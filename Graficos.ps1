@@ -186,7 +186,7 @@ function Get-GraphicsSupport([string]$gpu,[string]$base=$PSScriptRoot){
 }
 function Get-SessionPlan([string]$kind,[string]$gpu,[string]$base=$PSScriptRoot) {
     $p=Get-InitialGraphics $gpu $base
-    $o=[ordered]@{Campaign=0;ConsoleModel='series-s';Resolution=2;Frames=0;Scale=$p.Scale;Generation=1;Display=0;CardBudget=0;StreamBudget=0;PadBackend=0;PadTouch=0;PadTriggers=0;PipelineMode=0;FsrVersion=0;Engine=1;Record=$true;SkipMods=$true}
+    $o=[ordered]@{Campaign=0;ConsoleModel='series-s';Resolution=2;Frames=0;Scale=$p.Scale;Generation=1;Display=0;CardBudget=0;StreamBudget=0;PadBackend=0;PadTouch=0;PadTriggers=0;PipelineMode=0;FsrVersion=0;FsrPacing=0;FsrNativeS=0;Engine=1;Record=$true;SkipMods=$true}
     switch($kind){
         'base' {$o.Scale=4}
         'safe' {$o.Scale=4;$o.Display=2;$o.Frames=3;$o.PadBackend=1;$o.PadTouch=3;$o.PadTriggers=1}
@@ -201,6 +201,79 @@ function Get-SessionPlan([string]$kind,[string]$gpu,[string]$base=$PSScriptRoot)
         default {throw 'Teste desconhecido.'}
     }
     return $o
+}
+function Get-NativeFramePlan($card,[string]$base=$PSScriptRoot){
+    $o=Get-SessionPlan 'base' $card.Name $base
+    $caps=Get-GraphicsSupport $card.Name $base
+    # TAAU can stay at 2/3 despite a 1/1 setting. Ask the host for native
+    # AA, then use the geometry and dispatch measurements to confirm it.
+    $o.Resolution=if($card.Name -match '\bRTX\s*(?:4090|5090)\b' -and $card.Name -notmatch 'Laptop|Mobile'){1}else{2}
+    $o.Record=$false
+    $ini=Get-CityOptions 'city'
+    $ini.scaling_mode='1/1'
+    if($caps.DLSS){
+        $o.Scale=3
+        $mode='Series S   ·   DLAA'
+    }elseif($caps.FSR){
+        # The native test opts into Series S 1080p explicitly. The engine
+        # still requires checked pools and a matching 1920x1080 output.
+        $o.Scale=9
+        $o.ConsoleModel='series-s'
+        $o.FsrNativeS=1
+        $mode='Series S   ·   FSR AA'
+    }else{
+        return [pscustomobject]@{profile=$null;ini=@{};note='Confira a placa e os componentes em Meu PC.'}
+    }
+    $size=if($o.Resolution -eq 1){'1440p'}else{'1080p'}
+    $note="$size   ·   $mode   ·   Sem FG"
+    return [pscustomobject]@{profile=$o;ini=$ini;note=$note}
+}
+function Get-GeForce3060Plan($card,[switch]$WithFG,[string]$base=$PSScriptRoot){
+    # Only the settings and memory budget are simulated. Leave the real
+    # adapter, driver, capabilities and diagnostic identity untouched.
+    $caps=Get-GraphicsSupport $card.Name $base
+    if(!$caps.DLSS -or ($WithFG -and !$caps.FSRFG)){return}
+    $o=Get-SessionPlan 'base' $card.Name $base
+    $o.CardBudget=[Array]::IndexOf($cardMiB,12288)
+    if($o.CardBudget -lt 1){throw 'Falta o orçamento de 12 GiB.'}
+    $o.Resolution=2
+    $o.Scale=if($WithFG){0}else{3}
+    $o.Generation=if($WithFG){3}else{1}
+    $o.Record=$false
+    $ini=Get-CityOptions 'city'
+    if(!$WithFG){$ini.scaling_mode='1/1'}
+    $kind=if($WithFG){'sim3060fg'}else{'sim3060'}
+    $note=if($WithFG){'DLSS Qualidade e FSR 2×'}else{'DLAA sem geração'}
+    return [pscustomobject]@{profile=$o;ini=$ini;kind=$kind;note="Simulação de 12 GB   ·   1080p   ·   $note"}
+}
+function Get-CityFramePlan($card,[string]$base=$PSScriptRoot){
+    # Keep the screen's native size as a ceiling. Unknown refresh/VRAM is
+    # never a reason to escalate the profile to Series X or a 4K output.
+    $o=Get-SessionPlan 'fg' $card.Name $base
+    $width=0
+    $height=0
+    if($card.Screen -match '^\s*(\d{3,5})\s*[x×]\s*(\d{3,5})\b'){
+        $width=[int]$Matches[1]
+        $height=[int]$Matches[2]
+    }
+    $big=($card.Name -match 'RTX\s*(?:40[89]0|50[89]0)\b' -and $card.Name -notmatch 'Laptop|Mobile' -and $card.VRAM -ge 15)
+    if($width -and ($width -lt 1920 -or $height -lt 1080)){$o.Resolution=3}
+    elseif($big -and $width -ge 2560 -and $height -ge 1440){$o.Resolution=1}
+    $o.Record=$false
+    if($big){$o.ConsoleModel='series-x'}
+    $advanced=if($big){Get-CityOptions 'citydetail'}else{Get-CityOptions 'city'}
+    if($big){$advanced.texture_detail='full'}
+    $advanced.reflex=if($o.Generation -in 0,6){'on'}else{'off'}
+    $label=switch($o.Generation){
+        0 {if(Test-OlderGeForce $card.Name){'DLSS 2× experimental'}else{'DLSS 2×'}}
+        3 {'FSR 2×'}
+        6 {'NVIDIA primeiro 2×'}
+        default {throw 'Geração de quadros indisponível.'}
+    }
+    $console=if($big){'Series X'}else{'Series S'}
+    $size=@('4K','1440p','1080p','720p')[$o.Resolution]
+    $note="$console   ·   $size   ·   $label"
+    return [pscustomobject]@{profile=$o;ini=$advanced;note=$note}
 }
 function Get-CityOptions([string]$kind) {
     # Distância, pedestres e veículos são independentes. A memória continua automática.
