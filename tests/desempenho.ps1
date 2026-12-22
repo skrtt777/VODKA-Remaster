@@ -265,7 +265,7 @@ try{
         Check (!(Get-RecentSessions $root $gpu).Tests.fg) "Teste inválido aceito $($case[1])"
     }
     # Um problema grave pode sair das 100 últimas linhas muito antes do fechamento.
-    foreach($cause in 'game save: shutdown grace expired','game save: console close timed out','game save: operation failed','DXGI_ERROR_DEVICE_REMOVED'){
+    foreach($cause in 'game save: shutdown grace expired','game save: console close timed out','game save: operation failed','DXGI_ERROR_DEVICE_REMOVED','larp: host GPU failure: device removed while checking relay fences','ERROR larp_gpu::host: device removed: motivo do driver'){
         [IO.File]::WriteAllText($path,$cause+"`n"+("outros eventos de renderização`n"*1300)+$data)
         $failed=Get-RecentSessions $root $gpu
         $expected=if($cause.StartsWith('game save')){'gravacao'}else{'erro'}

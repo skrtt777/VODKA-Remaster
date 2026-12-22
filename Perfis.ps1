@@ -225,12 +225,11 @@ foreach($name in 'LastGood','Compare','LoadProfile','RemoveProfile','StoreProfil
 $win.FindName('ProfileGPU').Text=$script:graphics.GPU.Name
 Update-ProfileList
 if(!$Teste -and !$inGame){
-    $recovery=Get-RecoveryState
-    if($script:profileInvalid){$recovery='Preferências inválidas. Uma cópia será preservada ao salvar.'}
     $known=Read-IniMap "$runner\data\7952987A\settings.ini"
-    if(@($catalog.Keys | Where-Object {!$known.ContainsKey($_)}).Count){$recovery='O arquivo de opções está incompleto. O modo seguro recria os ajustes ao salvar.'}
+    $missingSettings=@($catalog.Keys | Where-Object {!$known.ContainsKey($_)}).Count -gt 0
+    $recovery=Get-ProfileRecoveryNote (Get-RecoveryState) ([bool]$script:profileInvalid) $missingSettings
     if($recovery){
-        $win.FindName('ProfileNote').Text=if($recovery -like 'Falha de gravação*'){$recovery}else{"$recovery Escolha Modo seguro ou recupere o último perfil."}
+        $win.FindName('ProfileNote').Text=$recovery
         $win.FindName('ProfileNote').Foreground='#FFCA8F'
         Open-Page 'Profiles'
     }

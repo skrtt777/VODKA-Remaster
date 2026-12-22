@@ -15,28 +15,37 @@ function Read-Preferences {
         return $old
     }catch{$script:profileInvalid=$true}
 }
+function Get-ProfileRecoveryNote([string]$session,[bool]$invalid,[bool]$missing){
+    # O aviso sobre a partida tem prioridade mesmo se as preferências estiverem incompletas.
+    if($session -like 'Falha de gravação*' -or $session -like 'Falha gráfica.*'){return $session}
+    if($missing){$session='O arquivo de opções está incompleto. O modo seguro recria os ajustes ao salvar.'}
+    elseif($invalid){$session='Preferências inválidas. Uma cópia será preservada ao salvar.'}
+    if($session){return "$session Escolha Modo seguro ou recupere o último perfil."}
+}
 function Get-RecoveryState {
     $id=Get-SessionId $PSScriptRoot
     if(!$id){return}
     $marker=Get-LocalPath $PSScriptRoot "resultados/$id.pending"
     if(![IO.File]::Exists($marker) -or (Get-Process vodka -ErrorAction SilentlyContinue)){return}
     $log="$PSScriptRoot\jogo.log"
+    $state=@{exit='pendente';drained=$false}
+    $prefix=Get-LocalPath $PSScriptRoot "resultados/$id"
     if([IO.File]::Exists($log)){
         # Check the whole log before promoting the profile. A clean last line
         # does not cancel an earlier failed write or a lost device.
-        $state=@{exit='pendente';drained=$false}
-        foreach($entry in (Select-String -LiteralPath $log -Encoding UTF8 -Pattern 'title: ending|game save:|DIMAS_SAVE_V1 |panicked|DXGI_ERROR_DEVICE|fatal error')){
+        foreach($entry in (Select-String -LiteralPath $log -Encoding UTF8 -Pattern $script:sessionEndPattern)){
             Update-SessionEnd $state $entry.Line
             if($state.exit -eq 'gravacao'){return 'Falha de gravação. Preserve uma cópia dos saves em Progresso da campanha e confira a última data antes de jogar.'}
         }
         $meta=$null
-        $prefix=Get-LocalPath $PSScriptRoot "resultados/$id"
+        $invalidMeta=$false
         if([IO.File]::Exists("$prefix.json")){
-            try{
-                $meta=[IO.File]::ReadAllText("$prefix.json")|ConvertFrom-Json -ErrorAction Stop
-                Confirm-SessionExit $prefix $meta $state
-            }catch{return 'Os dados da última partida estão incompletos.'}
+            try{$meta=[IO.File]::ReadAllText("$prefix.json")|ConvertFrom-Json -ErrorAction Stop}
+            catch{$invalidMeta=$true}
         }
+        Confirm-SessionExit $prefix $meta $state
+        if($state.gpuFailure){return Get-DeviceExitNote}
+        if($invalidMeta){return 'Os dados da última partida estão incompletos.'}
         if($state.exit -in 'concluida','prazo'){
             $data=Get-LocalPath $PSScriptRoot "resultados/$id.ini"
             $scene=if($meta.tracking -eq 2){'(?=.* focus=active\b)(?=.* gameplay=playing\b)'}else{''}
@@ -46,6 +55,9 @@ function Get-RecoveryState {
             [IO.File]::Delete($marker)
             return
         }
+    }else{
+        Confirm-SessionExit $prefix $null $state
+        if($state.gpuFailure){return Get-DeviceExitNote}
     }
     return 'Não foi possível confirmar o encerramento da última partida.'
 }

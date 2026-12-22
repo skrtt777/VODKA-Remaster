@@ -221,7 +221,7 @@ def timed_sections(log, trace, start, length, count):
     closed=False
     with log.open(encoding='utf-8',errors='replace') as f:
         for line in f:
-            if re.search('panicked|DXGI_ERROR_DEVICE|fatal error',line,re.I):
+            if re.search(r'panicked|fatal error|DXGI_ERROR_DEVICE|\bhost GPU failure:|\bdevice removed while checking relay fences\b|\bERROR\s+larp_gpu::host:\s+device removed:',line,re.I):
                 warnings.add('falha do motor')
             if re.search('game save: (shutdown grace expired|console close timed out|operation failed)',line,re.I):
                 warnings.add('falha de save')

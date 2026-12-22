@@ -141,6 +141,7 @@ footer{border-top:1px solid var(--line);margin-top:28px;padding-top:15px;font-si
   <div id="reports"></div>
   <details class="guide"><summary>Como ler as medidas</summary>
    <p>Os FPS e o P99 da beta são medianas de janelas válidas. O P99 mostra o tempo abaixo do qual ficaram 99% dos intervalos de cada janela. Quanto menor, melhor. A saída inclui quadros extras quando o motor consegue medi-los. O traço indica informação ausente.</p>
+   <p>Em carga alta, a análise inclui trechos em primeiro plano com compilação ou descartes. A média divide o total de quadros reais pela duração desses trechos. A linha de 16,67 ms conta os quadros individuais dentro do tempo para 60 FPS, mesmo com geração ligada. Uma janela de cinco segundos pode ter média de 60 FPS e conter travadas.</p>
    <p>Compare a mesma cena, resolução e perfil. Uma simulação de VRAM ajusta o orçamento de memória. Os FPS continuam a ser medidos na placa instalada. A leitura da última partida pode aparecer também no histórico dos testes 01 a 03. O leitor mantém as seções separadas e não calcula uma média entre arquivos.</p>
   </details>
  </section>
@@ -241,8 +242,53 @@ function loadInfo(row, d) {
 function measures(row,n,p99,pauses) {
   row.stats=[["P99",unit(p99," ms")],["Pausas > 50 ms",unit(pauses,"/min")],["Janelas",fmt(n)]];
 }
+// Leitura local dos campos de carga alta que já existem no resumo. A mediana
+// da sessão e os intervalos de campanha em primeiro plano são amostras distintas.
+function detailSettings(row,requested) {
+  const percent = x => clean(x,/^(?:0|10|20|25|30|40|45|50|60|65|70|75|80|85|90|100|125|150)%$/);
+  const world = [];
+  for (const [k,label] of [["draw_scale","distância"],["crowd_density","população"],["traffic_density","trânsito"]]) {
+    const v=percent(requested[k]);
+    if (v) world.push(label+" "+v);
+  }
+  const tex=choice(requested.texture_detail,{full:"completas","near priority":"prioridade de perto","1 level down":"um nível abaixo","2 levels down":"dois níveis abaixo",default:"padrão"});
+  if (tex) world.push("texturas "+tex);
+  addInfo(row,"Mundo solicitado",merge(...world));
+}
+function detailPressure(row,h,goal,windows) {
+  const n=count(h.intervalos), seconds=val(h.segundos,6500000);
+  if (n && n>=windows*2 && seconds>=windows*4-.02 && seconds<=windows*6.5+.02 && rate(n/seconds)) {
+    addInfo(row,"Média em carga alta",fmt(n/seconds)+" FPS reais · "+fmt(1000*seconds/n)+" ms por quadro");
+    const over=count(goal.acimaDe16ms,n);
+    const counts=[h.acimaDe33ms,h.acimaDe50ms,h.acimaDe100ms].filter(x=>x!=null);
+    let limit=over;
+    const ordered=counts.every(x=>{
+      if (count(x,limit)==null) return false;
+      limit=x;
+      return true;
+    });
+    if (over!=null && ordered) {
+      const inside=n-over, pct=100*inside/n;
+      const share=inside && pct<.1?"< 0,1%":over && pct>99.9?"> 99,9%":fmt(pct,1)+"%";
+      addInfo(row,"Até 16,67 ms",fmt(inside)+" de "+fmt(n)+" quadros reais · "+share);
+    }
+    const peak=val(h.maiorIntervaloMs,60000,.001);
+    if (peak) addInfo(row,"Pior intervalo",fmt(peak)+" ms");
+  }
+  const dense=count(h.janelasMaisDensas,windows);
+  if (dense && rate(h.fpsBaseDensos) && val(h.desenhosMinimos,1e8,3000)) {
+    addInfo(row,"Trechos mais densos",fmt(h.fpsBaseDensos)+" FPS reais na mediana de "+fmt(dense)+" janelas · a partir de "+fmt(h.desenhosMinimos,0)+" desenhos por quadro");
+  }
+  const drops=count(h.desenhosDescartados), making=count(h.janelasEmCompilacao,windows);
+  if (drops!=null && making!=null) {
+    addInfo(row,"Desenhos e compilação",fmt(drops)+" descartes · "+fmt(making)+" de "+fmt(windows)+" janelas com compilação");
+  }
+  const diff=count(goal.foraDaResolucaoAlvo,windows), verified=count(goal.escalaNativa,windows);
+  if (diff && verified && diff<=verified) row.warnings.push("A imagem nativa ficou fora da resolução solicitada em "+fmt(diff)+" de "+fmt(verified)+" janelas confirmadas.");
+}
 function sessionRow(d) {
   const row = baseInfo(d,"session");
+  const interrupted=d.encerramento==="gravacao" || d.encerramento==="erro" || d.encerramentoConfirmado===false || (Number.isInteger(d.codigoDeSaida) && d.codigoDeSaida!==0);
   const n=count(d.janelas,1000000), secs=val(d.duracaoSegundos,6500000);
   requireValue(n!=null);
   if (n) {
@@ -250,8 +296,8 @@ function sessionRow(d) {
     row.output=rate(d.medianaApresentados);
     requireValue(row.base && (secs==null || (secs>=n*4-.02 && secs<=n*6.5+.02)), "Duração ou FPS incompatíveis com as janelas do resumo.");
     if (d.medianaApresentados != null && d.medianaApresentados !== 0) requireValue(row.output);
-    if (n<6) row.warnings.push("Menos de seis janelas válidas. Use um trecho mais longo para comparar.");
-  } else row.warnings.push("Sem janelas válidas. Jogue com a campanha em primeiro plano e exporte de novo.");
+    if (n<6) row.warnings.push(interrupted ? "Menos de seis janelas válidas." : "Menos de seis janelas válidas. Use um trecho mais longo para comparar.");
+  } else row.warnings.push(interrupted ? "Sem janelas válidas para medir o desempenho." : "Sem janelas válidas. Jogue com a campanha em primeiro plano e exporte de novo.");
   const requested=options(d.solicitado), active=options(d.ultimaEmJogo);
   const route=options(d.geracaoMedida), generated=count(d.quadrosGeradosConfirmados);
   const genWindows=count(d.janelasComGeracao);
@@ -262,7 +308,9 @@ function sessionRow(d) {
   if (d.perfilAlteradoDuranteJogo===true) row.warnings.push("As configurações mudaram durante a partida.");
   if (d.adaptador==="placa" || d.adaptador==="driver") row.warnings.push("A placa ou o driver da partida difere da referência.");
   if (n && count(d.primeiroPlano)===0) row.warnings.push("Sem janelas confirmadas em primeiro plano.");
-  if (d.encerramentoConfirmado===false || (Number.isInteger(d.codigoDeSaida) && d.codigoDeSaida!==0)) row.warnings.push("O encerramento normal não foi confirmado.");
+  if (d.encerramento==="gravacao") row.warnings.push("A gravação do progresso falhou. Preserve uma cópia dos saves e confira a data do último save.");
+  else if ([-2005270523,-2005270522,-2005270521].includes(d.codigoDeSaida)) row.warnings.push("O motor encerrou a sessão com um código de erro gráfico do DirectX.");
+  else if (interrupted) row.warnings.push("O encerramento normal não foi confirmado.");
   if (generated && genWindows) {
     const source = ["dlss","fsr","xess"].includes(route.tecnologia) ? engine(route.tecnologia) : null;
     row.caption=merge(source ? "Geração "+source : "Geração confirmada",fmt(generated)+" extras em "+fmt(genWindows)+" janelas");
@@ -274,6 +322,7 @@ function sessionRow(d) {
   const excluded=count(d.excluidas);
   addInfo(row,"Amostra",merge(secs!=null ? fmt(secs)+" s aceitos" : null,excluded!=null ? fmt(excluded)+" janelas excluídas" : null));
   addInfo(row,"Imagem solicitada",merge(engine(requested.upscaler),scale(requested.upscaler_mode)));
+  detailSettings(row,requested);
   const dims = size(active.render) && size(active.output) ? size(active.render)+" → "+size(active.output) : null;
   addInfo(row,"Última janela válida",merge(engine(active.scale),dims,engine(active.fg) ? "FG · "+engine(active.fg):null));
   const h=options(d.cargaAlta), goal=options(h.meta3060), windows=count(h.janelas);
@@ -283,6 +332,7 @@ function sessionRow(d) {
     if (verified && reached!=null && reached<=verified) {
       addInfo(row,"60 FPS nativos",fmt(reached)+" de "+fmt(windows)+" janelas · "+fmt(verified)+" com resolução nativa confirmada");
     } else if (d.cenario==="native" || d.cenario==="sim3060") addInfo(row,"60 FPS nativos","Resolução sem confirmação suficiente");
+    detailPressure(row,h,goal,windows);
     const both=count(goal.base30Saida60,windows), out=count(goal.comSaida,windows);
     if (out && count(goal.comGeracao,windows) && both!=null && both<=out)
       addInfo(row,"30 reais e 60 de saída",fmt(both)+" de "+fmt(windows)+" janelas · "+fmt(out)+" com saída medida");

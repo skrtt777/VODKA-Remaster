@@ -171,7 +171,20 @@ function Read-SaveActivity([string]$line) {
         falhas=[int]$Matches[4]
     }
 }
+# As mensagens podem estar traduzidas pelo Windows. Use também o código
+# de término do DirectX. Não copie o texto do driver para o resumo.
+$script:gpuFailurePattern='DXGI_ERROR_DEVICE|\bhost GPU failure:|\bdevice removed while checking relay fences\b|\bERROR\s+larp_gpu::host:\s+device removed:'
+$script:engineFailurePattern="panicked|fatal error|$script:gpuFailurePattern"
+$script:sessionEndPattern="title: ending|game save:|DIMAS_SAVE_V1 |$script:engineFailurePattern"
+function Test-DeviceExit($code){
+    # DXGI_ERROR_DEVICE_REMOVED, DEVICE_HUNG ou DEVICE_RESET em Int32.
+    return $code -in -2005270523,-2005270522,-2005270521
+}
+function Get-DeviceExitNote {
+    return 'Falha gráfica. O motor encerrou a partida. Salve seu trabalho e confira os alertas de vídeo do Windows. Se o erro se repetir, verifique o driver e a placa.'
+}
 function Update-SessionEnd([hashtable]$state,[string]$line){
+    if($line -match $script:gpuFailurePattern){$state.gpuFailure=$true}
     if($line.Contains('game save: accepted update queue drained')){$state.drained=$true}
     if($line.Contains('DIMAS_SAVE_V1 ')){
         $result=Read-SaveActivity $line
@@ -234,6 +247,7 @@ function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$fals
     }
     $fast=(Get-Item -LiteralPath $path).Length -gt 32KB -and (Initialize-TraceReader)
     $state.exit='pendente'
+    $state.gpuFailure=$false
     $state.drained=$false
     $state.profileChanged=$false
     $state.saves=$null
@@ -273,7 +287,7 @@ function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$fals
                         $state.fsr=[ordered]@{preferencia=$Matches[1];selecao=$Matches[2]}
                     }
                     if($line.Contains('DIMAS_SETTINGS_V1 live_profile_changed=1')){$state.profileChanged=$true}
-                    if($line -match 'title: ending|game save:|DIMAS_SAVE_V1 |panicked|DXGI_ERROR_DEVICE|fatal error'){
+                    if($line -match $script:sessionEndPattern){
                         Update-SessionEnd $state $line
                     }
                     continue
@@ -573,7 +587,7 @@ function Get-OutputSize([string]$header){
 function Get-SessionEnd([string]$tail) {
     # A suspension request is not sufficient. The engine emits ending only at teardown.
     if($tail -match 'game save: (shutdown grace expired|console close timed out|operation failed)'){return 'gravacao'}
-    if($tail -match 'panicked|DXGI_ERROR_DEVICE|fatal error'){return 'erro'}
+    if($tail -match $script:engineFailurePattern){return 'erro'}
     if($tail -match 'title: ending \(did not finish suspending in time\)'){return 'prazo'}
     if($tail -match 'title: ending \('){return 'concluida'}
     return 'pendente'
@@ -581,7 +595,10 @@ function Get-SessionEnd([string]$tail) {
 # Versões antigas não gravavam o código de saída. A partir do acompanhamento
 # v1, um pedido de saída sem confirmação final nunca comprova estabilidade.
 function Confirm-SessionExit([string]$file,$meta,[hashtable]$state){
-    if(!$meta -or $meta.tracking -notin 1,2){return}
+    # A presença de .exit identifica uma sessão acompanhada mesmo se o
+    # arquivo de metadados sumiu. Uma sessão legada não tinha esse arquivo.
+    $tracked=$meta -and $meta.tracking -in 1,2
+    if(!$tracked -and ![IO.File]::Exists("$file.exit")){return}
     $code=$null
     try{
         $end=[IO.FileInfo]::new("$file.exit")
@@ -591,9 +608,10 @@ function Confirm-SessionExit([string]$file,$meta,[hashtable]$state){
         }
     }catch{}
     $state.code=$code
+    if(Test-DeviceExit $code){$state.gpuFailure=$true}
     if($state.exit -in 'gravacao','erro'){return}
     if($null -ne $code -and $code -ne 0){$state.exit='erro';return}
-    if($null -eq $code -or !$state.saves -or !$state.drained){$state.exit='pendente'}
+    if(!$tracked -or $null -eq $code -or !$state.saves -or !$state.drained){$state.exit='pendente'}
 }
 # Use a contagem de quadros das mesmas janelas em primeiro plano.
 # A diferença entre duas medianas de FPS não mede os quadros gerados.
@@ -721,12 +739,17 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
     $duration=($valid | Measure-Object Seconds -Sum).Sum
     $badTraces=@($windows|Where-Object {!$_.TraceOK}).Count
     $console=if([IO.File]::Exists("$file.console")){[IO.File]::ReadAllText("$file.console").Trim()}
-    if(!$state.exit){$state.exit=Get-SessionEnd ((Get-Content -LiteralPath $log -Encoding UTF8 -Tail 100) -join ' ')}
+    if(!$state.exit){
+        $tail=(Get-Content -LiteralPath $log -Encoding UTF8 -Tail 100) -join ' '
+        $state.exit=Get-SessionEnd $tail
+        if($tail -match $script:gpuFailurePattern){$state.gpuFailure=$true}
+    }
     Confirm-SessionExit $file $meta $state
     $exit=$state.exit
     $report=[ordered]@{
         perfilAlteradoDuranteJogo=[bool]$state.profileChanged
         codigoDeSaida=$state.code
+        falhaGraficaLocal=[bool]$state.gpuFailure
         encerramentoConfirmado=($exit -in 'concluida','prazo')
         encerramento=$exit
         filaDeSavesConcluida=if($state.drained){$true}elseif($exit -eq 'gravacao'){$false}else{$null}
@@ -976,6 +999,7 @@ function Format-SessionSummary($summary) {
         elseif($summary.encerramento -eq 'prazo' -and $summary.filaDeSavesConcluida){'O jogo atingiu o limite de suspensão. A fila de gravações recebidas foi concluída.'}
         elseif($summary.encerramento -eq 'prazo'){'O jogo foi encerrado no limite de tempo de suspensão.'}
         elseif($summary.encerramento -eq 'concluida' -and $summary.filaDeSavesConcluida){'O jogo encerrou e concluiu a fila de gravações recebidas.'}
+        elseif($summary.encerramento -eq 'erro' -and ($summary.falhaGraficaLocal -or (Test-DeviceExit $summary.codigoDeSaida))){Get-DeviceExitNote}
         elseif($summary.encerramento -eq 'erro'){'O motor registrou uma falha. Revise o perfil antes de jogar novamente.'}
         elseif(!$summary.encerramentoConfirmado){'Saída normal ainda sem confirmação.'}
         if($summary.lotesIncompletos){"Lotes CSV incompletos excluídos   $($summary.lotesIncompletos)"}
@@ -998,9 +1022,10 @@ function Get-SharedSpecs($pc){
 }
 function ConvertTo-SessionJson($summary,$Machine=$null) {
     if(!$summary){throw 'Jogue uma partida antes de exportar.'}
-    $export=$summary
+    $export=$summary.PSObject.Copy()
+    # A prévia e o arquivo compartilhado preservam os campos já informados ao jogador.
+    $export.PSObject.Properties.Remove('falhaGraficaLocal')
     if($Machine -and $summary.gpu -eq $Machine.GPU -and $summary.driver -eq $Machine.Driver){
-        $export=$summary.PSObject.Copy()
         $export | Add-Member -NotePropertyName pcAtual -NotePropertyValue (Get-SharedSpecs $Machine)
     }
     return ($export | ConvertTo-Json -Depth 6)

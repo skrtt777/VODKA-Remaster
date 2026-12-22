@@ -36,6 +36,39 @@ assert.match(JSON.stringify(sim.details),/0 de 12.*11 com resolução/);
 assert.match(JSON.stringify(sim.details),/12[.]288 MiB confirmados/);
 assert.equal(decode({...report,medianaApresentados:null})[0].output,null);
 assert.equal(decode({...report,janelas:0,medianaFPS:null})[0].base,null);
+const heavy={janelas:24,intervalos:5400,segundos:120,acimaDe33ms:140,acimaDe50ms:3,acimaDe100ms:1,
+  janelasMaisDensas:5,desenhosMinimos:9601.2,fpsBaseDensos:44.3,maiorIntervaloMs:154.23,
+  desenhosDescartados:24,janelasEmCompilacao:2,meta3060:{escalaNativa:24,nativos60:0,acimaDe16ms:4500,foraDaResolucaoAlvo:2}};
+const city={...simulated,cenario:"native",solicitado:{frame_generation:"off",texture_detail:"full",draw_scale:"100%",crowd_density:"100%",traffic_density:"100%"},cargaAlta:heavy};
+const pick=(s,key)=>decode(s)[0].details.find(([k])=>k===key)?.[1];
+assert.equal(pick(city,"Média em carga alta"),"45 FPS reais · 22,22 ms por quadro");
+assert.match(pick(city,"Mundo solicitado"),/distância 100%.*população 100%.*trânsito 100%.*texturas completas/);
+assert.equal(pick(city,"Até 16,67 ms"),"900 de 5.400 quadros reais · 16,7%");
+assert.match(pick(city,"Pior intervalo"),/154,23 ms/);
+assert.match(pick(city,"Trechos mais densos"),/44,3 FPS.*5 janelas.*9.601/);
+assert.match(pick(city,"Desenhos e compilação"),/24 descartes.*2 de 24/);
+assert.match(decode(city)[0].warnings.join(" "),/fora da resolução solicitada/);
+assert.equal(pick(simulated,"Até 16,67 ms"),undefined);
+for(const extra of [{intervalos:0},{segundos:10},{intervalos:"5400"},{acimaDe33ms:4501},{acimaDe100ms:5},
+    {meta3060:{acimaDe16ms:5401}},{meta3060:{acimaDe16ms:"dois"}},{meta3060:{acimaDe16ms:-1}}]){
+  assert.equal(pick({...city,cargaAlta:{...heavy,...extra}},"Até 16,67 ms"),undefined);
+}
+const thresholds=(x)=>pick({...city,cargaAlta:{...heavy,acimaDe33ms:null,acimaDe50ms:0,acimaDe100ms:0,meta3060:{acimaDe16ms:x}}},"Até 16,67 ms");
+assert.match(thresholds(0),/· 100%$/);
+assert.match(thresholds(1),/· > 99,9%$/);
+assert.match(thresholds(5399),/· < 0,1%$/);
+assert.match(thresholds(5400),/· 0%$/);
+assert.equal(pick({...city,solicitado:{texture_detail:"<segredo>",traffic_density:"1% segredo",draw_scale:"80%\ntexto"}},"Mundo solicitado"),undefined);
+assert.match(decode({...report,codigoDeSaida:-2005270523,encerramento:"erro"})[0].warnings.join(" "),/DirectX/);
+assert.doesNotMatch(decode({...report,codigoDeSaida:-1,encerramento:"erro"})[0].warnings.join(" "),/DirectX/);
+assert.match(decode({...report,codigoDeSaida:-2005270522,encerramento:"gravacao"})[0].warnings.join(" "),/gravação/);
+assert.doesNotMatch(decode({...report,codigoDeSaida:-2005270522,encerramento:"gravacao"})[0].warnings.join(" "),/DirectX/);
+for(const janelas of [0,2]){
+  for(const fim of [{encerramento:"gravacao"},{codigoDeSaida:-2005270523},{encerramento:"erro"},{encerramentoConfirmado:false}]){
+    assert.doesNotMatch(decode({...report,janelas,duracaoSegundos:janelas*5,...fim})[0].warnings.join(" "),/Jogue|Use um trecho/);
+  }
+}
+assert.match(decode({...report,janelas:0,medianaFPS:null})[0].warnings.join(" "),/Jogue com a campanha/);
 const base={teste:"base",imagem:"off",geracao:"off",janelas:20,segundos:100,
   fpsBase:32,fpsSaidaMotor:32,p50ms:30,p95ms:35,p99ms:42,pausas50PorMinuto:1,pausas100PorMinuto:0};
 const quality={...base,teste:"quality",imagem:"fsr"};

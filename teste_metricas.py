@@ -58,6 +58,13 @@ fn main(){
  raw=timed_sections(log,trace,0,10,3)
  x,y,z=raw['trechos']
  assert raw['encerramentoRegistrado'] and not raw['avisos']
+ for failure in ('larp: host GPU failure: device removed while checking relay fences',
+                 'ERROR larp_gpu::host: device removed: erro do dispositivo (0x887A0006)'):
+  log.write_text(failure+'\n'+'\n'.join(stages),encoding='utf-8')
+  assert timed_sections(log,trace,0,10,3)['avisos']==['falha do motor']
+ log.write_text('INFO gameinput: device removed: mouse\n'+'\n'.join(stages),encoding='utf-8')
+ assert not timed_sections(log,trace,0,10,3)['avisos']
+ log.write_text('\n'.join(stages),encoding='utf-8')
  assert x['fpsBase']==40 and x['janelas']==1 and x['extrasConfirmados']==2
  assert y['janelas']==1 and y['p99ms']==50 and y['quadrosBase']==2
  assert z['janelas']==1 and z['fpsSaidaMotor'] is None and z['janelasComSaida']==0

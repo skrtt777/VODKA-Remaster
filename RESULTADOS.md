@@ -89,6 +89,34 @@ Repetimos a rota diurna com giro de câmera entre carros e pedestres. Cada passa
 
 Em 1440p, cinco intervalos passaram de 33,33 ms e um passou de 50 ms. Em 1080p foram 109 e três, respectivamente. Nenhum passou de 100 ms. Uma janela do FSR ficou sem confirmação suficiente da geometria. Não houve descarte de desenho ou fila de compilação pendente durante a medição. O perfil de console e a carga da cena mudaram junto com o filtro. O teste não isola o custo de cada técnica.
 
+### Cidade em 1440p com distância, pedestres e trânsito a 100%
+
+Na RTX 4090, usamos **Series X, DLAA em 2560 × 1440 e texturas completas**. Desligamos a geração de quadros, o limite de FPS, os mods e a captura. Repetimos a mesma rota diurna com giros de câmera. A configuração do mundo é mais exigente que a do perfil de cidade do Guia.
+
+Comparamos a 1.0.1 RC com uma opção experimental que grava parte dos dados de objetos diretamente na memória da placa. A sequência foi referência, experimento, experimento, referência. Mantivemos os 128 ajustes do jogo. As quatro passagens confirmaram a resolução nativa em todas as janelas e não registraram descartes de desenho.
+
+| Medida | 1.0.1 RC | Escrita direta em teste |
+|---|---:|---:|
+| Intervalos medidos | 10.783 | 11.177 |
+| Chamadas de desenho por quadro | 9.503 | 9.525 |
+| FPS médios | 44,39 | 46,04 |
+| Pior janela de cinco segundos | 42,40 FPS | 43,71 FPS |
+| Tempo médio por quadro | 22,53 ms | 21,72 ms |
+| 1% low | 27,41 FPS | 27,93 FPS |
+| P99 | 33,55 ms | 33,49 ms |
+| Variação entre quadros no P95 | 14,88 ms | 16,55 ms |
+| Variações acima de 12 ms | 12,4% | 15,5% |
+| Quadros acima de 16,67 ms | 86,86% | 82,96% |
+| Janelas com 60 FPS reais | 0 de 48 | 0 de 48 |
+
+O FPS médio subiu 3,7%, com pouca mudança no P99. O ritmo ficou mais irregular nos dois pares. Calculamos a variação pela diferença absoluta de duração entre quadros consecutivos da mesma passagem. Usamos 12 ms como referência para comparar as duas versões.
+
+Na opção experimental, 90,1% do atraso acumulado veio dos quadros com mais de 20 ms e até 33,33 ms. Para esse cálculo, somamos apenas o tempo de cada quadro que excedeu o limite de 1/60 de segundo. Por isso, melhorar os quadros comuns tem mais impacto na média do que eliminar apenas os picos raros.
+
+O ganho de FPS foi maior no primeiro par. No segundo, o 1% low piorou. Um terceiro par ficou incompleto por perda do dispositivo gráfico durante a abertura. Excluímos as duas passagens desse par. A causa permanece em investigação.
+
+**A opção continua desativada.** As leituras são preliminares. Faltam repetições com a placa recuperada, comparação visual em movimento e testes de estabilidade. A meta exige 16,67 ms por quadro em média em cada janela. O experimento ainda excede esse tempo em 5,05 ms na média da rota.
+
 ### FSR Native AA em 1080p com limite de 8 GB
 
 Comparamos Series S e Series X **na RTX 4090**, com o motor limitado a 8.192 MiB. Usamos FSR 3.1.6 e três passagens de cada perfil em uma compilação de teste. A sequência foi S, X, X, S, X, S. As 128 opções do arquivo eram idênticas. O modelo de console altera a carga da cena.
