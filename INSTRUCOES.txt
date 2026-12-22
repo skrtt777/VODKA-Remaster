@@ -18,7 +18,7 @@ Para abrir os arquivos recebidos, clique em Meu PC → Ler resumos. A página fu
 6. Quando puder andar, aperte F4 ou F10. Abra AMD ou NVIDIA e selecione Geração de quadros. Depois de alguns segundos, veja os quadros reais e gerados. ANTERIOR mostra a última leitura completa com o horário. Um traço indica que falta uma medição.
 7. Para trocar um ajuste, use + ou – e clique em Aplicar. Volte ao jogo com Esc. As opções com seta circular passam a valer na próxima abertura.
 
-Para testar 60 FPS sem geração, abra Guia → Testar nativo e clique em Jogar campanha. A RTX 4090 usa DLAA a 1440p. A RX 7600 usa FSR Native AA a 1080p em Series S, em teste. Depois de jogar, confira em Meu PC → Detalhes a resolução medida e quantos trechos chegaram à meta.
+Para testar 60 FPS sem geração, abra Guia → Testar nativo e clique em Jogar campanha. O perfil Cidade a 100% usa texturas completas, distância, pedestres e trânsito a 100%. A RTX 4090 de mesa usa Series X com DLAA a 1440p. A RX 7600 usa FSR Native AA a 1080p em Series S, em teste. Depois de jogar, confira em Meu PC → Detalhes a resolução medida e quantos trechos chegaram à meta. Se faltar memória ou quiser repetir o teste da versão anterior, use Perfis → Testar leve. Guarde cada resumo antes de começar outra partida.
 
 Para simular o orçamento da RTX 3060 de 12 GB em uma RTX, abra Perfis → Simular RTX 3060. Comece com DLAA sem geração. Repita com DLSS + FSR 2×. O teste usa 1080p e o menor orçamento entre 12 GiB e o disponível no Windows. A velocidade continua sendo a da placa instalada. Use Recomendado para voltar ao orçamento automático.
 

@@ -250,30 +250,37 @@ function Get-SessionPlan([string]$kind,[string]$gpu,[string]$base=$PSScriptRoot)
     }
     return $o
 }
-function Get-NativeFramePlan($card,[string]$base=$PSScriptRoot){
+function Get-NativeFramePlan($card,[string]$base=$PSScriptRoot,[switch]$FullCity){
     $o=Get-SessionPlan 'base' $card.Name $base
     $caps=Get-GraphicsSupport $card.Name $base
     # TAAU can stay at 2/3 despite a 1/1 setting. Ask the host for native
     # AA, then use the geometry and dispatch measurements to confirm it.
-    $o.Resolution=if($card.Name -match '\bRTX\s*(?:4090|5090)\b' -and $card.Name -notmatch 'Laptop|Mobile'){1}else{2}
+    $desktop=$card.Name -match '\bRTX\s*(?:4090|5090)\b' -and $card.Name -notmatch 'Laptop|Mobile'
+    $o.Resolution=if($desktop){1}else{2}
     $o.Record=$false
-    $ini=Get-CityOptions 'city'
+    $ini=if($FullCity){
+        if($desktop){$o.ConsoleModel='series-x'}
+        @{draw_scale='100%';crowd_density='100%';traffic_density='100%';texture_detail='full'}
+    }else{Get-CityOptions 'city'}
     $ini.scaling_mode='1/1'
     if($caps.DLSS){
         $o.Scale=3
-        $mode='Series S   ·   DLAA'
+        $aa='DLAA'
     }elseif($caps.FSR){
-        # The native test opts into Series S 1080p explicitly. The engine
-        # still requires checked pools and a matching 1920x1080 output.
         $o.Scale=9
-        $o.ConsoleModel='series-s'
-        $o.FsrNativeS=1
-        $mode='Series S   ·   FSR AA'
+        # The Series S path accepts FSR Native AA only at 1080p. A desktop
+        # RTX with no DLSS component can still use Series X for 1440p.
+        if($o.ConsoleModel -eq 'series-s'){
+            $o.Resolution=2
+            $o.FsrNativeS=1
+        }
+        $aa='FSR AA'
     }else{
         return [pscustomobject]@{profile=$null;ini=@{};note='Confira a placa e os componentes em Meu PC.'}
     }
     $size=if($o.Resolution -eq 1){'1440p'}else{'1080p'}
-    $note="$size   ·   $mode   ·   Sem FG"
+    $console=if($o.ConsoleModel -eq 'series-x'){'Series X'}else{'Series S'}
+    $note="$size   ·   $console   ·   $aa   ·   Sem FG"
     return [pscustomobject]@{profile=$o;ini=$ini;note=$note}
 }
 function Get-GeForce3060Plan($card,[switch]$WithFG,[string]$base=$PSScriptRoot){

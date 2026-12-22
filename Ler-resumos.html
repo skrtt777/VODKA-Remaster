@@ -178,7 +178,7 @@ const groups = {
   stable:"Estabilidade",legacy:"Resumo da versão principal"
 };
 const labels = {
-  native:"Teste nativo",sim3060:"Simulação RTX 3060 · DLAA",sim3060fg:"Simulação RTX 3060 · DLSS + FSR 2×",
+  native:"Teste nativo",nativefull:"Nativo · Cidade a 100%",sim3060:"Simulação RTX 3060 · DLAA",sim3060fg:"Simulação RTX 3060 · DLSS + FSR 2×",
   city:"Cidade",citydetail:"Cidade detalhada",cityfg:"Cidade com FG",safe:"Modo seguro",
   custom:"Personalizado",recommended:"Recomendado",night:"Noite",road:"Estrada",base:tests.base,quality:tests.quality,fg:tests.fg
 };
@@ -303,7 +303,17 @@ function sessionRow(d) {
   const genWindows=count(d.janelasComGeracao);
   const sim=d.cenario==="sim3060" || d.cenario==="sim3060fg";
   const model=choice(d.console,{"series-s":"Series S","series-x":"Series X"});
-  row.profile=merge(choice(d.cenario,labels),model,size(d.resolucao),d.mods===true?"Com mods":null);
+  let profile=choice(d.cenario,labels);
+  if (d.cenario==="nativefull" && (d.mods!==false || d.perfilAlteradoDuranteJogo!==false ||
+      requested.frame_generation!=="off" || requested.frame_rate!=="default" ||
+      requested.upscaler_mode!=="native" || !["dlss","fsr"].includes(requested.upscaler) ||
+      requested.texture_detail!=="full" ||
+      !["draw_scale","crowd_density","traffic_density"].every(k=>requested[k]==="100%"))) {
+    profile="Perfil sem confirmação";
+  }
+  if (d.cenario==="native" && requested.draw_scale==="60%" && requested.crowd_density==="50%" && requested.traffic_density==="45%")
+    profile="Nativo · Cidade leve";
+  row.profile=merge(profile,model,size(d.resolucao),d.mods===true?"Com mods":null);
   if (sim) row.warnings.push("Simulação de orçamento. Os FPS pertencem à placa instalada acima.");
   if (d.perfilAlteradoDuranteJogo===true) row.warnings.push("As configurações mudaram durante a partida.");
   if (d.adaptador==="placa" || d.adaptador==="driver") row.warnings.push("A placa ou o driver da partida difere da referência.");
@@ -331,7 +341,7 @@ function sessionRow(d) {
     const verified=count(goal.escalaNativa,windows), reached=count(goal.nativos60,windows);
     if (verified && reached!=null && reached<=verified) {
       addInfo(row,"60 FPS nativos",fmt(reached)+" de "+fmt(windows)+" janelas · "+fmt(verified)+" com resolução nativa confirmada");
-    } else if (d.cenario==="native" || d.cenario==="sim3060") addInfo(row,"60 FPS nativos","Resolução sem confirmação suficiente");
+    } else if (d.cenario==="native" || d.cenario==="nativefull" || d.cenario==="sim3060") addInfo(row,"60 FPS nativos","Resolução sem confirmação suficiente");
     detailPressure(row,h,goal,windows);
     const both=count(goal.base30Saida60,windows), out=count(goal.comSaida,windows);
     if (out && count(goal.comGeracao,windows) && both!=null && both<=out)

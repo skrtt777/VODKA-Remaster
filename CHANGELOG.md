@@ -2,6 +2,11 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## Em desenvolvimento
+
+- O botão **Testar nativo** prepara a cidade com distância, pedestres e trânsito a 100% e texturas completas. Usa Series X e DLAA em 1440p na RTX 4090 de mesa. Na RX 7600, pede Series S com FSR Native AA em 1080p. A validação nessa Radeon ainda depende de teste físico.
+- **Perfis → Testar leve** preserva os ajustes de cidade da 1.0.1 RC. O resumo e o leitor diferenciam os dois perfis. Os FPS nativos continuam exigindo confirmação do tamanho da cena e da saída.
+
 ## 1.0.1 RC • canal beta
 
 - **Meu PC → Ler resumos** compara em uma página local os arquivos enviados pelos jogadores. Aceita o JSON de desempenho ou de estabilidade e o TXT da 0.5.9. O painel explica o envio manual antes da exportação e confirma que o arquivo ficou no PC.

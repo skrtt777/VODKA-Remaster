@@ -318,7 +318,7 @@ if($support.Generation -ne 1){
 }
 Check ($win.FindName('GuideTab').TranslatePoint([Windows.Point]::new($win.FindName('GuideTab').ActualWidth,0),$win.FindName('Motion')).X -lt 0) 'Sobreposição no cabeçalho'
 $aaS=$win.FindName('FsrNativeS')
-$nativePlan=Get-NativeFramePlan $script:graphics.GPU
+$nativePlan=Get-NativeFramePlan $script:graphics.GPU -FullCity
 $nativeCard=@{Name='AMD Radeon RX 7600';VRAM=8;Screen='2560 x 1440'}
 Check ((Get-NativeFramePlan $nativeCard).profile.Resolution -eq 2) 'Radeon em 1080p sem gerar quadros'
 Check ((Get-NativeFramePlan $nativeCard).profile.Scale -eq 9 -and (Get-NativeFramePlan $nativeCard).profile.ConsoleModel -eq 'series-s' -and (Get-NativeFramePlan $nativeCard).profile.FsrNativeS -eq 1) 'FSR AA experimental no Series S a 1080p'
@@ -331,7 +331,7 @@ foreach($id in 'GuideNative','NativeTest'){
     SimulateClick $id
     $nativeProfile=Get-FormProfile
     Check ($nativeProfile.FsrNativeS -eq $nativePlan.profile.FsrNativeS) 'Consentimento do modo FSR nativo sincronizado'
-    if($nativeProfile.Scale -eq 9){
+    if($nativeProfile.Scale -eq 9 -and $nativeProfile.ConsoleModel -eq 'series-s'){
         Check ($win.FindName('Info').Text -match '1080p') 'Sinal de FSR nativo em 1080p'
         $aaS.SelectedIndex=0
         Check ($win.FindName('Info').Text -match 'Qualidade') 'Aviso ao desativar FSR AA'
@@ -341,10 +341,16 @@ foreach($id in 'GuideNative','NativeTest'){
         SimulateClick $id
     }
     Check ($nativeProfile.Resolution -eq $nativePlan.profile.Resolution -and $nativeProfile.ConsoleModel -eq $nativePlan.profile.ConsoleModel -and $nativeProfile.Scale -eq $nativePlan.profile.Scale -and $nativeProfile.Generation -eq 1) 'Perfil nativo sem geração de quadros'
-    Check ($nativeProfile.Frames -eq 0 -and $nativeProfile.SkipMods -and !$nativeProfile.Record -and $script:scenario -eq 'native') 'Teste nativo sem limite, mods ou CSV'
+    Check ($nativeProfile.Frames -eq 0 -and $nativeProfile.SkipMods -and !$nativeProfile.Record -and $script:scenario -eq 'nativefull') 'Teste nativo sem limite, mods ou CSV'
     Check ((Get-OptValue 'scaling_mode') -ceq '1/1' -and (Get-OptValue 'neural_rendering') -ceq 'off') 'Escala interna explícita'
     foreach($k in $nativePlan.ini.Keys){Check ((Get-OptValue $k) -ceq $nativePlan.ini[$k]) "Opção do perfil nativo $k"}
 }
+SimulateClick 'NativeLight'
+$lightPlan=Get-NativeFramePlan $script:graphics.GPU
+Check ($script:scenario -eq 'native' -and (Get-FormProfile).ConsoleModel -eq 'series-s') 'Perfil nativo leve preservado'
+foreach($k in $lightPlan.ini.Keys){Check ((Get-OptValue $k) -ceq $lightPlan.ini[$k]) "Cidade leve $k"}
+SimulateClick 'GuideNative'
+foreach($k in $nativePlan.ini.Keys){Check ((Get-OptValue $k) -ceq $nativePlan.ini[$k]) "Retorno à cidade a 100% $k"}
 Open-Page 'Guide'
 if($support.Generation -ne 1){
     $fp=Get-CityFramePlan $script:graphics.GPU

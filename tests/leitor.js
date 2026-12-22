@@ -40,6 +40,18 @@ const heavy={janelas:24,intervalos:5400,segundos:120,acimaDe33ms:140,acimaDe50ms
   janelasMaisDensas:5,desenhosMinimos:9601.2,fpsBaseDensos:44.3,maiorIntervaloMs:154.23,
   desenhosDescartados:24,janelasEmCompilacao:2,meta3060:{escalaNativa:24,nativos60:0,acimaDe16ms:4500,foraDaResolucaoAlvo:2}};
 const city={...simulated,cenario:"native",solicitado:{frame_generation:"off",texture_detail:"full",draw_scale:"100%",crowd_density:"100%",traffic_density:"100%"},cargaAlta:heavy};
+const full={...city,cenario:"nativefull",mods:false,perfilAlteradoDuranteJogo:false,limiteVramMiB:0,
+  solicitado:{...city.solicitado,upscaler:"dlss",upscaler_mode:"native",frame_rate:"default"}};
+assert.match(decode(full)[0].profile,/Cidade a 100%/);
+assert.match(decode({...full,solicitado:{...full.solicitado,upscaler:"fsr"}})[0].profile,/Cidade a 100%/);
+for (const key of Object.keys(full.solicitado)){
+  const changed={...full.solicitado};
+  delete changed[key];
+  assert.doesNotMatch(decode({...full,solicitado:changed})[0].profile,/Cidade a 100%/);
+}
+for (const diff of [{mods:true},{perfilAlteradoDuranteJogo:true},{solicitado:{...full.solicitado,draw_scale:"60%"}}])
+  assert.doesNotMatch(decode({...full,...diff})[0].profile,/Cidade a 100%/);
+assert.match(decode({...city,solicitado:{...city.solicitado,draw_scale:"60%",crowd_density:"50%",traffic_density:"45%"}})[0].profile,/Cidade leve/);
 const pick=(s,key)=>decode(s)[0].details.find(([k])=>k===key)?.[1];
 assert.equal(pick(city,"Média em carga alta"),"45 FPS reais · 22,22 ms por quadro");
 assert.match(pick(city,"Mundo solicitado"),/distância 100%.*população 100%.*trânsito 100%.*texturas completas/);

@@ -91,6 +91,44 @@ try{
     $rejeitado=$false
     try{[void](Get-RunArguments $o)}catch{$rejeitado=$true}
     Check $rejeitado 'Índice de orçamento'
+    # Drive the launch settings and INI writer without a graphical device.
+    & {
+        foreach($part in 'AMD\amd_fidelityfx_loader_dx12.dll','AMD\amd_fidelityfx_upscaler_dx12.dll','runtime\dlss\nvngx_dlss.dll'){
+            [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName("$base\$part"))
+            [IO.File]::WriteAllText("$base\$part",'teste')
+        }
+        $catalog=[ordered]@{}
+        $json=Get-Content "$repo\opcoes.json" -Encoding UTF8 -Raw|ConvertFrom-Json
+        foreach($prop in $json.PSObject.Properties){$catalog[$prop.Name]=$prop.Value}
+        $script:restoreDefaults=$true
+        foreach($model in 'NVIDIA GeForce RTX 4090','AMD Radeon RX 7600','NVIDIA GeForce RTX 3060'){
+            $nv=$model -match 'NVIDIA'
+            foreach($full in $true,$false,$true){
+                $plan=Get-NativeFramePlan @{Name=$model} $base -FullCity:$full
+                $script:edits=$plan.ini.Clone()
+                foreach($k in 'frame_warp','reflex','neural_rendering','ray_reconstruction','hdr'){$script:edits[$k]='off'}
+                $start=Get-LaunchSettings $plan.profile -BeforeInstall
+                $cmd=Get-RunArguments $plan.profile
+                $size=if($model -match '4090'){'2560x1440'}else{'1920x1080'}
+                $console=if($full -and $model -match '4090'){'series-x'}else{'series-s'}
+                Check ($start.LARP_RESOLUTION -ceq $size -and $cmd.EndsWith("--console $console")) "Resolução e console para $model"
+                Check ($start.LARP_FRAME_GENERATION -eq 'off' -and $start.LARP_FRAME_RATE -eq '1000' -and $start.LARP_NO_MODS -eq '1') 'Teste sem limitador, geração e mods'
+                Check ($start.LARP_UPSCALER_SCALE -ceq 'native' -and $start.REMASTER_FSR_NATIVE_S -ceq [string][int](!$nv)) 'Tratamento de bordas em escala real'
+                $cfg=Set-VideoOptions $start
+                $map=@{}
+                foreach($line in $cfg -split '\r?\n'){
+                    if($line -match '^(\w+) = (.+)$'){$map[$Matches[1]]=$Matches[2].Trim()}
+                }
+                $aa=if($nv){'dlss'}else{'fsr'}
+                Check ($map.upscaler -ceq $aa -and $map.upscaler_mode -ceq 'native' -and $map.frame_rate -ceq 'default' -and $map.frame_generation -ceq 'off') "Arquivo nativo de $model"
+                foreach($k in $plan.ini.Keys){Check ($map[$k] -ceq $plan.ini[$k]) "Perfil gravado em $k"}
+                $label=Get-SessionScenario @{scenario='nativefull';mods=$false} $map $false
+                Check (($label -eq 'nativefull') -eq $full) "Configuração reconhecida de $model"
+            }
+        }
+        $script:restoreDefaults=$false
+        $script:edits=@{}
+    }
     & {
         . "$repo\Shaders.ps1"
         $script:graphics=@{GPU=@{Name='NVIDIA GeForce RTX 4090'}}

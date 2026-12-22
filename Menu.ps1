@@ -199,9 +199,9 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
        <TextBlock Text="01    Escolha um perfil" Foreground="#75F5EC" FontWeight="SemiBold" FontSize="16"/>
       </DockPanel>
       <DockPanel Name="GuideNativeRow" Margin="0,0,0,10">
-       <Button Name="GuideNative" DockPanel.Dock="Right" Tag="native" Content="Testar nativo" FontSize="13" Padding="12,0" Height="37" Width="154" Background="#54EBE8" Foreground="#08202B" Margin="10,0,0,0" VerticalAlignment="Center"/>
+       <Button Name="GuideNative" DockPanel.Dock="Right" Tag="nativefull" Content="Testar nativo" FontSize="13" Padding="12,0" Height="37" Width="154" Background="#54EBE8" Foreground="#08202B" Margin="10,0,0,0" VerticalAlignment="Center"/>
        <StackPanel VerticalAlignment="Center">
-        <TextBlock Text="Meta de 60 FPS reais" FontSize="14" FontWeight="SemiBold" Foreground="#F2FDFF"/>
+        <TextBlock Text="Meta de 60 FPS   ·   Cidade a 100%" FontSize="14" FontWeight="SemiBold" Foreground="#F2FDFF"/>
         <TextBlock Name="GuideNativeSpec" Foreground="#B3E8EE" TextWrapping="Wrap" FontSize="13" Margin="0,2,0,0" LineHeight="19"/>
        </StackPanel>
       </DockPanel>
@@ -256,12 +256,21 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         <TextBlock FontSize="21" FontWeight="SemiBold" Text="Perfis de partida"/>
       </DockPanel>
       <TextBlock Name="ProfileNote" Text="Escolha um perfil e confira as opções antes de salvar ou jogar." TextWrapping="Wrap" FontSize="13" Margin="0,6,0,14" Foreground="#C8C1D8"/>
-      <Button Name="NativeTest" Tag="native" Margin="0,0,0,10" Padding="15,8" Height="64" HorizontalContentAlignment="Stretch" Background="#163B40" ToolTip="Usa antisserrilhamento em escala de 100% e desliga a geração. Confira a medição em Meu PC ao sair.">
+      <Button Name="NativeTest" Tag="nativefull" Margin="0,0,0,10" Padding="15,8" Height="64" HorizontalContentAlignment="Stretch" Background="#163B40">
        <DockPanel LastChildFill="True">
         <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="#6AEFF1" Text="Testar nativo  →" Margin="12,0,0,0"/>
         <StackPanel VerticalAlignment="Center">
-         <TextBlock Text="Meta de 60 FPS nativos" FontWeight="SemiBold" FontSize="16" Foreground="#E7FCFF"/>
+         <TextBlock Text="Nativo   ·   Cidade a 100%" FontWeight="SemiBold" FontSize="16" Foreground="#E7FCFF"/>
          <TextBlock Name="NativeSpec" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" Foreground="#B5D8E9" FontSize="13"/>
+        </StackPanel>
+       </DockPanel>
+      </Button>
+      <Button Name="NativeLight" Tag="native" Margin="0,0,0,10" Padding="15,8" Height="64" HorizontalContentAlignment="Stretch" Background="#202D40" ToolTip="Perfil anterior em escala de 100%. Usa Series S e prioriza texturas próximas. Sem geração de quadros ou mods.">
+       <DockPanel LastChildFill="True">
+        <TextBlock DockPanel.Dock="Right" VerticalAlignment="Center" FontSize="13" FontWeight="SemiBold" Foreground="#C0D8ED" Text="Testar leve  →" Margin="12,0,0,0"/>
+        <StackPanel VerticalAlignment="Center">
+         <TextBlock Text="Nativo   ·   Cidade leve" FontWeight="SemiBold" FontSize="16" Foreground="#E7FCFF"/>
+         <TextBlock Text="Distância 60%  ·  Pedestres 50%  ·  Trânsito 45%" Margin="0,2,0,0" TextTrimming="CharacterEllipsis" Foreground="#B5C8DE" FontSize="13"/>
         </StackPanel>
        </DockPanel>
       </Button>
@@ -696,11 +705,14 @@ $win.FindName('GuideGpu').Text=if($script:graphics.GPU.Name){$script:graphics.GP
 $guideScale=switch($initialGraphics.Scale){0{'DLSS Qualidade'}6{'FSR Qualidade'}default{'TAAU'}}
 $win.FindName('GuidePreset').Text="Series S   ·   1080p   ·   $guideScale   ·   40 FPS"
 $support=Get-GraphicsSupport $script:graphics.GPU.Name
-$nativePlan=Get-NativeFramePlan $script:graphics.GPU
+$nativePlan=Get-NativeFramePlan $script:graphics.GPU -FullCity
 $win.FindName('NativeSpec').Text=$nativePlan.note
 $win.FindName('GuideNativeSpec').Text=$nativePlan.note
-$win.FindName('GuideNative').ToolTip='Antisserrilhamento a 100%, sem geração. Confira o tamanho da cena e da saída em Meu PC após jogar.'
-foreach($id in 'GuideNative','NativeTest'){$win.FindName($id).IsEnabled=[bool]$nativePlan.profile}
+foreach($id in 'GuideNative','NativeTest'){
+    $win.FindName($id).ToolTip='Imagem, distância, pedestres e trânsito a 100%. Texturas completas, sem geração nem mods. O FSR nativo no Series S é experimental. Se faltar memória, use Perfis → Testar leve. Confira a medição em Meu PC.'
+    $win.FindName($id).IsEnabled=[bool]$nativePlan.profile
+}
+$win.FindName('NativeLight').IsEnabled=[bool]$nativePlan.profile
 $win.FindName('Sim3060Native').IsEnabled=$support.DLSS
 $win.FindName('Sim3060FG').IsEnabled=($support.DLSS -and $support.FSRFG)
 if(!$support.DLSS){

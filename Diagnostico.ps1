@@ -710,6 +710,23 @@ function Format-NvidiaPath($summary){
     }
     if(!$summary.janelasComGeracao -and $why){return "$why Experimente FSR 2×."}
 }
+function Get-SessionScenario($meta,$ini,[bool]$changed) {
+    if($meta.scenario -isnot [string]){return '—'}
+    if($meta.scenario -ceq 'nativefull'){
+        # A name alone does not verify the requested settings. Measured
+        # rendering resolution and frame generation are checked separately.
+        if($changed -or $meta.mods -isnot [bool] -or $meta.mods -or
+           $ini.upscaler -cnotin 'dlss','fsr' -or $ini.upscaler_mode -cne 'native' -or
+           $ini.scaling_mode -cne '1/1' -or $ini.frame_generation -cne 'off' -or
+           $ini.frame_rate -cne 'default' -or $ini.texture_detail -cne 'full'){return 'custom'}
+        foreach($key in 'draw_scale','traffic_density','crowd_density'){
+            if($ini[$key] -cne '100%'){return 'custom'}
+        }
+        return 'nativefull'
+    }
+    if($meta.scenario -cin 'base','quality','fg','safe','custom','recommended','city','citydetail','cityfg','native','sim3060','sim3060fg','night','road'){return $meta.scenario}
+    return '—'
+}
 function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashtable]$state=@{}) {
     if(!$id){$id=Get-SessionId $base}
     if(!$id -or $id -cnotmatch '^\d{8}-\d{6}-\d{3}-modo[0-3]$'){return}
@@ -788,7 +805,7 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
         adaptador=Get-AdapterMatch $actual $meta
         gpu=$gpu;driver=$driver;resolucao=$resol;console=if($console -cin 'series-s','series-x'){$console}else{'—'}
         modo=[int]$id.Substring($id.Length-1)
-        cenario=if($meta.scenario -cin 'base','quality','fg','safe','custom','recommended','city','citydetail','cityfg','native','sim3060','sim3060fg','night','road'){$meta.scenario}else{'—'}
+        cenario=Get-SessionScenario $meta $ini ([bool]$state.profileChanged)
         mods=$(if($meta.mods -is [bool]){$meta.mods}else{$null})
         carregamento=$(if($meta.pipelineMode -eq 1){'sob demanda'}elseif($meta.pipelineMode -eq 2){'sob demanda com histórico'}elseif($meta.pipelineMode -eq 3){'seletivo'}else{'padrão'})
         limiteVramMiB=if($meta.cardMiB -is [int] -and $meta.cardMiB -in 0,6144,7168,8192,10240,12288,16384,20480){$meta.cardMiB}else{$null}
@@ -847,6 +864,8 @@ function Format-SessionSummary($summary) {
     $fg=if($req.frame_generation -in '2x','3x','4x'){"$(Format-GraphicsState $req.frame_generator) $($req.frame_generation.Replace('x','×'))"}else{Format-GraphicsState $req.frame_generation}
     $rows=@(
         "$($summary.gpu)   ·   $($summary.resolucao)   ·   $console"
+        if($summary.cenario -eq 'nativefull'){'Perfil solicitado   ·   Nativo com cidade a 100% e texturas completas'}
+        elseif($summary.cenario -eq 'native' -and $req.draw_scale -eq '60%' -and $req.crowd_density -eq '50%' -and $req.traffic_density -eq '45%'){'Perfil solicitado   ·   Nativo com cidade leve'}
         if($summary.cenario -in 'sim3060','sim3060fg'){
             "Perfil RTX 3060 12 GB   ·   Simulação do orçamento de VRAM. Os FPS são da placa instalada."
             if($summary.limiteConfirmadoMiB -ne 12288){'O motor não confirmou o limite de 12 GB. Repita a partida com o perfil de simulação.'}

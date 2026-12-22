@@ -19,6 +19,47 @@ try{
         Check ($o.ConsoleModel -eq 'series-s' -and $o.Generation -eq 1 -and $o.Scale -eq 4 -and $o.Frames -eq 0 -and $o.Resolution -eq 2 -and $o.Engine -eq 1 -and $o.SkipMods -and $o.Record) 'Teste comum'
         Check (!(Get-GraphicsIssue $o $name @{} $root)) 'Base disponível'
     }
+    foreach($model in $nv,$amd,'NVIDIA GeForce RTX 3060','NVIDIA GeForce RTX 4090 Laptop GPU','NVIDIA GeForce RTX 5090'){
+        $card=@{Name=$model}
+        $full=Get-NativeFramePlan $card $root -FullCity
+        $light=Get-NativeFramePlan $card $root
+        $desktop=$model -in $nv,'NVIDIA GeForce RTX 5090'
+        $console=if($desktop){'series-x'}else{'series-s'}
+        $resolution=if($desktop){1}else{2}
+        Check ($full.profile.ConsoleModel -eq $console -and $full.profile.Resolution -eq $resolution) "Modelo e resolução de $model"
+        Check ($full.profile.Generation -eq 1 -and $full.profile.Frames -eq 0 -and $full.profile.SkipMods -and !$full.profile.Record) 'Sem FG, limite, mods ou CSV'
+        Check ($full.ini.scaling_mode -ceq '1/1' -and $full.ini.texture_detail -ceq 'full') 'Imagem a 100% com texturas completas'
+        foreach($key in 'crowd_density','traffic_density','draw_scale'){Check ($full.ini[$key] -ceq '100%') "Valor $key"}
+        Check ($light.profile.ConsoleModel -eq 'series-s' -and $light.ini.draw_scale -eq '60%' -and $light.ini.crowd_density -eq '50%' -and $light.ini.traffic_density -eq '45%' -and $light.ini.texture_detail -eq 'near priority') 'Perfil leve independente'
+        if($model -eq $amd){
+            Check ($full.profile.Scale -eq 9 -and $full.profile.FsrNativeS -eq 1 -and $full.note -match '1080p.*Series S.*FSR AA') 'FSR em 1080p'
+        }else{
+            Check ($full.profile.Scale -eq 3 -and $full.profile.FsrNativeS -eq 0 -and $full.note -match 'DLAA') 'DLAA'
+        }
+        Check (!(Get-GraphicsIssue $full.profile $model $full.ini $root)) 'Pedido aceito pelos verificadores'
+    }
+    Check (!(Get-NativeFramePlan @{Name=''} $root -FullCity).profile) 'Placa ausente'
+    $mock="$root\runtime\dlss\nvngx_dlss.dll"
+    [IO.File]::Move($mock,"$mock.fora")
+    try{
+        $full=Get-NativeFramePlan @{Name=$nv} $root -FullCity
+        $light=Get-NativeFramePlan @{Name=$nv} $root
+        Check ($full.profile.Scale -eq 9 -and $full.profile.Resolution -eq 1 -and $full.profile.FsrNativeS -eq 0 -and $full.profile.ConsoleModel -eq 'series-x') 'FSR sem DLSS no Series X'
+        Check ($light.profile.Scale -eq 9 -and $light.profile.Resolution -eq 2 -and $light.profile.FsrNativeS -eq 1) 'FSR sem DLSS no Series S só em 1080p'
+    }finally{[IO.File]::Move("$mock.fora",$mock)}
+    $meta=@{scenario='nativefull';mods=$false}
+    $world=@{upscaler='dlss';upscaler_mode='native';scaling_mode='1/1';frame_generation='off';frame_rate='default';texture_detail='full';draw_scale='100%';crowd_density='100%';traffic_density='100%'}
+    Check ((Get-SessionScenario $meta $world $false) -ceq 'nativefull') 'Identificação do perfil completo'
+    foreach($key in $world.Keys){
+        $other=$world.Clone()
+        $other.Remove($key)
+        Check ((Get-SessionScenario $meta $other $false) -ceq 'custom') "Opção ausente $key"
+        $other[$key]='75%'
+        Check ((Get-SessionScenario $meta $other $false) -ceq 'custom') "Opção diferente $key"
+    }
+    Check ((Get-SessionScenario $meta $world $true) -ceq 'custom') 'Alteração durante a partida'
+    Check ((Get-SessionScenario @{scenario='nativefull';mods=$true} $world $false) -ceq 'custom') 'Não combinar com mods'
+    Check ((Get-SessionScenario @{scenario='native'} $world $false) -ceq 'native') 'Compatibilidade com testes anteriores'
     $r=Get-GraphicsSupport $amd $root
     Check ($r.FSR -and $r.FSRFG -and $r.AntiLag -and !$r.DLSS -and $r.Generation -eq 3 -and $r.Hint -match 'AMD FSR 2×') 'Guia RX 7600'
     $r=Get-GraphicsSupport $nv $root

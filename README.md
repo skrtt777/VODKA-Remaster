@@ -10,17 +10,22 @@ Você precisa de uma cópia local compatível do jogo. Este pacote contém o pai
 
 ### Testar 60 FPS nativos
 
-1. Em **Guia**, clique em **Testar nativo**. Confira a resolução na tela. O teste usa antisserrilhamento a 100%, sem limite de FPS, sem geração de quadros e sem mods.
+1. Em **Guia**, clique em **Testar nativo**. Confira a resolução e o nome do perfil. O teste usa antisserrilhamento a 100%, sem limite de FPS, sem geração de quadros e sem mods.
 
 | Placa | Saída desejada | Perfil de teste |
 |---|---|---|
-| GeForce RTX 4090 de mesa | 2560 × 1440 | Series S com DLAA |
+| GeForce RTX 4090 de mesa | 2560 × 1440 | Series X com DLAA na cidade a 100%. Series S no perfil leve. |
 | Radeon RX 7600 | 1920 × 1080 | Series S com FSR Native AA, experimental |
 | GeForce RTX 3060 de 12 GB | 1920 × 1080 | Series S com DLAA |
 
+**Qual perfil aparece no painel?** O instalador 1.0.1 RC usa a cidade leve. A próxima versão separa os dois testes.
+
+- **Cidade a 100%** usa distância, pedestres e trânsito a 100% com texturas completas. No painel novo, escolha **Guia → Testar nativo**.
+- **Cidade leve** mantém a imagem a 100% e reduz a distância para 60%, os pedestres para 50% e o trânsito para 45%. Usa Series S e prioriza as texturas próximas. No painel novo, escolha **Perfis → Testar leve**.
+
 2. Clique em **Jogar campanha**. Quando puder andar, vá a uma rua movimentada. Mantenha a janela do jogo em primeiro plano e mova a câmera. Dirija por alguns minutos.
 3. Use **F4 → Vídeo → Resolução** para conferir a imagem. Quando a medição estiver completa, o cartão informa o filtro e o tamanho da cena. Volte à partida com **Esc**.
-4. Ao sair, abra **Meu PC**. **60 FPS reais** conta trechos em que o motor renderizou ao menos 60 quadros por segundo. **60 FPS nativos** exige também escala de 100% verificada e zero geração. Confira o tamanho observado em **Detalhes**. Um traço indica que faltam dados.
+4. Ao sair, abra **Meu PC**. **60 FPS reais** conta trechos em que o motor renderizou ao menos 60 quadros por segundo. **60 FPS nativos** exige também escala de 100% verificada e zero geração. Em **Detalhes**, confira o tamanho observado e os ajustes do mundo. Compare partidas com a mesma placa, console e perfil de cidade. Um traço indica que faltam dados.
 
 **60 FPS é a meta de teste.** A média pode esconder quedas. Veja a pior janela e a contagem de intervalos acima de 16,67 ms em [Resultados](RESULTADOS.md). O modo padrão do jogo pode reduzir a imagem mesmo com o ajuste interno em 1/1. Na RX 7600, **Testar nativo** habilita **Perfis → FSR Native AA no Series S**. A opção começa desligada para quem usa uma configuração antiga. O motor usa Qualidade se não puder confirmar a resolução e a memória reservada para a imagem. Se faltar memória, volte ao **Recomendado** e guarde os dois resultados separadamente.
 

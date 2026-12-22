@@ -60,7 +60,7 @@ No canal principal, o teste online da 0.5.7 para a 0.5.8 baixou 13.745 bytes em 
 
 ## Primeiro teste na Radeon RX 7600
 
-Para a meta nativa, escolha **Guia → Testar nativo**. O perfil pede Series S e FSR Native AA a 1080p, sem mods nem geração. Em **Perfis**, confira se **FSR Native AA no Series S** está em **Permitir 1080p nativo**. É um teste experimental. Confirme em **F4 → Vídeo → Resolução** e depois em **Meu PC → Detalhes** se a cena e a saída ficaram em 1920 × 1080. Se houver pressão de memória ou falha, volte ao perfil Recomendado e guarde o resumo dessa tentativa antes da próxima partida.
+Para a meta nativa, escolha **Guia → Testar nativo**. Na RX 7600, o perfil pede Series S e FSR Native AA a 1080p, sem mods nem geração. Anote o perfil junto com a versão do painel. Na cópia em desenvolvimento, confira se escolheu **Cidade a 100%** ou **Cidade leve**. Na 1.0.1 RC o teste usa a cidade leve. No novo painel, o Guia pede texturas completas e os três ajustes do mundo a 100%. Em **Perfis**, confira se **FSR Native AA no Series S** está em **Permitir 1080p nativo**. É um teste experimental. Confirme em **F4 → Vídeo → Resolução** e depois em **Meu PC → Detalhes** se a cena e a saída ficaram em 1920 × 1080. Se houver pressão de memória ou falha, volte ao perfil Recomendado e guarde o resumo dessa tentativa antes da próxima partida.
 
 Para começar a jogar com o gerador, use **Guia → Cidade com FG 2× → Jogar campanha**. Confira **F4 → AMD → Geração de quadros** com a partida em primeiro plano. Se quiser comparar os perfis e enviar o resultado, faça o roteiro a seguir.
 
@@ -177,7 +177,7 @@ A tabela abaixo mantém as referências da 0.9.0. As seções seguintes detalham
 | Perfis e recuperação | Testes de arquivo travado, concorrência, gravação interrompida, preferência inválida, restauração, falta de espaço e reinício. As cópias de saves foram testadas em cinco pontos de interrupção da troca, com verificação de conteúdo e retorno à versão anterior. |
 | Mods | Instalação, ativação combinada, seleção de versões, dependências, conflito, assinatura, caminhos inválidos e geração de tema RGB. Dois pacotes de dados de exemplo. Mods nativos desconhecidos requerem revisão própria. |
 | Instalação e atualização | Ensaios local e online com os arquivos públicos. Migração 0.5.6 → 0.5.7 com sete arquivos, 202.818 bytes. Para entrar na beta, a instalação de teste reaproveitou 215 arquivos e transferiu 32 mais o script de instalação, 13.277.061 bytes. Os tamanhos dependem dos arquivos existentes. Foram validados os caminhos com e sem cópia de progresso. Ensaio da migração com dados fictícios e rejeição de índice alterado, cancelamento, trecho inválido e versão anterior. |
-| Gráficos | A seleção de GPU considera o adaptador físico usado na última partida. As telas do guia e de recursos foram exercitadas com RX 7600, RTX 3060, RTX 4090 e RTX 5090 simuladas, inclusive com testes de componentes ausentes. A existência da biblioteca não comprova que o recurso ficou ativo. |
+| Gráficos | A seleção de GPU considera o adaptador físico usado na última partida. Na 1.0.1 RC, as telas do guia e de recursos foram exercitadas com RX 7600, RTX 3060, RTX 4090 e RTX 5090 simuladas, inclusive com testes de componentes ausentes. A existência da biblioteca não comprova que o recurso ficou ativo. |
 
 ### Contadores da 1.0.0 RC
 

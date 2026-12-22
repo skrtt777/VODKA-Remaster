@@ -78,7 +78,7 @@ O modo experimental recuperou 1.130 pares e evitou 654 pedidos atrasados. A maio
 
 ### Referência em resolução nativa
 
-Em **Guia → Testar nativo**, a meta é 60 FPS de base com a cena e a saída no tamanho solicitado e sem geração. O orçamento por quadro é de 16,67 ms. Usamos a **RTX 4090 nas duas passagens**. A segunda exercita o caminho do FSR com o orçamento do motor em 8.192 MiB. A validação em uma RX 7600 física continua pendente.
+O teste nativo da **1.0.1 RC** usou a cidade leve. A meta é 60 FPS de base com a cena e a saída no tamanho solicitado e sem geração. Para repetir esse perfil no painel novo, escolha **Perfis → Testar leve**. O orçamento por quadro é de 16,67 ms. Usamos a **RTX 4090 nas duas passagens**. A segunda exercita o caminho do FSR com o orçamento do motor em 8.192 MiB. A validação em uma RX 7600 física continua pendente.
 
 Repetimos a rota diurna com giro de câmera entre carros e pedestres. Cada passagem contém 24 janelas em foco, terminadas entre 112 e 233 segundos. Contamos todos os intervalos da rota, inclusive os mais lentos. O registro detalhado ficou ativo, os mods e a captura de vídeo ficaram desligados. A contagem de 60 nativos exige [evidência da resolução em cada janela](DESENVOLVIMENTO.md#resolução-nativa-e-cobertura-de-amostras).
 
@@ -91,7 +91,9 @@ Em 1440p, cinco intervalos passaram de 33,33 ms e um passou de 50 ms. Em 1080p f
 
 ### Cidade em 1440p com distância, pedestres e trânsito a 100%
 
-Na RTX 4090, usamos **Series X, DLAA em 2560 × 1440 e texturas completas**. Desligamos a geração de quadros, o limite de FPS, os mods e a captura. Repetimos a mesma rota diurna com giros de câmera. A configuração do mundo é mais exigente que a do perfil de cidade do Guia.
+O novo perfil **Cidade a 100%** reproduziu em teste de configuração as 128 opções da referência deste trecho na RTX 4090. A medição abaixo precede a mudança no painel. O perfil mantém a escrita direta experimental desligada.
+
+Na RTX 4090, usamos **Series X, DLAA em 2560 × 1440 e texturas completas**. Desligamos a geração de quadros, o limite de FPS, os mods e a captura. Repetimos a mesma rota diurna com giros de câmera. Essa configuração é mais exigente que a do teste nativo no Guia da 1.0.1 RC.
 
 Comparamos a 1.0.1 RC com uma opção experimental que grava parte dos dados de objetos diretamente na memória da placa. A sequência foi referência, experimento, experimento, referência. Mantivemos os 128 ajustes do jogo. As quatro passagens confirmaram a resolução nativa em todas as janelas e não registraram descartes de desenho.
 
