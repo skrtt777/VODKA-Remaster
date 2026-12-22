@@ -9,7 +9,7 @@ if(!$Teste -and !(Test-DiagnosticNotice $PSScriptRoot)){
 }
 . "$PSScriptRoot\Campanha.ps1"
 [xml]$layout=@"
-<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.9" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka 0.5.10" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
 <Window.Resources>
  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#F2F5FC"/></Style>
  <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#D4CFE6"/><Setter Property="Margin" Value="0,0,0,7"/></Style>
@@ -120,7 +120,7 @@ if(!$Teste -and !(Test-DiagnosticNotice $PSScriptRoot)){
    <StackPanel VerticalAlignment="Center" Margin="159,0,0,0">
     <TextBlock FontFamily="Segoe UI Black" FontSize="34" Text="DIMAS VODKA"/>
     <StackPanel Orientation="Horizontal" Margin="2,6,0,0">
-     <TextBlock Text="VERSÃO  0.5.9" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+     <TextBlock Text="VERSÃO  0.5.10" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
      <Button Name="UpdateButton" Content="Verificar atualização" FontSize="12" Padding="13,0" Margin="16,0,0,0" Height="30" Foreground="#6EFAFA" Background="#241937"/>
     </StackPanel>
    </StackPanel>
@@ -247,6 +247,62 @@ $initialGraphics=$null
 if(!(Test-Path $prefs)){
     $gpuNames=@(Get-CimInstance Win32_VideoController -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Name)
     $initialGraphics=Get-InitialGraphics $gpuNames
+}
+# Consulta local e opcional. Nunca procurar o executável no PATH ou na pasta do jogo.
+function Read-NvidiaRecoveryRows {
+    $process=$null
+    try{
+        $system=[Environment]::SystemDirectory
+        $file=[IO.Path]::Combine($system,'nvidia-smi.exe')
+        if(![IO.File]::Exists($file) -or ([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint)){return}
+        $version=[Diagnostics.FileVersionInfo]::GetVersionInfo($file)
+        if($version.CompanyName -ne 'NVIDIA Corporation' -or $version.ProductName -notmatch '^NVIDIA-SMI\b'){return}
+        $info=[Diagnostics.ProcessStartInfo]::new()
+        $info.FileName=$file
+        $info.WorkingDirectory=$system
+        $info.Arguments='--query-gpu=name,gpu_recovery_action --format=csv,noheader,nounits'
+        $info.UseShellExecute=$false
+        $info.CreateNoWindow=$true
+        $info.RedirectStandardOutput=$true
+        $info.RedirectStandardError=$true
+        $process=[Diagnostics.Process]::Start($info)
+        $output=$process.StandardOutput.ReadToEndAsync()
+        $errors=$process.StandardError.ReadToEndAsync()
+        if(!$process.WaitForExit(1500)){
+            $process.Kill()
+            return
+        }
+        if($process.ExitCode -ne 0 -or !$output.Wait(100) -or !$errors.Wait(100) -or $errors.Result.Trim()){return}
+        return $output.Result -split '\r?\n'
+    }catch{return}
+    finally{if($process){$process.Dispose()}}
+}
+function Get-NvidiaRecoveryAction($graphics){
+    $name=([string]$graphics.GPU.Name).Trim()
+    if($name -notmatch '^NVIDIA\s' -or $graphics.GPU.Driver -eq 'Simulação'){return}
+    $cards=@($graphics.Cards | Where-Object {$_.Name})
+    if($cards.Count -gt 1 -and (!$graphics.Confirmed -or @($cards | Where-Object Name -eq $name).Count -ne 1)){return}
+    $states=@(foreach($row in Read-NvidiaRecoveryRows){
+        if([string]::IsNullOrWhiteSpace($row)){continue}
+        if($row -notmatch '^\s*([^,]+),\s*([^,]+)$'){return}
+        if($Matches[1].Trim() -eq $name){$Matches[2].Trim()}
+    })
+    if($states.Count -eq 1 -and $states[0] -cin 'Reset','Reboot','Drain P2P','Drain and Reset','Recover IMEX Domain','Bus Reset','System Reboot'){
+        return $states[0]
+    }
+}
+function Confirm-GraphicsReady($graphics){
+    $action=Get-NvidiaRecoveryAction $graphics
+    if(!$action){return}
+    throw "O driver da $($graphics.GPU.Name) pediu recuperação ($action). O painel pausou a abertura do jogo.`n`nSalve seu trabalho e reinicie o Windows antes de tentar de novo. Se o aviso persistir, procure o suporte da placa. O painel não reinicia o PC nem altera o driver."
+}
+function Confirm-CampaignDevice {
+    try{
+        $names=@(Get-CimInstance Win32_VideoController -ErrorAction Stop | Select-Object -ExpandProperty Name)
+    }catch{return}
+    if($names.Count -ne 1 -or $names[0] -notmatch '^NVIDIA '){return}
+    $card=@{Name=$names[0];Driver=''}
+    Confirm-GraphicsReady @{GPU=$card;Cards=@($card);Confirmed=$true}
 }
 function Read-MenuOptions {
     $o=Read-Options
@@ -377,6 +433,7 @@ function Invoke-Options([bool]$saveOnly){
             Update-Forecast
             $win.FindName('Save').Content='Salvo'
         }else{
+            Confirm-CampaignDevice
             [void](Start-Campaign $choice)
             $win.Close()
         }

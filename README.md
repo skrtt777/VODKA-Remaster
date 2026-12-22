@@ -1,4 +1,6 @@
-# Dimas Vodka 0.5.9
+# Dimas Vodka 0.5.10
+
+Antes de abrir a campanha, o painel consulta o driver em PCs com uma única placa NVIDIA identificada. Se houver um pedido de recuperação, ele avisa e pausa a abertura. O motor e os ajustes gráficos permanecem iguais.
 
 [Roteiro da 0.5.6 à 1.0](ROADMAP.md) · [Opções do painel principal](OPCOES.md) · [Guia da beta](https://github.com/skrtt777/VODKA-Remaster/blob/beta/README.md) · [Como testar na RX 7600](https://github.com/skrtt777/VODKA-Remaster/blob/beta/VALIDACAO.md)
 
@@ -8,7 +10,7 @@
 
 ### Já está instalado?
 
-Feche a campanha e salve os ajustes. Abra **Dimas Vodka**, aguarde a verificação ou clique em **Verificar atualização**. Clique em **Atualizar · 0.5.9** e confirme. Quando aparecer **Coleta de dados de diagnóstico**, leia o aviso e clique em **Abrir painel**. A 0.5.9 corrige a direção do mouse e mantém o motor e o F4 da 0.5.8.
+Feche a campanha e salve os ajustes. Abra **Dimas Vodka**, aguarde a verificação ou clique em **Verificar atualização**. Clique em **Atualizar · 0.5.10** e confirme. Quando aparecer **Coleta de dados de diagnóstico**, leia o aviso e clique em **Abrir painel**. A 0.5.10 mantém a correção do mouse, o motor e o F4 da 0.5.9.
 
 ### Direção do mouse
 
@@ -34,18 +36,18 @@ O aviso aparece antes da instalação e na primeira abertura depois de atualizar
 
 ### Quero testar os novos recursos e mods
 
-1. Na 0.5.9 clique em **Testar beta**. Confirme a instalação. O painel reaproveita seus arquivos e baixa as diferenças. O tamanho varia conforme a versão disponível e o que você já tem no PC.
+1. Na 0.5.10 clique em **Testar beta**. Confirme a instalação. O painel reaproveita seus arquivos e baixa as diferenças. O tamanho varia conforme a versão disponível e o que você já tem no PC.
 2. Para começar a partir do seu save, clique em **Sim** quando aparecer a pergunta sobre progresso. Cada versão terá saves independentes a partir dessa cópia. Para começar do zero, clique em **Não**.
 3. Abra **Dimas Vodka Beta**. Em **Guia**, clique em **Usar recomendado** e depois em **Jogar campanha**. Quem tem RX 7600 pode começar com **Series S, 1080p, FSR Qualidade e limite de 40 FPS**. Compare a geração 2× só depois de conferir como o jogo roda sem ela.
 4. **Dimas Vodka** abre a versão principal. **Dimas Vodka Beta** abre a versão de testes, com perfis, cópias de progresso, diagnóstico, 122 opções e [mods de exemplo](https://github.com/skrtt777/VODKA-Remaster/blob/beta/MODS.md). Cada canal recebe as próprias atualizações pelo painel.
 
-Quem ainda não tem o painel e quer participar dos testes pode [baixar a 1.0.1 do canal beta](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.1-beta/Dimas-Vodka.exe). A validação física da RX 7600 segue pendente. Escolha um instalador. Ambos servem para AMD e NVIDIA.
+Quem ainda não tem o painel e quer participar dos testes pode [baixar a 1.0.2 do canal beta](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.2-beta/Dimas-Vodka.exe). A validação física da RX 7600 segue pendente. Escolha um instalador. Ambos servem para AMD e NVIDIA.
 
-**Para testar a versão 1.0.1 RC**, clique em **Testar beta**. Quem já usa o Dimas Vodka Beta deve fechar o jogo, salvar os ajustes e clicar em **Verificar atualização**. A atualização desde a 1.0.0 baixa cerca de 12,2 MB. Na primeira abertura, leia o aviso de diagnóstico e clique em **Abrir painel**.
+**Para testar a versão 1.0.2 RC**, clique em **Testar beta**. Quem já usa o Dimas Vodka Beta deve fechar o jogo, salvar os ajustes e clicar em **Verificar atualização**. O tamanho do download depende dos arquivos já instalados. Na primeira abertura, leia o aviso de diagnóstico e clique em **Abrir painel**.
 
 Abra **Guia → Testar nativo** para medir a imagem a 100% e sem geração. A meta é 60 FPS em 1440p na RTX 4090 e em 1080p na RX 7600. Veja as [medições e limitações](https://github.com/skrtt777/VODKA-Remaster/blob/beta/RESULTADOS.md). A simulação de 12 GB verifica configurações e memória. Para medir a velocidade da RTX 3060 é preciso usar a placa física. Em outra partida, selecione **Guia → Cidade com FG 2×** e confira em **F4** os quadros reais e extras.
 
-Para conferir os testes do grupo, peça a cada pessoa que use **Meu PC → Ver prévia → Exportar resumo** na beta. A caixa de hardware só muda o conteúdo do arquivo. O envio do JSON é manual e opcional. Quem usa a 0.5.9 pode gerar um TXT com **Resumo.cmd** na pasta do programa. Para comparar os arquivos, abra **Meu PC → Ler resumos** na beta. A leitura funciona sem internet.
+Para conferir os testes do grupo, peça a cada pessoa que use **Meu PC → Ver prévia → Exportar resumo** na beta. A caixa de hardware só muda o conteúdo do arquivo. O envio do JSON é manual e opcional. Quem usa a 0.5.10 pode gerar um TXT com **Resumo.cmd** na pasta do programa. Para comparar os arquivos, abra **Meu PC → Ler resumos** na beta. A leitura funciona sem internet.
 
 Veja os [testes de FPS na RTX 4090](https://github.com/skrtt777/VODKA-Remaster/blob/beta/RESULTADOS.md) da 0.9.0 Beta. Em 1080p sem geração ou ampliador externo, foram 49,32 FPS no Series S e 44,72 FPS no Series X na mesma cena. Os resultados da Radeon ainda estão em aberto. [Veja os mods ativos no F4](https://github.com/skrtt777/VODKA-Remaster/blob/beta/MODS.md#conferir-os-mods-na-partida).
 
@@ -84,8 +86,8 @@ Para montar a atualização de manutenção com o mesmo motor, extraia o pacote 
 ~~~powershell
 .\Compilar-Painel.ps1 -Teste
 python -X utf8 Manutencao.py .\Dimas-Vodka-fontes.zip
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.9.zip -Teste
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.9.zip
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.10.zip -Teste
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.10.zip
 ~~~
 
 Para testar a atualização e a entrada na beta, extraia o conteúdo do ZIP da versão 0.5.5, 0.5.6 ou 0.5.7 em `anterior`. A pasta `..\beta` precisa do índice assinado e do instalador correspondente da beta. Faça a verificação em uma cópia de desenvolvimento com os índices e executáveis correspondentes. A opção `-Online` usa os arquivos publicados nas etapas de sucesso.
@@ -105,7 +107,7 @@ New-Item -ItemType Directory -Force motores
 & "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /target:winexe /win32icon:logo.ico /out:Painel.exe Painel.cs
 ~~~
 
-Para empacotar, use os diretórios D3D12, licenses, dlss, streamline e shader-replace de Arquivos/runtime do ZIP e copie Arquivos/AMD para runtime/fsr. Execute python Empacotar.py e depois .\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.9.zip. A opção `-Teste` valida a instalação numa pasta temporária com um marcador local. O teste não precisa de uma cópia do jogo. O comando `.\tests\iniciar-f4.ps1` exercita o início e a saída do F4 usando processos de teste sem janela.
+Para empacotar, use os diretórios D3D12, licenses, dlss, streamline e shader-replace de Arquivos/runtime do ZIP e copie Arquivos/AMD para runtime/fsr. Execute python Empacotar.py e depois .\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-0.5.10.zip. A opção `-Teste` valida a instalação numa pasta temporária com um marcador local. O teste não precisa de uma cópia do jogo. O comando `.\tests\iniciar-f4.ps1` exercita o início e a saída do F4 usando processos de teste sem janela.
 
 ## Publicar uma atualização
 

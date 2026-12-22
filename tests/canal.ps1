@@ -1,4 +1,4 @@
-﻿# Exige o conteúdo de --fontes da 0.5.5, 0.5.6, 0.5.7 ou 0.5.8, o pacote assinado local e o índice da beta.
+﻿# Exige o conteúdo de --fontes da 0.5.5, 0.5.6, 0.5.7, 0.5.8 ou 0.5.9, o pacote assinado local e o índice da beta.
 # -Online usa os dois atualizadores distribuídos, sem trocar o transporte nos caminhos de sucesso.
 param(
     [Parameter(Mandatory)][string]$Anterior,
@@ -76,7 +76,7 @@ try{
     Write-TestData $game 'Marcador, nenhum jogo é executado.'
     & "$Anterior\Instalar.ps1" -Destino $main -Jogo $game -Teste
     $previous=[IO.File]::ReadAllText("$main\versao.txt").Trim()
-    Check ($previous -cin '0.5.5','0.5.6','0.5.7','0.5.8') 'Origem errada'
+    Check ($previous -cin '0.5.5','0.5.6','0.5.7','0.5.8','0.5.9') 'Origem errada'
     $current=Read-LocalIndex $repo
     $betaIndex=Read-LocalIndex $BetaDir
     $keep=@{'jogo.txt'=$game}

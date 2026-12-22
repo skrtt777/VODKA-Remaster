@@ -51,7 +51,7 @@ try{
         if($Teste){
             [IO.File]::WriteAllText("$dest\versao.txt",'corrompida')
             & "$PSScriptRoot\Instalar.ps1" -Destino $dest -Teste
-            if([IO.File]::ReadAllText("$dest\versao.txt").Trim() -cne '0.5.9'){throw 'Reparo da versão'}
+            if([IO.File]::ReadAllText("$dest\versao.txt").Trim() -cne '0.5.10'){throw 'Reparo da versão'}
         }
     }finally{$status.Close()}
     $ps="$env:windir\System32\WindowsPowerShell\v1.0\powershell.exe"
