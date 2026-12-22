@@ -45,6 +45,22 @@ try{
         $null=Read-SessionWindows $first '' $false $state
         Check (!$state.startup) 'Recusar dados da fila de abertura ausentes, repetidos ou inconsistentes'
     }
+    foreach($value in 0,135,501){
+        [IO.File]::WriteAllText($first,"$source skipped_with_blob=501 manifest_skipped=$value")
+        $null=Read-SessionWindows $first '' $false $state
+        Check ($null -ne $state.localIndex -and $state.localIndex -eq $value) 'Índice de abertura sem contagem válida'
+        $view=[pscustomobject]@{preparoInicial=$state.startup;indiceDeAberturaLocal=$state.localIndex;codigoDeSaida=0}
+        $hint=Format-SessionSummary $view
+        if($value){Check ($hint -match "Índice local.*$value") 'Abertura com índice'}
+        else{Check ($hint -match 'sem usar o índice rápido') 'Abertura sem atalhos do índice'}
+        $public=ConvertTo-SessionJson $view
+        Check ($public -notmatch 'indiceDeAberturaLocal|manifest_skipped|skipped_with_blob' -and $view.indiceDeAberturaLocal -eq $value) 'Indicador local na exportação ou ausente na tela'
+    }
+    foreach($fields in '','manifest_skipped=1','skipped_with_blob=15','skipped_with_blob=0 manifest_skipped=0','skipped_with_blob=1 manifest_skipped=2','skipped_with_blob=522 manifest_skipped=22','skipped_with_blob=1 manifest_skipped=-1','skipped_with_blob=1 manifest_skipped=1 manifest_skipped=1','skipped_with_blob=1 manifest_skipped=0x5','skipped_with_blob=2 manifest_skipped= manifest_skipped=2'){
+        [IO.File]::WriteAllText($first,"$source $fields")
+        $null=Read-SessionWindows $first '' $false $state
+        Check ($state.startup -and $null -eq $state.localIndex) 'Índice ausente ou inválido afetou o diagnóstico'
+    }
     $amdLines=@(
         'INFO DIMAS_FSR_V1 preference=4 selection=automatic',
         'INFO DIMAS_NEAR_V1 active=1 requests=27',

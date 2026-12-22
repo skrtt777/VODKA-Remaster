@@ -237,6 +237,19 @@ function Get-PipelineStartup([hashtable]$events){
         falhasDeGravacaoNoCache=$counts.shader_store_failures+$counts.write_failed
     }
 }
+# Combinações confirmadas no disco e quantas dispensaram nova descrição
+# graças ao índice da versão. Só a tela local precisa desta informação.
+function Get-LocalPipelineIndex($startup,[string]$ready) {
+    if(!$startup -or !$ready -or $ready.Length -gt 2048){return}
+    $counts=@{}
+    foreach($key in 'skipped_with_blob','manifest_skipped'){
+        $values=[regex]::Matches($ready,"(?:^| )$key=([^ ]*)")
+        if($values.Count -ne 1 -or $values[0].Groups[1].Value -cnotmatch '^(0|[1-9][0-9]{0,8})$'){return}
+        $counts[$key]=[int]$values[0].Groups[1].Value
+    }
+    if($counts.skipped_with_blob -lt 1 -or $counts.skipped_with_blob -gt $startup.pipelinesPreparados -or $counts.manifest_skipped -gt $counts.skipped_with_blob){return}
+    return $counts.manifest_skipped
+}
 function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$false,[hashtable]$state=@{}) {
     if(![IO.File]::Exists($path)){return}
     $counts=@{}
@@ -252,6 +265,7 @@ function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$fals
     $state.profileChanged=$false
     $state.saves=$null
     $state.startup=$null
+    $state.localIndex=$null
     $state.dlssMax=$null
     $state.near=$null
     $state.fsr=$null
@@ -310,6 +324,7 @@ function Read-SessionWindows([string]$path,[string]$csv='',[bool]$recorded=$fals
         }finally{$reader.Dispose()}
     }finally{$stream.Dispose()}
     $state.startup=Get-PipelineStartup $events
+    $state.localIndex=Get-LocalPipelineIndex $state.startup $events.ready
 }
 function Get-Median($numbers) {
     $sorted=@($numbers | Where-Object {$null -ne $_} | Sort-Object)
@@ -755,6 +770,7 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
         filaDeSavesConcluida=if($state.drained){$true}elseif($exit -eq 'gravacao'){$false}else{$null}
         atividadeDeSaves=$state.saves
         preparoInicial=$state.startup
+        indiceDeAberturaLocal=$state.localIndex
         texturasProximas=$(if($request.texture_detail -eq 'near priority'){$state.near})
         escolhaFsr=$(if($request.fsrVersion -in '4','3.1' -and $state.fsr.preferencia -ceq $request.fsrVersion){$state.fsr})
         foraDaCampanha=@($windows | Where-Object {$_.GPU.gameplay -in 'inactive','mixed'}).Count
@@ -841,6 +857,14 @@ function Format-SessionSummary($summary) {
             $elapsed=$initial.segundosAteFilaPronta.ToString('0.##',[Globalization.CultureInfo]::GetCultureInfo('pt-BR'))
             "Abertura   ·   Fila gráfica pronta em $elapsed s desde o início do motor"
             "Shaders   $($initial.acertosDeShader) acertos no cache   ·   $($initial.traducoesNovas) traduções novas   ·   $($initial.pipelinesSemCache) pipelines criados sem cache"
+            if($null -ne $summary.indiceDeAberturaLocal){
+                if($summary.indiceDeAberturaLocal -eq 0){
+                    'Índice local   ·   O motor conferiu as combinações gráficas sem usar o índice rápido. Isso pode aumentar o tempo de abertura mesmo com shaders salvos.'
+                }else{
+                    $amount=$summary.indiceDeAberturaLocal.ToString('N0',[Globalization.CultureInfo]::GetCultureInfo('pt-BR'))
+                    "Índice local   ·   Combinações gráficas reconhecidas sem repetir a preparação detalhada   $amount"
+                }
+            }
             if($null -ne $initial.variacoesAdiadas){"Seletivo   ·   $($initial.variacoesAdiadas) variações adiadas até o primeiro uso"}
             if($initial.falhasDeGravacaoNoCache){"Falhas ao gravar o cache gráfico   $($initial.falhasDeGravacaoNoCache). A próxima abertura pode repetir parte da preparação."}
         }
@@ -1025,6 +1049,7 @@ function ConvertTo-SessionJson($summary,$Machine=$null) {
     $export=$summary.PSObject.Copy()
     # A prévia e o arquivo compartilhado preservam os campos já informados ao jogador.
     $export.PSObject.Properties.Remove('falhaGraficaLocal')
+    $export.PSObject.Properties.Remove('indiceDeAberturaLocal')
     if($Machine -and $summary.gpu -eq $Machine.GPU -and $summary.driver -eq $Machine.Driver){
         $export | Add-Member -NotePropertyName pcAtual -NotePropertyValue (Get-SharedSpecs $Machine)
     }
