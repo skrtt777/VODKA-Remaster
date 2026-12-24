@@ -68,7 +68,7 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
         $choice.ConsoleModel=$o.ConsoleModel
         Set-ConsoleChoice $choice
         Sync-Brand
-        foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','EngineBuild'){$win.FindName($k).SelectedIndex=$choice[$k]}
+        foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','CoreSpread','EngineBuild'){$win.FindName($k).SelectedIndex=$choice[$k]}
         $engine.SelectedIndex=if($o.Engine -in 1,2,3){[int]$o.Engine-1}else{0}
         $win.FindName('Record').IsChecked=[bool]$o.Record
         $win.FindName('SkipMods').IsChecked=$true
@@ -89,7 +89,7 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
 function Get-ProfileChanges {
     $o=Get-FormProfile
     $old=Read-MenuOptions
-    $fieldsText=@{EngineBuild='Motor';FsrNativeS='FSR nativo no Series S';FsrPacing='Cadência da geração FSR';FsrVersion='Versão da imagem FSR';PipelineMode='Carregamento';PadBackend='Controles';PadTriggers='Gatilhos';PadTouch='Touchpad';CardBudget='Limite de VRAM';StreamBudget='Texturas e geometria';Frames='Limite';Resolution='Resolução';Scale='Imagem';Generation='Geração';Display='Janela'}
+    $fieldsText=@{EngineBuild='Motor';CoreSpread='Núcleos do processador';FsrNativeS='FSR nativo no Series S';FsrPacing='Cadência da geração FSR';FsrVersion='Versão da imagem FSR';PipelineMode='Carregamento';PadBackend='Controles';PadTriggers='Gatilhos';PadTouch='Touchpad';CardBudget='Limite de VRAM';StreamBudget='Texturas e geometria';Frames='Limite';Resolution='Resolução';Scale='Imagem';Generation='Geração';Display='Janela'}
     if($o.ConsoleModel -ne $old.ConsoleModel){"Console   $($old.ConsoleModel) → $($o.ConsoleModel)"}
     foreach($k in $fields.Keys){
         if($o.$k -ne $old.$k){"$($fieldsText[$k])   $($labels[$k][$old.$k]) → $($labels[$k][$o.$k])"}

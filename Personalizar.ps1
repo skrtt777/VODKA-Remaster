@@ -228,6 +228,7 @@ function Update-Forecast {
     $cfg.motor=if($win.FindName('EngineBuild').SelectedIndex -eq 1){'antigo'}else{'novo'}
     $cfg.pipelineMode=$win.FindName('PipelineMode').SelectedIndex
     $cfg.fsrPacing=$win.FindName('FsrPacing').SelectedIndex
+    $cfg.nucleos=if($cfg.motor -ceq 'antigo'){0}else{$win.FindName('CoreSpread').SelectedIndex}
     $cfg.fsrNativeS=[int]($cfg.console -ceq 'series-s' -and $win.FindName('FsrNativeS').SelectedIndex -eq 1)
     $cfg.fsrVersion=if($sc -in 6,7,8,9,12,13){$win.FindName('FsrVersion').SelectedIndex}else{0}
     $cfg.cardMiB=$cardMiB[$win.FindName('CardBudget').SelectedIndex]
@@ -687,7 +688,7 @@ $filterDelay.Add_Tick({$filterDelay.Stop();if($ui.stage -eq 'Advanced'){Show-Opt
 $search.Add_TextChanged({$filterDelay.Stop();$filterDelay.Start()})
 $win.Add_Closed({$filterDelay.Stop()})
 $win.FindName('Reset').Add_Click({Read-Advanced;Read-Extras;Open-Page $ui.stage;Request-Forecast})
-foreach($id in 'Resolution','Frames','Scale','Generation','Engine','Display','Brand','CardBudget','StreamBudget','PipelineMode','FsrVersion','FsrPacing','FsrNativeS'){$win.FindName($id).Add_SelectionChanged({Request-Forecast})}
+foreach($id in 'Resolution','Frames','Scale','Generation','Engine','Display','Brand','CardBudget','StreamBudget','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','CoreSpread'){$win.FindName($id).Add_SelectionChanged({Request-Forecast})}
 foreach($id in 'SeriesS','SeriesX','SkipMods','Record','AntiLag'){$win.FindName($id).Add_Click({Request-Forecast})}
 if($inGame){$win.FindName('Save').IsEnabled=$false}
 if($Teste){

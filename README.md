@@ -1,6 +1,6 @@
-# Dimas Vodka 1.0.4 RC
+# Dimas Vodka 1.0.5 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.4-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.5-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e clique em **Verificar atualização** no painel. Salve as opções antes de confirmar. O programa busca apenas o que mudou.
 
@@ -20,6 +20,19 @@ A tela **Início** tem três passos: escolha o motor, escolha como quer jogar e 
 Para trocar, feche o jogo, escolha o outro cartão e clique em **Jogar campanha**. Os saves são os mesmos. Se o motor novo falhar, volte ao antigo.
 
 Na RTX 4090, em 1440p com DLAA e sem geração de quadros, a média passou de cerca de 45 para 48 FPS. O 1% low passou de cerca de 30 para 37. Medimos uma única rota, a pé e de dia. **O motor novo não chega a 60 FPS constantes.** Ainda faltam testes ao dirigir, à noite, em interiores, em sessões longas e em outras placas. Veja [Resultados](RESULTADOS.md).
+
+### Núcleos do processador (experimental)
+
+Em **Perfis → Núcleos do processador**, você escolhe onde o jogo e a tradução dos comandos rodam. A opção vem em **Padrão**. Ela só age no motor novo e em processadores com 8 ou mais núcleos econômicos. Nos demais, incluindo AMD, nada muda.
+
+Medido em um i9-14900K com RTX 4090, 1440p com DLAA, sem geração, em uma rota a pé e de dia:
+
+| Opção | FPS, contra o padrão da mesma série | P99 | Oscilações acima de 12 ms |
+|---|---|---|---|
+| Equilibrado | 48,6 → 49,0 | 24,8 → 25,2 ms | 0,1% → 0,2% |
+| Mais FPS | 48,2 → 49,7 | 24,9 → 26,9 ms | 0,1% → 1,2% |
+
+O ganho é pequeno e as oscilações aumentam. **Se notar travadas, volte ao Padrão.**
 
 ### Testar 60 FPS nativos
 
@@ -198,7 +211,7 @@ O [Universal MFG Unlocker 1.7.3](https://github.com/dashdogy/MFG-Unlocker) é um
 
 **Tem uma RTX 3060? Ajude a testar:**
 
-1. Atualize para a 1.0.4 e abra **Meu PC → Recursos da placa**. Em **Universal MFG**, clique em **Ver opção**, leia o aviso e confirme. São 5 MB.
+1. Atualize para a 1.0.5 e abra **Meu PC → Recursos da placa**. Em **Universal MFG**, clique em **Ver opção**, leia o aviso e confirme. São 5 MB.
 2. Clique em **Guia → Testar RTX 2×** e em **Jogar campanha**. Jogue uns 3 minutos com a janela do jogo na frente e feche.
 3. Em **Meu PC → Última partida**, clique em **Exportar resumo** e guarde o arquivo.
 4. Em **Ajustes → NVIDIA · DLSS**, escolha **Testar DLSS · 3×**. Repita o mesmo percurso e exporte outro resumo.

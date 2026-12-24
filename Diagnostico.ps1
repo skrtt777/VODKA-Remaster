@@ -750,6 +750,7 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
     }
     if($meta.fsrNativeS -is [int] -and $meta.fsrNativeS -eq 1){$request.fsrNativeS=1}
     if($meta.fsrPacing -is [int] -and $meta.fsrPacing -eq 1){$request.fsrPacing='recuperar'}
+    if($meta.nucleos -is [int] -and $meta.nucleos -in 1,2){$request.nucleos=@('','equilibrado','mais-fps')[$meta.nucleos]}
     $engineLimit=Get-EngineVideoLimit $header
     $resol=Get-OutputSize $header
     $actual=Get-ReportedAdapter $header
@@ -938,6 +939,7 @@ function Format-SessionSummary($summary) {
             "Texturas próximas   ·   $($near.pedidos) pedidos com mais detalhe   ·   prioridade $(if($near.ativa){'ativa'}else{'em espera'}) na última leitura"
         }
         if($req.fsrNativeS -eq 1){'Teste de FSR Native AA permitido em 1080p no perfil Series S.'}
+        if($req.nucleos){"Distribuição experimental de núcleos pedida   ·   $(if($req.nucleos -ceq 'mais-fps'){'Mais FPS'}else{'Equilibrado'})"}
         if($req.fsrPacing -ceq 'recuperar'){'Cadência experimental solicitada para a geração FSR 2×.'}
         if($req.fsrVersion -in '4','3.1'){
             $image+=" (preferência FSR $($req.fsrVersion))"
@@ -1193,6 +1195,7 @@ function Get-RecentSessions([string]$homeDir,$gpu){
         $cfg.pipelineMode=[int]$meta.pipelineMode
         $cfg.fsrNativeS=[int]($meta.fsrNativeS -is [int] -and $meta.fsrNativeS -eq 1 -and $cfg.console -ceq 'series-s')
         $cfg.fsrPacing=[int]($meta.fsrPacing -is [int] -and $meta.fsrPacing -eq 1)
+        $cfg.nucleos=if($meta.nucleos -is [int] -and $meta.nucleos -in 1,2){$meta.nucleos}else{0}
         $cfg.fsrVersion=if($meta.fsrVersion -is [int] -and $meta.fsrVersion -in 1,2 -and $cfg.upscaler -eq 'fsr'){$meta.fsrVersion}else{0}
         $cfg.cardMiB=[int]$meta.cardMiB
         $cfg.streamMiB=[int]$meta.streamMiB

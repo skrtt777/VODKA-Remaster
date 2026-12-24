@@ -2,6 +2,12 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.5 RC • canal beta
+
+- **Núcleos do processador**, em **Perfis**, experimental e em **Padrão**. Só age no motor novo e em processadores com 8 ou mais núcleos econômicos. Em um i9-14900K, Equilibrado rendeu 0,4 FPS e Mais FPS rendeu 1,5, com mais oscilações.
+- O motor novo foi recompilado com essa opção. Em Padrão, ele distribui o trabalho como na 1.0.4. O motor antigo não mudou.
+- O resumo da partida informa a distribuição pedida.
+
 ## 1.0.4 RC • canal beta
 
 - **Universal MFG**, opcional e desligado por padrão, em **Meu PC → Recursos da placa**. Permite testar DLSS 3× e 4× nas RTX 30 e 40 e DLSS 2× nas RTX 20. O painel baixa a versão 1.7.3 do GitHub do autor e confere o SHA-256.

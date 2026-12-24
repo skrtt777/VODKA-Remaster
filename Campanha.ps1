@@ -105,8 +105,8 @@ $fg=@('2x','off','keep','2x','3x','4x','2x')
 $windowModes=@('default','borderless','windowed')
 $cardMiB=@(0,6144,7168,8192,10240,12288,16384,20480)
 $streamMiB=@(0,2048,3072,4096,5120,6144)
-$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=$dlss.Count;Generation=$fg.Count;Display=3;CardBudget=$cardMiB.Count;StreamBudget=$streamMiB.Count;PadBackend=2;PadTouch=4;PadTriggers=2;PipelineMode=4;FsrVersion=3;FsrPacing=2;FsrNativeS=2;EngineBuild=2}
-$optionalSelectors=@('PipelineMode','FsrVersion','FsrPacing','FsrNativeS','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers')
+$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=$dlss.Count;Generation=$fg.Count;Display=3;CardBudget=$cardMiB.Count;StreamBudget=$streamMiB.Count;PadBackend=2;PadTouch=4;PadTriggers=2;PipelineMode=4;FsrVersion=3;FsrPacing=2;FsrNativeS=2;CoreSpread=3;EngineBuild=2}
+$optionalSelectors=@('CoreSpread','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers')
 function Read-Options {
     $result=[ordered]@{Campaign=0;ConsoleModel='series-s'}
     $script:profileInvalid=$false
@@ -194,6 +194,7 @@ function Write-SessionMetadata($o){
         mfg=[bool](Get-MfgLaunch $PSScriptRoot $script:graphics.GPU.Name (Read-IniMap "$script:runFile.ini"))
         pipelineMode=[int]$o.PipelineMode
         fsrPacing=[int]$o.FsrPacing
+        nucleos=$(if($o.EngineBuild -eq 1){0}else{[int]$o.CoreSpread})
         fsrNativeS=[int]($o.FsrNativeS -eq 1 -and $o.ConsoleModel -ceq 'series-s')
         fsrVersion=$(if($o.Scale -in 6,7,8,9,12,13){[int]$o.FsrVersion}else{0})
         cardMiB=$cardMiB[[int]$o.CardBudget]
@@ -229,6 +230,7 @@ function Get-LaunchSettings($o,[switch]$BeforeInstall){
     if($null -ne $o.FsrVersion -and ($o.FsrVersion -isnot [int] -or $o.FsrVersion -notin 0,1,2)){throw 'Versão de imagem FSR inválida.'}
     if($null -ne $o.FsrPacing -and ($o.FsrPacing -isnot [int] -or $o.FsrPacing -notin 0,1)){throw 'Cadência da geração FSR inválida.'}
     if($null -ne $o.FsrNativeS -and ($o.FsrNativeS -isnot [int] -or $o.FsrNativeS -notin 0,1)){throw 'Preferência de FSR nativo no Series S inválida.'}
+    if($null -ne $o.CoreSpread -and ($o.CoreSpread -isnot [int] -or $o.CoreSpread -notin 0,1,2)){throw 'Distribuição de núcleos inválida.'}
     # The FSR presenter reads these only when it is used. Keep them valid
     # for an in-game provider switch or automatic fallback from DLSS.
     $fsrTiming=if($o.FsrPacing -eq 1){'1'}else{'0'}
@@ -238,6 +240,7 @@ function Get-LaunchSettings($o,[switch]$BeforeInstall){
         LARP_NO_MODS='1'
         LARP_HEAP_DIRECT_FREE=$directWrites
         LARP_HEAP_DIRECT_NOWAIT=$directWrites
+        LARP_SPREAD=$(if($o.EngineBuild -eq 1){'0'}else{@('0','2','1')[[int]$o.CoreSpread]})
         LARP_LAZY_PIPELINES=$(if($o.PipelineMode -in 1,2){'1'}else{'0'})
         LARP_LAZY_DRAWN_REPLAY=$(if($o.PipelineMode -eq 2){'1'}else{'0'})
         REMASTER_FSR_NATIVE_S=$(if($o.FsrNativeS -eq 1 -and $o.ConsoleModel -ceq 'series-s'){'1'}else{'0'})

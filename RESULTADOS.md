@@ -2,6 +2,19 @@
 
 [Guia para testar na RX 7600](VALIDACAO.md) · [Roteiro da 1.0](ROADMAP.md) · [Voltar ao painel](README.md)
 
+## Núcleos do processador na 1.0.5 RC
+
+i9-14900K e RTX 4090, 2560 × 1440, DLAA, sem geração e sem mods. Mesma rota a pé e de dia, passagens alternadas. Cada opção foi comparada ao padrão medido na mesma série.
+
+| Opção | Passagens válidas | FPS | P99 | 1% low | Variação acima de 12 ms |
+|---|---:|---:|---:|---:|---:|
+| Padrão, série 1 | 2 | 48,2 | 24,9 ms | 37,4 | 0,1% |
+| Mais FPS | 3 | 49,7 | 26,9 ms | 35,2 | 1,2% |
+| Padrão, série 2 | 3 | 48,6 | 24,8 ms | 37,7 | 0,1% |
+| Equilibrado | 3 | 49,0 | 25,2 ms | 37,5 | 0,2% |
+
+Em outra medição, só 0,1% dos desenhos se repetiu por completo em relação aos três quadros anteriores. Reaproveitar a tradução pronta de um quadro para o outro não é viável. Nenhuma opção chega a 60 FPS constantes. Faltam testes ao dirigir, à noite, em interiores e em outros processadores.
+
 ## Universal MFG na 1.0.4 RC
 
 RTX 4090, motor novo, saída em 1920 × 1080, DLSS Qualidade, sem mods. Uma passagem por modo, com o personagem parado na mesma cena por cerca de um minuto. É um teste de funcionamento, não uma comparação de desempenho.

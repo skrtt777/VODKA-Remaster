@@ -28,6 +28,20 @@ try{
         try{[void](Get-LaunchSettings $o -BeforeInstall)}catch{$denied=$true}
         Check $denied 'Recusar escolha inválida de FSR nativo'
     }
+    $o.FsrNativeS=0
+    Check ((Get-LaunchSettings $o -BeforeInstall).LARP_SPREAD -ceq '0') 'Preferências anteriores mantêm os núcleos no padrão'
+    foreach($bad in -1,3,'1',$true){
+        $denied=$false
+        $o.CoreSpread=$bad
+        try{[void](Get-LaunchSettings $o -BeforeInstall)}catch{$denied=$true}
+        Check $denied 'Recusar distribuição de núcleos inválida'
+    }
+    $savedBuild=$o.EngineBuild
+    foreach($case in @(0,0,'0'),@(0,1,'2'),@(0,2,'1'),@(1,1,'0'),@(1,2,'0')){
+        $o.EngineBuild=$case[0];$o.CoreSpread=$case[1]
+        Check ((Get-LaunchSettings $o -BeforeInstall).LARP_SPREAD -ceq $case[2]) "Núcleos $($case[1]) no motor $($case[0])"
+    }
+    $o.EngineBuild=$savedBuild;$o.CoreSpread=0
     $o.FsrNativeS=1
     $o.Scale=9
     $testAA=Get-LaunchSettings $o -BeforeInstall

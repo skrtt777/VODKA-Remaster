@@ -96,6 +96,9 @@ Check ($o.Scale -eq 4 -and $o.Display -eq 2 -and $o.Frames -eq 3 -and $o.SkipMod
 $win.FindName('CardBudget').SelectedIndex=2
 $win.FindName('StreamBudget').SelectedIndex=3
 Check ((Get-FormProfile).FsrPacing -eq 0 -and (Get-FormProfile).FsrNativeS -eq 0) 'Cadência padrão e FSR AA experimental desligado no modo seguro'
+$cores=$win.FindName('CoreSpread')
+Check ($cores.Items.Count -eq 3 -and (Get-FormProfile).CoreSpread -eq 0) 'Núcleos no padrão no modo seguro'
+$cores.SelectedIndex=2
 $aaS.SelectedIndex=1
 $win.FindName('FsrPacing').SelectedIndex=1
 $win.FindName('ProfileName').Text='Teste portátil'
@@ -106,9 +109,12 @@ $p=Read-PortableProfile $ui.profilePaths[0]
 Check ($p.profile.Display -eq 2 -and $p.ini.Count -eq 122 -and $p.profile.CardBudget -eq 2 -and $p.profile.StreamBudget -eq 3 -and $p.profile.FsrPacing -eq 1 -and $p.profile.FsrNativeS -eq 1) 'Perfil portátil'
 Invoke-Options $true
 Check ((Read-Preferences).Display -eq 2 -and (Read-Preferences).CardBudget -eq 2 -and (Read-Preferences).StreamBudget -eq 3 -and (Read-Preferences).FsrPacing -eq 1 -and (Read-Preferences).FsrNativeS -eq 1 -and (Read-Preferences).EngineBuild -eq 0) 'Persistência'
+Check ((Read-Preferences).CoreSpread -eq 2 -and $p.profile.CoreSpread -eq 2) 'Guardar a distribuição de núcleos'
+$cores.SelectedIndex=0
 $motor.SelectedIndex=1
 SimulateClick 'Reset'
 Check ($motor.SelectedIndex -eq 0) 'Recarregar o motor salvo'
+Check ($cores.SelectedIndex -eq 2) 'Recarregar os núcleos salvos'
 Check ((Read-IniMap "$runner\data\7952987A\settings.ini").upscaler -eq 'off') 'INI'
 $win.FindName('Resolution').SelectedIndex=10
 $win.FindName('CardBudget').SelectedIndex=0

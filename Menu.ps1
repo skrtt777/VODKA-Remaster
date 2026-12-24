@@ -485,6 +485,13 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
       </Border>
       <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Background="#142333" CornerRadius="12" Padding="14,12" Margin="0,12,0,2">
        <StackPanel>
+        <TextBlock Text="Núcleos do processador" FontSize="15" FontWeight="SemiBold" Foreground="#6BEDE8"/>
+        <ComboBox Name="CoreSpread" AutomationProperties.Name="Distribuição dos núcleos do processador" Margin="0,9,0,0" FontSize="13"/>
+        <TextBlock Text="Só no motor novo e em processadores com 8 ou mais núcleos econômicos, como o i9-14900K. Nos outros não muda nada. Equilibrado rendeu 0,4 FPS. Mais FPS rendeu 1,5, com mais oscilações. Se sentir travadas, use Padrão." TextWrapping="Wrap" FontSize="13" LineHeight="19" Foreground="#CED8ED" Margin="0,7,0,0"/>
+       </StackPanel>
+      </Border>
+      <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Background="#142333" CornerRadius="12" Padding="14,12" Margin="0,12,0,2">
+       <StackPanel>
         <TextBlock Text="FSR Native AA no Series S" FontSize="15" FontWeight="SemiBold" Foreground="#6BEDE8"/>
         <ComboBox Name="FsrNativeS" AutomationProperties.Name="FSR Native AA em 1080p no Series S" Margin="0,9,0,0" FontSize="13"/>
         <TextBlock Text="Para testar, escolha FSR e Nativo em 1920 × 1080. O motor usa Qualidade se não confirmar a resolução e a memória reservada para a imagem." TextWrapping="Wrap" FontSize="13" Foreground="#BCD4EC" Margin="0,7,0,15"/>
@@ -896,6 +903,7 @@ if(!$Teste){
 }
 $labels=@{
  FsrNativeS=@('Desligado   ·   Usar Qualidade','Permitir 1080p nativo   ·   Experimental')
+ CoreSpread=@('Padrão   ·   Recomendado','Equilibrado   ·   Experimental','Mais FPS   ·   Experimental')
  EngineBuild=@('Motor novo','Motor antigo')
  FsrPacing=@('Padrão','Recuperar quadros   ·   Experimental')
  FsrVersion=@('Automática','Preferir FSR 4','Preferir FSR 3.1')
@@ -1071,7 +1079,7 @@ function Get-ConsoleChoice {
     return 'series-s'
 }
 Set-ConsoleChoice $choice
-$win.FindName('Reset').Add_Click({$script:restoreDefaults=$false;$script:settingsStamp=Get-SettingsStamp;$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','EngineBuild'){$win.FindName($k).SelectedIndex=$choice[$k]}})
+$win.FindName('Reset').Add_Click({$script:restoreDefaults=$false;$script:settingsStamp=Get-SettingsStamp;$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','CoreSpread','EngineBuild'){$win.FindName($k).SelectedIndex=$choice[$k]}})
 function Update-OutputHint {
     $idx=$win.FindName('Scale').SelectedIndex
     $size=$win.FindName('Resolution').SelectedIndex
