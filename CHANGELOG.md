@@ -2,6 +2,12 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.6 RC • canal beta
+
+- **Corrigido:** o painel não abria depois de uma partida interrompida, por exemplo ao fechar a janela do console ou após uma queda do jogo. Ele fechava sem mostrar erro. Agora abre em **Perfis** com o aviso de recuperação. O defeito existia desde a 0.9.0.
+- Os testes de abertura passaram a incluir uma partida interrompida.
+- Os dois motores não mudaram.
+
 ## 1.0.5 RC • canal beta
 
 - **Núcleos do processador**, em **Perfis**, experimental e em **Padrão**. Só age no motor novo e em processadores com 8 ou mais núcleos econômicos. Em um i9-14900K, Equilibrado rendeu 0,4 FPS e Mais FPS rendeu 1,5, com mais oscilações.

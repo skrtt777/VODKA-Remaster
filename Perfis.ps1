@@ -233,17 +233,6 @@ foreach($name in 'LastGood','Compare','LoadProfile','RemoveProfile','StoreProfil
 }
 $win.FindName('ProfileGPU').Text=$script:graphics.GPU.Name
 Update-ProfileList
-if(!$Teste -and !$inGame){
-    $known=Read-IniMap "$runner\data\7952987A\settings.ini"
-    $missingSettings=@($catalog.Keys | Where-Object {!$known.ContainsKey($_)}).Count -gt 0
-    $recovery=Get-ProfileRecoveryNote (Get-RecoveryState) ([bool]$script:profileInvalid) $missingSettings
-    if($recovery){
-        $win.FindName('ProfileNote').Text=$recovery
-        $win.FindName('ProfileNote').Foreground='#FFCA8F'
-        Open-Page 'Profiles'
-    }
-}
-
 $win.FindName('AutoBackup').Add_Click({
     try{
         Set-AutoProgress $PSScriptRoot ([bool]$this.IsChecked)
@@ -297,3 +286,14 @@ function Invoke-ProgressUI([bool]$restore) {
 $win.FindName('BackupSave').Add_Click({Invoke-ProgressUI $false})
 $win.FindName('RestoreSave').Add_Click({Invoke-ProgressUI $true})
 Update-ProgressList
+# Fica no fim: abrir a página Perfis usa as funções definidas acima.
+if(!$Teste -and !$inGame){
+    $known=Read-IniMap "$runner\data\7952987A\settings.ini"
+    $missingSettings=@($catalog.Keys | Where-Object {!$known.ContainsKey($_)}).Count -gt 0
+    $recovery=Get-ProfileRecoveryNote (Get-RecoveryState) ([bool]$script:profileInvalid) $missingSettings
+    if($recovery){
+        $win.FindName('ProfileNote').Text=$recovery
+        $win.FindName('ProfileNote').Foreground='#FFCA8F'
+        Open-Page 'Profiles'
+    }
+}

@@ -1,8 +1,10 @@
-# Dimas Vodka 1.0.5 RC
+# Dimas Vodka 1.0.6 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.5-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.6-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e clique em **Verificar atualização** no painel. Salve as opções antes de confirmar. O programa busca apenas o que mudou.
+
+**O painel não abre?** Até a 1.0.5, isso acontecia depois de uma partida interrompida. Baixe o EXE acima e execute. Ele atualiza a mesma pasta e preserva seus saves e ajustes.
 
 **AMD e NVIDIA usam o mesmo instalador.** Basta baixar o EXE. A beta tem pasta, atalho e atualizações próprios. Quem já usa a versão principal pode entrar na beta sem baixar outro instalador.
 
@@ -211,7 +213,7 @@ O [Universal MFG Unlocker 1.7.3](https://github.com/dashdogy/MFG-Unlocker) é um
 
 **Tem uma RTX 3060? Ajude a testar:**
 
-1. Atualize para a 1.0.5 e abra **Meu PC → Recursos da placa**. Em **Universal MFG**, clique em **Ver opção**, leia o aviso e confirme. São 5 MB.
+1. Atualize para a 1.0.6 e abra **Meu PC → Recursos da placa**. Em **Universal MFG**, clique em **Ver opção**, leia o aviso e confirme. São 5 MB.
 2. Clique em **Guia → Testar RTX 2×** e em **Jogar campanha**. Jogue uns 3 minutos com a janela do jogo na frente e feche.
 3. Em **Meu PC → Última partida**, clique em **Exportar resumo** e guarde o arquivo.
 4. Em **Ajustes → NVIDIA · DLSS**, escolha **Testar DLSS · 3×**. Repita o mesmo percurso e exporte outro resumo.

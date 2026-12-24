@@ -23,6 +23,7 @@ $timerTest.Add_Tick({
         if($envtest -eq 'pausado' -and ($motionState.Active -or $testStatus.opened)){throw 'Movimento não foi respeitado.'}
         if($envtest -eq 'sem-video' -and $replay.Visibility -ne 'Collapsed'){throw 'Reprodução sem vídeo.'}
         if($envtest -eq 'corrompido' -and $testStatus.opened){throw 'Abriu mídia inválida.'}
+        if($envtest -eq 'interrompida' -and $testStatus.step -eq 0 -and ($ui.stage -ne 'Profiles' -or $win.FindName('ProfileNote').Text -notlike '*encerramento da última partida*')){throw 'Aviso de recuperação não apareceu.'}
         if($testStatus.step -lt 7){
             $page=@('Advanced','Profiles','Mods','Pc','Guide','General','Home')[$testStatus.step]
             $sizes=@(0.51,0.60,0.75,0.9,0.55,1.0,0.7)

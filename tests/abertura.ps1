@@ -1,5 +1,5 @@
 ﻿# Exercita uma janela WPF fora da área de trabalho, sem rede ou gravações na instalação.
-param([ValidateSet('video','sem-video','pausado','corrompido')][string]$Caso='video')
+param([ValidateSet('video','sem-video','pausado','corrompido','interrompida')][string]$Caso='video')
 $ErrorActionPreference='Stop'
 $repo=Split-Path $PSScriptRoot -Parent
 $base=Join-Path ([IO.Path]::GetTempPath()) ('DV-Start-'+[guid]::NewGuid().ToString('N'))
@@ -20,6 +20,13 @@ try{
     if($Caso -in 'video','pausado'){Copy-Item "$repo\NightDrive.mp4" $base}
     if($Caso -eq 'pausado'){[IO.File]::WriteAllText("$base\sem-animacao.txt",'1')}
     if($Caso -eq 'corrompido'){[IO.File]::WriteAllText("$base\NightDrive.mp4",'fixture')}
+    if($Caso -eq 'interrompida'){
+        # Partida fechada à força: o painel abre em Perfis com o aviso de recuperação.
+        $id='20261224-100000-001-modo1'
+        [IO.File]::WriteAllText("$base\ultima.txt",$id)
+        [IO.File]::WriteAllText("$base\resultados\$id.pending",'Aguardando encerramento da partida')
+        [IO.File]::WriteAllText("$base\resultados\$id.exit",'-1073741510')
+    }
     [IO.File]::WriteAllText("$base\caso.txt",$Caso)
     $menu=[IO.File]::ReadAllText("$base\Menu.ps1")
     $key='[void]$win.ShowDialog()'
