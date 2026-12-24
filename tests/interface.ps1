@@ -477,6 +477,8 @@ $win.UpdateLayout()
 Check ($ui.stage -eq 'Pc' -and $win.FindName('GraphicsNeural').Text -and $win.FindName('GraphicsAMD').Text) 'Recursos gráficos'
 Check ($win.FindName('Pc').VerticalOffset -gt 100) 'Posição dos recursos'
 Check ($ui.pc.GPU -eq $script:graphics.GPU.Name -and $ui.pc.Details['Placa gráfica'] -eq $ui.pc.GPU) 'Mesmo adaptador no guia e no histórico'
+Check (($win.FindName('MfgCard').Visibility -eq 'Visible') -eq (Test-MfgGpu $script:graphics.GPU.Name)) 'Universal MFG restrito às RTX 20, 30 e 40'
+if(Test-MfgGpu $script:graphics.GPU.Name){Check ($win.FindName('MfgAction').Tag -ceq 'download' -and $win.FindName('MfgStatus').Text -match 'terceiros.*FPS reais') 'Opt-in do Universal MFG'}
 Check (($win.FindName('RtxCard').Visibility -eq 'Visible') -eq [bool]$support.OlderRtx) 'Componente restrito à geração das RTX antigas'
 if($support.OlderRtx){
     Check ($win.FindName('RtxAction').Tag -ceq 'download' -and $win.FindName('RtxStatus').Text -match 'terceiros') 'Opt-in do componente externo'

@@ -1,6 +1,6 @@
-# Dimas Vodka 1.0.3 RC
+# Dimas Vodka 1.0.4 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.3-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.4-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e clique em **Verificar atualização** no painel. Salve as opções antes de confirmar. O programa busca apenas o que mudou.
 
@@ -89,7 +89,7 @@ Antes de instalar, leia **Coleta de dados de diagnóstico**. Para quem atualiza 
 - O painel consulta o hardware para sugerir ajustes. Ele salva neste PC registros com placa, driver, opções da partida, FPS, uso de CPU e memória e informações de falhas. Os arquivos brutos em `resultados`, `jogo.log`, `saida.log` e `painel.log` podem conter caminhos e seu nome de usuário do Windows.
 - Na NVIDIA, ao preparar shaders ou entrar no jogo, o motor verifica se o perfil do programa no driver reserva memória adicional para shaders. Pode gravar o ajuste se o Windows permitir. Para bloquear novas alterações, desmarque **Meu PC → Recursos da placa → Permitir ajuste de memória de shaders no perfil NVIDIA**. Essa escolha fica neste PC. Ela preserva ajustes já feitos.
 - Os perfis de teste ativam o registro dos intervalos entre quadros. Para desligar o CSV, desmarque **Ajustes → Registrar tempos de quadro** antes de jogar. Os registros básicos continuam ativos.
-- A consulta de atualização ao abrir e os downloads de mods ou do componente RTX opcional usam o GitHub. O serviço recebe o IP da conexão. O painel não anexa os diagnósticos a essas consultas. Mods e componentes de terceiros podem ter outras práticas.
+- A consulta de atualização ao abrir e os downloads de mods ou dos componentes RTX opcionais usam o GitHub. O serviço recebe o IP da conexão. O painel não anexa os diagnósticos a essas consultas. Mods e componentes de terceiros podem ter outras práticas.
 - Em **Meu PC → Ver prévia**, confira os dados do resumo. A caixa **Incluir CPU, RAM, VRAM, Windows e Hz** começa desmarcada. Marcar ou desmarcar atualiza a prévia na hora.
 - **Exportar resumo** salva o arquivo no lugar que você escolher. Compartilhe apenas se quiser. A confirmação do aviso guarda só a revisão do texto em `.dimas-aviso`.
 
@@ -180,11 +180,33 @@ A faixa de FPS mostrada nesta tela de demonstração é uma estimativa.
 
 ### Testar geração múltipla nas RTX 30 e 40
 
-Em **Ajustes → NVIDIA · DLSS**, comece com **2×**. Para comparar, mantenha a imagem DLSS e escolha **Testar DLSS · 3×** ou **Testar DLSS · 4×** manualmente. Os pedidos são experimentais. A seleção automática e os atalhos rápidos continuam em 2×. O motor respeita a resposta do Streamline e do driver. Pode haver limitação a 2× ou nenhuma geração. As RTX 40 usam o Streamline normal. A opção de terceiros abaixo é específica para as séries 20 e 30 e exige confirmação separada.
+Em **Ajustes → NVIDIA · DLSS**, comece com **2×**. Para comparar, mantenha a imagem DLSS e escolha **Testar DLSS · 3×** ou **Testar DLSS · 4×** manualmente. Os pedidos são experimentais. A seleção automática e os atalhos rápidos continuam em 2×. O motor respeita a resposta do Streamline e do driver. Pode haver limitação a 2× ou nenhuma geração. Sem componente opcional, a RTX 4090 ficou em 2× mesmo com pedido de 3×. Para passar disso, veja o [Universal MFG](#universal-mfg-nas-rtx-20-30-e-40).
 
-Em **Meu PC → Última partida → Detalhes**, compare o pedido e o fator medido. São necessários pelo menos cinco intervalos válidos em primeiro plano, sem mudança de perfil. O fator usa a soma dos quadros de base e dos extras dividida pelos quadros de base. No [ensaio com a RTX 4090](RESULTADOS.md#escolha-do-gerador-nas-rtx) o Streamline informou 2×. A [tabela da NVIDIA](https://www.nvidia.com/en-us/geforce/graphics-cards/compare/) distingue a geração convencional da geração múltipla. Não há confirmação física de 3× ou 4× nas RTX 30 ou 40 neste projeto.
+Em **Meu PC → Última partida → Detalhes**, compare o pedido e o fator medido. São necessários pelo menos cinco intervalos válidos em primeiro plano, sem mudança de perfil. O fator usa a soma dos quadros de base e dos extras dividida pelos quadros de base. No [ensaio com a RTX 4090](RESULTADOS.md#escolha-do-gerador-nas-rtx) o Streamline informou 2×. A [tabela da NVIDIA](https://www.nvidia.com/en-us/geforce/graphics-cards/compare/) distingue a geração convencional da geração múltipla. Com o Universal MFG, a RTX 4090 confirmou 3× e 4×. Ainda não há confirmação física nas RTX 30.
 
 ![Pedido de 4× aguardando confirmação](docs/multi.png)
+
+### Universal MFG nas RTX 20, 30 e 40
+
+O [Universal MFG Unlocker 1.7.3](https://github.com/dashdogy/MFG-Unlocker) é um componente de terceiros, opcional e experimental. Ele cria mais quadros entre os quadros reais. **Os FPS reais não aumentam** e a resposta aos comandos continua ligada a eles.
+
+| Placa | Sem o componente | Com o componente | Teste físico |
+|---|---|---|---|
+| RTX 20 | FSR 2× | DLSS 2× | falta testar |
+| RTX 30 | FSR 2× | DLSS 2×, 3× e 4× | falta testar |
+| RTX 40 | DLSS 2× | DLSS 3× e 4× | RTX 4090 |
+
+**Tem uma RTX 3060? Ajude a testar:**
+
+1. Atualize para a 1.0.4 e abra **Meu PC → Recursos da placa**. Em **Universal MFG**, clique em **Ver opção**, leia o aviso e confirme. São 5 MB.
+2. Clique em **Guia → Testar RTX 2×** e em **Jogar campanha**. Jogue uns 3 minutos com a janela do jogo na frente e feche.
+3. Em **Meu PC → Última partida**, clique em **Exportar resumo** e guarde o arquivo.
+4. Em **Ajustes → NVIDIA · DLSS**, escolha **Testar DLSS · 3×**. Repita o mesmo percurso e exporte outro resumo.
+5. Envie os dois resumos e conte se viu tremidas, borrões, travadas ou atraso nos comandos.
+
+O resumo mostra se a geração foi confirmada. Há [relatos em RTX 30](https://github.com/dashdogy/MFG-Unlocker/issues/225) de quadros gerados que não chegam à tela. Se isso acontecer ou o jogo falhar, clique em **Desativar** e use FSR 2×.
+
+O painel baixa a DLL do GitHub do autor e confere o SHA-256. Ela não tem assinatura digital e roda dentro do jogo. Se o antivírus bloquear, não desligue a proteção. O autor [não dá suporte a este jogo](https://github.com/dashdogy/MFG-Unlocker/issues/233). Durante a partida, **Backspace** abre o menu do componente. Ele não funciona junto com o DLSSG for SM86, por isso ativar um desativa o outro.
 
 ### Geração de quadros nas RTX 30
 

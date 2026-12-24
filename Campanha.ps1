@@ -1,5 +1,6 @@
 ﻿. "$PSScriptRoot\Graficos.ps1"
 . "$PSScriptRoot\CompatRTX.ps1"
+. "$PSScriptRoot\CompatMFG.ps1"
 . "$PSScriptRoot\Recuperacao.ps1"
 . "$PSScriptRoot\Diagnostico.ps1"
 . "$PSScriptRoot\Progresso.ps1"
@@ -190,6 +191,7 @@ function Write-SessionMetadata($o){
         antilag=[bool]$o.AntiLag
         scenario=$script:scenario
         motor=$(if($o.EngineBuild -eq 1){'antigo'}else{'novo'})
+        mfg=[bool](Get-MfgLaunch $PSScriptRoot $script:graphics.GPU.Name (Read-IniMap "$script:runFile.ini"))
         pipelineMode=[int]$o.PipelineMode
         fsrPacing=[int]$o.FsrPacing
         fsrNativeS=[int]($o.FsrNativeS -eq 1 -and $o.ConsoleModel -ceq 'series-s')
@@ -358,7 +360,9 @@ function Start-Campaign($o){
     [IO.File]::WriteAllText("$script:runFile.pending",'Aguardando encerramento da partida')
     # Informe ao motor o instante da escolha Jogar. Só a janela do próprio
     # jogo pode tentar receber o foco e apenas se não houve nova interação.
-    $rtx=Get-RtxLaunch $PSScriptRoot $script:graphics.GPU.Name (Read-IniMap "$script:runFile.ini") $script:graphics.GPU.Driver
+    $rtx=Get-MfgLaunch $PSScriptRoot $script:graphics.GPU.Name (Read-IniMap "$script:runFile.ini")
+    if($rtx){Set-MfgMenuSeen $runner}
+    else{$rtx=Get-RtxLaunch $PSScriptRoot $script:graphics.GPU.Name (Read-IniMap "$script:runFile.ini") $script:graphics.GPU.Driver}
     $savedEnv=@{}
     $env:REMASTER_PLAY_TICK=[Environment]::TickCount.ToString([Globalization.CultureInfo]::InvariantCulture)
     try{

@@ -1,10 +1,10 @@
-Dimas Vodka 1.0.3 RC • Canal beta • Windows x64
+Dimas Vodka 1.0.4 RC • Canal beta • Windows x64
 
 Para olhar para cima ao mover o mouse para cima, deixe Inverter eixo vertical do mouse desmarcado em Ajustes. Durante a partida, use F4 → Câmera → Inverter eixo vertical → Não e aplique.
 
 Antes de instalar, leia o aviso de coleta de dados de diagnóstico.
 O painel grava dados de hardware, ajustes, desempenho e erros neste PC.
-Atualizações, mods e o componente RTX opcional usam o GitHub, que recebe o IP da conexão.
+Atualizações, mods e os componentes RTX opcionais usam o GitHub, que recebe o IP da conexão.
 O painel não envia os diagnósticos automaticamente.
 Em Meu PC → Privacidade você pode ler o aviso de novo.
 Para compartilhar, confira Ver prévia e use Exportar resumo. Marcar a caixa de hardware só inclui informações no arquivo. Envie o JSON em particular se quiser.
@@ -35,6 +35,8 @@ Comece com o carregamento Padrão em Perfis. Se demorar muito, teste Seletivo. A
 Em Meu PC → Última partida, Carga alta mostra os FPS de base nos trechos com mais chamadas de desenho. Pior trecho é a menor média de cerca de cinco segundos. O 1% low usa os quadros mais lentos e precisa da gravação dos tempos de quadro.
 
 O perfil Cidade com FG 2× prepara o FSR na RX 7600 e o DLSS na RTX 4090. O resultado depende da cena e do computador. Para comparar sem geração na RX 7600, abra Perfis → Cidade leve e clique em Jogar campanha. Com o jogo fechado, compare Cidade detalhada no mesmo percurso. Ambos começam em 1080p, com geração desativada e registro local de tempos de quadro ligado. Para comparar com geração, selecione o mesmo perfil e marque AMD FSR 2× em Ajustes antes de jogar. A versão da imagem FSR pode ficar em Automática.
+
+Novo na 1.0.4: nas RTX 20, 30 e 40, Meu PC → Recursos da placa → Universal MFG → Ver opção baixa um componente de terceiros, opcional e experimental. Nas RTX 30 e 40 ele permite testar DLSS 3× e 4×. Nas RTX 20, o painel oferece só 2×. Ele cria quadros extras e não aumenta os FPS reais. Só foi testado na RTX 4090. Se algo falhar, clique em Desativar.
 
 Nas RTX 30 e 40, use 2× como primeira comparação. Os pedidos manuais Testar DLSS 3× e 4× são experimentais e exigem imagem DLSS. O motor respeita o limite informado pelo Streamline. Confira o pedido e a medição em Meu PC → Última partida → Detalhes. Se houver falhas, volte a 2× ou Desligada.
 

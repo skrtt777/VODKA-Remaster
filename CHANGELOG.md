@@ -2,6 +2,13 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.4 RC • canal beta
+
+- **Universal MFG**, opcional e desligado por padrão, em **Meu PC → Recursos da placa**. Permite testar DLSS 3× e 4× nas RTX 30 e 40 e DLSS 2× nas RTX 20. O painel baixa a versão 1.7.3 do GitHub do autor e confere o SHA-256.
+- Na RTX 4090, o pedido de 3× sem o componente ficou em 2×. Com ele, 3× e 4× foram confirmados. Os FPS reais não aumentam. As RTX 20 e 30 ainda precisam de teste físico.
+- Ativar o Universal MFG desativa o DLSSG for SM86, e vice-versa, porque os dois travam juntos.
+- O resumo da partida informa se o Universal MFG foi usado. Os dois motores não mudaram.
+
 ## 1.0.3 RC • canal beta
 
 - **Motor novo** grava os dados dos objetos direto na memória da placa e divide o envio sem esperar. Na RTX 4090, em uma rota a pé e de dia, a média foi de cerca de 45 para 48 FPS e o 1% low de 30 para 37. Não atinge 60 FPS constantes.

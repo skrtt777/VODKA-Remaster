@@ -2,6 +2,20 @@
 
 [Guia para testar na RX 7600](VALIDACAO.md) · [Roteiro da 1.0](ROADMAP.md) · [Voltar ao painel](README.md)
 
+## Universal MFG na 1.0.4 RC
+
+RTX 4090, motor novo, saída em 1920 × 1080, DLSS Qualidade, sem mods. Uma passagem por modo, com o personagem parado na mesma cena por cerca de um minuto. É um teste de funcionamento, não uma comparação de desempenho.
+
+| Modo | FPS reais | FPS de saída |
+|---|---:|---:|
+| Sem geração | 45,2 | 45,2 |
+| DLSS 2×, sem componente | 42,4 | 84,8 |
+| Pedido de 3×, sem componente | 45,7 | 91,4 |
+| 3× com Universal MFG 1.7.3 | 45,4 | 136,1 |
+| 4× com Universal MFG 1.7.3 | 43,7 | 174,8 |
+
+Sem o componente, o Streamline limitou o pedido de 3× a 2×. Nenhuma passagem falhou. Não medimos latência nem testamos RTX 20 ou 30.
+
 ## Motor novo na 1.0.3 RC
 
 RTX 4090, Series X, 2560 × 1440, DLAA, sem geração de quadros e sem mods. Uma rota densa, a pé e de dia. São duas séries separadas, cada uma comparada com a sua própria referência.

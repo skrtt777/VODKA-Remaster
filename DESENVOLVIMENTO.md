@@ -61,8 +61,8 @@ Use `Arquivos/runtime` do ZIP obtido com `--fontes` como origem de `runtime`. Co
 
 ~~~powershell
 python -X utf8 Empacotar.py
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-1.0.3.zip -Teste
-.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-1.0.3.zip
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-1.0.4.zip -Teste
+.\Criar-Facil.ps1 -Pacote .\Enviar\Dimas-Vodka-1.0.4.zip
 ~~~
 
 O instalador de teste usa um arquivo de marcação local no lugar do jogo. A abertura do F4 tem um ensaio com processos descartáveis e sem janela. Para a partida, o F4 confirma que o processo corresponde ao motor da sua própria instalação com [QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew). Isso evita depender de [MainModule](https://learn.microsoft.com/en-us/dotnet/api/system.diagnostics.process.mainmodule?view=netframework-4.8.1) durante o carregamento.
@@ -83,9 +83,13 @@ O componente de terceiros fica desligado por padrão. `CompatRTX.ps1` usa o paco
 
 Para repetir a verificação em diretório descartável, rode `.\tests\rtx.ps1 -Arquivo "caminho do ZIP"`. Para testar o download diretamente no GitHub do autor, há `.\tests\rtx.ps1 -Online`. O teste confere integridade, seleção e desativação sem iniciar o componente ou o jogo. Consulte as [restrições e os riscos](README.md#geração-de-quadros-nas-rtx-30).
 
+### Universal MFG
+
+`CompatMFG.ps1` baixa o [Universal MFG Unlocker 1.7.3](https://github.com/dashdogy/MFG-Unlocker/releases/tag/v1.7.3) com os mesmos hashes de `runtimes.rs` da base e guarda a DLL em `Componentes/MFG`. A partida recebe `LARP_MFG_UNLOCKER` só com imagem DLSS: 2× nas RTX 20 e 30 e pedido manual de 3× ou 4× nas RTX 30 e 40. Nunca junto com `LARP_DLSS_INT8`. A DLL não entra no pacote porque inclui programas derivados do Intel XeSS com licença própria. Verifique com `.\tests\mfg.ps1 -Online`.
+
 ## Atualização incremental
 
-A versão publicada é numérica dentro do aplicativo. A beta usa a tag `v1.0.3-beta`, com o arquivo `Dimas-Vodka.exe`. O índice da ramificação `beta` contém os intervalos comprimidos e hashes dos arquivos de programa e de `Instalar.ps1`. Desde a 0.5.7, o painel principal valida o índice, reaproveita arquivos idênticos e baixa as diferenças. O instalador verificado recebe `-SomenteNova` e não altera uma beta já instalada. O canal `main` continua separado. Os perfis, mods locais, controles, saves e caches não entram no índice.
+A versão publicada é numérica dentro do aplicativo. A beta usa a tag `v1.0.4-beta`, com o arquivo `Dimas-Vodka.exe`. O índice da ramificação `beta` contém os intervalos comprimidos e hashes dos arquivos de programa e de `Instalar.ps1`. Desde a 0.5.7, o painel principal valida o índice, reaproveita arquivos idênticos e baixa as diferenças. O instalador verificado recebe `-SomenteNova` e não altera uma beta já instalada. O canal `main` continua separado. Os perfis, mods locais, controles, saves e caches não entram no índice.
 
 O mantenedor gera o índice com `Assinar-Versao.ps1 -Pacote` usando a chave não exportável instalada. Confira a identidade pública e o arquivo da versão antes de publicar o índice. Para a simulação de atualização, mantenha o EXE, o índice e o código da mesma compilação no diretório de trabalho. Use `.\tests\atualizacao.ps1 -Anterior CAMINHO` com o pacote anterior extraído e `-Online` após publicar. O teste usa arquivos pessoais fictícios.
 

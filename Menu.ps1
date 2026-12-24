@@ -729,6 +729,16 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
     <Button Name="PickGraphics" DockPanel.Dock="Right" Content="Ajustar gráficos" Height="32" FontSize="13" Padding="14,0" Background="#166170" Foreground="#F2FFFF"/>
     <TextBlock FontWeight="Bold" FontSize="20" VerticalAlignment="Center" Text="Recursos da placa"/>
    </DockPanel>
+   <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Name="MfgCard" Visibility="Collapsed" CornerRadius="12" Background="#172936" Padding="15,11" Margin="0,0,0,10">
+    <StackPanel>
+     <DockPanel>
+      <Button Name="MfgAction" DockPanel.Dock="Right" Content="Ver opção" Height="31" FontSize="13" Background="#14606D" Foreground="#F0FFFF" Padding="12,0"/>
+      <TextBlock Text="Universal MFG nas RTX 20, 30 e 40" Foreground="#73EAE1" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15"/>
+     </DockPanel>
+     <TextBlock Name="MfgStatus" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,5,0,0" Foreground="#E8E5F2"/>
+     <ProgressBar Name="MfgProgress" Visibility="Collapsed" Height="6" Minimum="0" Maximum="100" Margin="0,8,0,0" Foreground="#5AEADE" Background="#21232E"/>
+    </StackPanel>
+   </Border>
    <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Name="RtxCard" Visibility="Collapsed" CornerRadius="12" Background="#172936" Padding="15,11" Margin="0,0,0,10">
     <StackPanel>
      <DockPanel>
@@ -1281,6 +1291,7 @@ $win.FindName('Privacy').Add_Click({[void](Show-DiagnosticNotice Consultar $win)
 . "$PSScriptRoot\AtualizacaoUI.ps1"
 . "$PSScriptRoot\Shaders.ps1"
 Initialize-RtxOptions
+Initialize-MfgOptions
 Initialize-ShaderControls
 . "$PSScriptRoot\Controles.ps1"
 if($Teste){

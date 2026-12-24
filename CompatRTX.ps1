@@ -59,6 +59,7 @@ function Test-RtxFiles([string]$folder){
 function Set-RtxSelection([string]$base,[string]$id,[bool]$enabled){
     if($id -cnotmatch '\A[a-f0-9]{32}\z'){throw 'Componente RTX inválido.'}
     if($enabled -and !(Test-RtxFiles (Get-LocalPath $base "Componentes/RTX/$id"))){throw 'Repare a instalação do componente RTX.'}
+    if($enabled -and (Get-Command Test-MfgEnabled -ErrorAction SilentlyContinue) -and (Test-MfgEnabled $base)){Set-MfgSelection $base $false}
     $mode=if($enabled){'on'}else{'off'}
     Write-LocalText (Get-LocalPath $base 'Componentes/RTX/escolha.txt') "$((Get-RtxPackage).version)|$mode|$id"
 }
@@ -85,8 +86,7 @@ function Get-RtxLaunch([string]$base,[string]$gpu,$cfg,[string]$driver=''){
     # Falha isolada. Deixar a API normal escolher o gerador suportado.
     Write-Warning 'Componente RTX ignorado. Confira a integridade em Meu PC.'
 }
-function Read-RtxArchive([string]$path,[hashtable]$state){
-    $pkg=Get-RtxPackage
+function Read-RtxArchive([string]$path,[hashtable]$state,$pkg=(Get-RtxPackage)){
     $link=[uri]$pkg.url
     $response=$null
     $start=[Diagnostics.Stopwatch]::StartNew()
@@ -187,6 +187,7 @@ function Install-RtxPackage([string]$base,[hashtable]$state){
 if($InstalarRTX){
     $ErrorActionPreference='Stop'
     . "$PSScriptRoot\Transacao.ps1"
+    . "$PSScriptRoot\CompatMFG.ps1"
     Install-RtxPackage $PSScriptRoot $InstalarRTX
     'ok'
 }
@@ -291,6 +292,7 @@ function Initialize-RtxOptions{
             $task.handle=$null
             $updateButton.IsEnabled=!$updateState.busy -and !$modTask.busy
             Update-RtxCard
+            Update-MfgCard
         }
         if($failed){
             $label.Text=if($task.state.cancel){'Download cancelado. A seleção anterior foi preservada.'}else{'Não foi possível instalar. Confira a conexão e o espaço livre. Se a versão mudou, atualize o painel.'}
@@ -316,6 +318,7 @@ function Initialize-RtxOptions{
                     if($item){Set-RtxSelection $PSScriptRoot $item.id ($kind -eq 'enable')}
                 }finally{$lock.Dispose()}
                 Update-RtxCard
+                Update-MfgCard
                 return
             }
             $task.state=[hashtable]::Synchronized(@{cancel=$false;percent=0})
