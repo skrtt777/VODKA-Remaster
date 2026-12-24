@@ -44,6 +44,136 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Dimas Vodka $appVersion RC · Canal beta" Width="1176" Height="679" ResizeMode="CanMinimize" WindowStartupLocation="CenterScreen" FontFamily="Segoe UI" Background="#0D0A17" Foreground="#F2F5FC" UseLayoutRounding="True">
 <Window.Resources>
  <Style TargetType="TextBlock"><Setter Property="Foreground" Value="#F2F5FC"/></Style>
+ <Style x:Key="ScrollThumb" TargetType="Thumb">
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Thumb">
+   <Border Name="Grip" CornerRadius="3" Background="#4A3F66" Margin="2,0"/>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Grip" Property="Background" Value="#4CEFFF"/></Trigger>
+    <Trigger Property="IsDragging" Value="True"><Setter TargetName="Grip" Property="Background" Value="#FF3D9E"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key="ScrollPage" TargetType="RepeatButton">
+  <Setter Property="Focusable" Value="False"/><Setter Property="IsTabStop" Value="False"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RepeatButton"><Border Background="Transparent"/></ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style TargetType="ScrollBar">
+  <Setter Property="Width" Value="10"/><Setter Property="MinWidth" Value="10"/><Setter Property="Background" Value="Transparent"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ScrollBar">
+   <Grid Background="Transparent">
+    <Border Width="2" CornerRadius="1" Background="#221B34" HorizontalAlignment="Center"/>
+    <Track Name="PART_Track" IsDirectionReversed="True">
+     <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageUpCommand"/></Track.DecreaseRepeatButton>
+     <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource ScrollPage}" Command="ScrollBar.PageDownCommand"/></Track.IncreaseRepeatButton>
+     <Track.Thumb><Thumb Style="{StaticResource ScrollThumb}" MinHeight="34"/></Track.Thumb>
+    </Track>
+   </Grid>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style TargetType="ToolTip">
+  <Setter Property="Foreground" Value="#F2F5FC"/><Setter Property="FontSize" Value="13"/><Setter Property="MaxWidth" Value="360"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ToolTip">
+   <Border Background="#F21A1429" BorderBrush="#5B4A80" BorderThickness="1" CornerRadius="8" Padding="12,9">
+    <ContentPresenter><ContentPresenter.Resources><Style TargetType="TextBlock"><Setter Property="TextWrapping" Value="Wrap"/></Style></ContentPresenter.Resources></ContentPresenter>
+   </Border>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style TargetType="CheckBox">
+  <Setter Property="Foreground" Value="#E2E1F8"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="CheckBox">
+   <Grid Name="Row" Background="Transparent">
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Border Name="Rail" Width="34" Height="18" CornerRadius="9" Background="#2A2140" BorderBrush="#5B4F78" BorderThickness="1" VerticalAlignment="Center">
+     <Ellipse Name="Knob" Width="10" Height="10" Fill="#A79DC2" HorizontalAlignment="Left" Margin="3,0"/>
+    </Border>
+    <ContentPresenter Grid.Column="1" Margin="10,0,0,0" VerticalAlignment="Center" RecognizesAccessKey="True"/>
+   </Grid>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Rail" Property="BorderBrush" Value="#4CEFFF"/></Trigger>
+    <Trigger Property="IsChecked" Value="True">
+     <Setter TargetName="Rail" Property="Background" Value="#0F6E78"/><Setter TargetName="Rail" Property="BorderBrush" Value="#46E8EB"/>
+     <Setter TargetName="Knob" Property="Fill" Value="#FFFFFF"/><Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+    </Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Rail" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Row" Property="Opacity" Value=".5"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style TargetType="TextBox">
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="TextBox">
+   <Border Name="Edge" CornerRadius="8" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
+    <ScrollViewer Name="PART_ContentHost" Margin="{TemplateBinding Padding}" VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+   </Border>
+   <ControlTemplate.Triggers><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Edge" Property="BorderBrush" Value="#4CEFFF"/></Trigger></ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key="Nav" TargetType="Button">
+  <Setter Property="Height" Value="62"/><Setter Property="Margin" Value="0,0,0,4"/><Setter Property="Foreground" Value="#9A90B8"/>
+  <Setter Property="Background" Value="Transparent"/><Setter Property="BorderBrush" Value="Transparent"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+   <Grid Background="Transparent">
+    <Border Name="Pill" CornerRadius="12" Margin="8,0" Background="{TemplateBinding Background}"/>
+    <Border Name="Hover" CornerRadius="12" Margin="8,0" Background="#FFFFFF" Opacity="0"/>
+    <Border Width="3" CornerRadius="0,2,2,0" Margin="0,13" HorizontalAlignment="Left" Background="{TemplateBinding BorderBrush}"/>
+    <StackPanel VerticalAlignment="Center">
+     <TextBlock Text="{TemplateBinding Tag}" FontFamily="Segoe MDL2 Assets" FontSize="20" HorizontalAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
+     <TextBlock Text="{TemplateBinding Content}" FontSize="11" FontWeight="SemiBold" Margin="0,5,0,0" HorizontalAlignment="Center" Foreground="{TemplateBinding Foreground}"/>
+    </StackPanel>
+   </Grid>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value=".07"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Pill" Property="BorderBrush" Value="#FFFFFF"/><Setter TargetName="Pill" Property="BorderThickness" Value="1"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key="Step" TargetType="TextBlock"><Setter Property="FontSize" Value="16"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Margin" Value="0,0,0,9"/></Style>
+ <Style x:Key="EngineCard" TargetType="ListBoxItem">
+  <Setter Property="Margin" Value="0,0,10,0"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem">
+   <Border Name="Card" CornerRadius="12" BorderThickness="1.5" BorderBrush="#3A3050" Background="#171224" Padding="16,12,14,12">
+    <Grid>
+     <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/></Grid.ColumnDefinitions>
+     <Grid Width="18" Height="18" VerticalAlignment="Top" Margin="0,3,12,0">
+      <Ellipse Name="Ring" Stroke="#6B6086" StrokeThickness="1.5"/><Ellipse Name="Dot" Width="8" Height="8" Fill="#46F8F6" Visibility="Hidden"/>
+     </Grid>
+     <StackPanel Grid.Column="1">
+      <DockPanel LastChildFill="False">
+       <TextBlock Name="Title" FontSize="17" FontWeight="Bold" Foreground="#F2F5FC" Text="{TemplateBinding Content}"/>
+       <Border Name="Badge" DockPanel.Dock="Right" CornerRadius="8" Padding="8,2" Background="#3A1550" VerticalAlignment="Center"><TextBlock Name="BadgeText" Text="BETA" FontSize="10" FontWeight="Bold" Foreground="#F2A8FF"/></Border>
+      </DockPanel>
+      <TextBlock Name="About" Text="Menos oscilações e FPS um pouco maior nos testes com RTX 4090." TextWrapping="Wrap" FontSize="13" LineHeight="18" Foreground="#BDB4D3" Margin="0,4,0,0"/>
+     </StackPanel>
+    </Grid>
+   </Border>
+   <ControlTemplate.Triggers>
+    <Trigger Property="Content" Value="Motor antigo">
+     <Setter TargetName="About" Property="Text" Value="O mesmo da versão 1.0.2. Volte para ele se o novo apresentar falhas."/>
+     <Setter TargetName="BadgeText" Property="Text" Value="1.0.2"/><Setter TargetName="BadgeText" Property="Foreground" Value="#B9B0CF"/><Setter TargetName="Badge" Property="Background" Value="#2A2140"/>
+    </Trigger>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="#7C6BA3"/></Trigger>
+    <Trigger Property="IsSelected" Value="True">
+     <Setter TargetName="Card" Property="BorderBrush" Value="#46E8EB"/><Setter TargetName="Card" Property="Background" Value="#10303B"/>
+     <Setter TargetName="Ring" Property="Stroke" Value="#46F8F6"/><Setter TargetName="Dot" Property="Visibility" Value="Visible"/><Setter TargetName="About" Property="Foreground" Value="#C9EAEE"/>
+    </Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
+ <Style x:Key="Choice" TargetType="Button">
+  <Setter Property="Height" Value="68"/><Setter Property="Background" Value="#171224"/><Setter Property="BorderBrush" Value="#3A3050"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+  <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+   <Grid Name="Body">
+    <Border CornerRadius="12" BorderThickness="1.5" BorderBrush="{TemplateBinding BorderBrush}" Background="{TemplateBinding Background}"/>
+    <Border Name="Hover" CornerRadius="12" BorderThickness="1.5" BorderBrush="#7C6BA3" Opacity="0"/>
+    <ContentPresenter Margin="14,0" VerticalAlignment="Center"/>
+   </Grid>
+   <ControlTemplate.Triggers>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Hover" Property="Opacity" Value="1"/><Setter TargetName="Hover" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value=".42"/></Trigger>
+   </ControlTemplate.Triggers>
+  </ControlTemplate></Setter.Value></Setter>
+ </Style>
  <Style x:Key="Label" TargetType="TextBlock"><Setter Property="FontSize" Value="14"/><Setter Property="Foreground" Value="#D4CFE6"/><Setter Property="Margin" Value="0,0,0,7"/></Style>
  <Style TargetType="ComboBoxItem">
   <Setter Property="Foreground" Value="#F2F5FC"/>
@@ -76,14 +206,18 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
   <Setter Property="FontSize" Value="15"/><Setter Property="FontWeight" Value="SemiBold"/>
   <Setter Property="Height" Value="46"/><Setter Property="Padding" Value="22,0"/>
   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-   <Border Name="B" CornerRadius="8" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-    <ContentPresenter VerticalAlignment="Center" HorizontalAlignment="Center"/>
-   </Border>
+   <Grid Name="Body" RenderTransformOrigin=".5,.5">
+    <Border Name="B" CornerRadius="9" Background="{TemplateBinding Background}"/>
+    <Border Name="Shine" CornerRadius="9" Background="#FFFFFF" Opacity="0"/>
+    <Border Name="Edge" CornerRadius="9" BorderThickness="1"><Border.BorderBrush><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#38FFFFFF"/><GradientStop Offset="1" Color="#0CFFFFFF"/></LinearGradientBrush></Border.BorderBrush></Border>
+    <ContentPresenter Margin="{TemplateBinding Padding}" VerticalAlignment="Center" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+   </Grid>
    <ControlTemplate.Triggers>
-    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="B" Property="Effect"><Setter.Value><DropShadowEffect Color="#D42DA9" ShadowDepth="0" BlurRadius="16" Opacity="0.48"/></Setter.Value></Setter></Trigger>
-    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="B" Property="BorderBrush" Value="#FFFFFF"/><Setter TargetName="B" Property="BorderThickness" Value="1"/></Trigger>
-    <Trigger Property="IsPressed" Value="True"><Setter TargetName="B" Property="Opacity" Value=".78"/></Trigger>
-    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="B" Property="Opacity" Value=".45"/></Trigger>
+    <Trigger Property="Background" Value="Transparent"><Setter TargetName="Edge" Property="Visibility" Value="Collapsed"/></Trigger>
+    <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Shine" Property="Opacity" Value=".10"/><Setter TargetName="Edge" Property="BorderBrush" Value="#80FFFFFF"/></Trigger>
+    <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Edge" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
+    <Trigger Property="IsPressed" Value="True"><Setter TargetName="Body" Property="RenderTransform"><Setter.Value><ScaleTransform ScaleX=".975" ScaleY=".975"/></Setter.Value></Setter></Trigger>
+    <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Body" Property="Opacity" Value=".45"/></Trigger>
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
  </Style>
@@ -110,10 +244,24 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
 </Window.Resources>
 <Viewbox Stretch="Uniform">
 <Grid Width="1160" Height="640" Background="#0D0A17">
- <Grid.ColumnDefinitions><ColumnDefinition Width="518"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
- <Grid ClipToBounds="True" Background="#090815">
+ <Grid.ColumnDefinitions><ColumnDefinition Width="78"/><ColumnDefinition Width="440"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+ <Border Background="#07060F" BorderBrush="#231A36" BorderThickness="0,0,1,0">
+  <DockPanel LastChildFill="False">
+   <Border DockPanel.Dock="Top" Height="3" Margin="0,0,0,17"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#27FAED"/><GradientStop Offset="1" Color="#FF1584"/></LinearGradientBrush></Border.Background></Border>
+   <StackPanel DockPanel.Dock="Top">
+    <Button Name="HomeTab" Style="{StaticResource Nav}" Tag="&#xE80F;" Content="Início"/>
+    <Button Name="GeneralTab" Style="{StaticResource Nav}" Tag="&#xE713;" Content="Ajustes"/>
+    <Button Name="ProfilesTab" Style="{StaticResource Nav}" Tag="&#xE7FC;" Content="Perfis"/>
+    <Button Name="AdvancedTab" Style="{StaticResource Nav}" Tag="&#xE9E9;" Content="Avançado"/>
+    <Button Name="ModsTab" Style="{StaticResource Nav}" Tag="&#xE7B8;" Content="Mods"/>
+    <Button Name="PcTab" Style="{StaticResource Nav}" Tag="&#xE7F4;" Content="Meu PC"/>
+   </StackPanel>
+   <Button Name="GuideTab" DockPanel.Dock="Bottom" Style="{StaticResource Nav}" Tag="&#xE82D;" Content="Guia" Margin="0,0,0,13" ToolTip="Primeira partida, geração de quadros e recuperação · Ctrl+7"/>
+  </DockPanel>
+ </Border>
+ <Grid Grid.Column="1" ClipToBounds="True" Background="#090815">
   <Canvas Height="382" VerticalAlignment="Top" ClipToBounds="True">
-   <Canvas Width="1672" Height="941" Canvas.Left="-9" Canvas.Top="-8" Name="Scene">
+   <Canvas Width="1672" Height="941" Canvas.Left="-34" Canvas.Top="-8" Name="Scene">
     <Canvas.RenderTransform><TransformGroup><ScaleTransform ScaleX=".448" ScaleY=".448"/><TranslateTransform/></TransformGroup></Canvas.RenderTransform>
     <Image Name="Tema" Width="1672" Height="941" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
     <Path Name="MaskOff" Fill="#070416" Opacity="0" Data="M232,120 Q280,91 428,125 L394,227 341,307 258,296 221,237 Z">
@@ -127,62 +275,63 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
     </Canvas>
    </Canvas>
    <Canvas Name="Dust" IsHitTestVisible="False"/>
-   <Rectangle Width="518" Height="382"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#42090815"/><GradientStop Offset=".32" Color="#00090815"/><GradientStop Offset=".63" Color="#10090815"/><GradientStop Offset=".805" Color="#FF090815"/><GradientStop Offset="1" Color="#FF090815"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+   <Rectangle Width="440" Height="382"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#42090815"/><GradientStop Offset=".32" Color="#00090815"/><GradientStop Offset=".63" Color="#10090815"/><GradientStop Offset=".805" Color="#FF090815"/><GradientStop Offset="1" Color="#FF090815"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
   </Canvas>
   <Border Height="350" VerticalAlignment="Top" Width="48" HorizontalAlignment="Right"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#000D0A17"/><GradientStop Offset="1" Color="#D90D0A17"/></LinearGradientBrush></Border.Background></Border>
-  <Grid Margin="30,297,30,0" Height="65" VerticalAlignment="Top">
-   <TextBlock Name="IntroLabel" Foreground="#62F8F5" FontFamily="Consolas" FontWeight="Bold" FontSize="15" Text="INICIANDO PAINEL"/>
-   <TextBlock Name="Percent" Text="0%" Foreground="#FFFFFF" FontFamily="Consolas" FontSize="18" FontWeight="Bold" HorizontalAlignment="Right"/>
-   <Border CornerRadius="3" Height="6" Background="#302445" Margin="0,8,0,0"/>
-   <Border Name="FillBar" CornerRadius="3" Height="6" Margin="0,8,0,0">
+  <Grid Margin="26,283,26,0" Height="52" VerticalAlignment="Top">
+   <TextBlock Name="IntroLabel" Foreground="#62F8F5" FontWeight="Bold" FontSize="11" Text="INICIANDO PAINEL"/>
+   <TextBlock Name="Percent" Text="0%" Foreground="#FFFFFF" FontSize="13" FontWeight="Bold" HorizontalAlignment="Right"/>
+   <Border CornerRadius="1.5" Height="3" Background="#302445" Margin="0,8,0,0"/>
+   <Border Name="FillBar" CornerRadius="1.5" Height="3" Margin="0,8,0,0">
     <Border.RenderTransform><ScaleTransform ScaleX="0"/></Border.RenderTransform>
     <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#27FAED"/><GradientStop Offset=".5" Color="#9A70FF"/><GradientStop Offset="1" Color="#FF1584"/></LinearGradientBrush></Border.Background>
    </Border>
   </Grid>
   <Grid Name="DriveLayer" Height="370" VerticalAlignment="Top" Visibility="Collapsed" IsHitTestVisible="False" Background="#090815">
-   <MediaElement Name="Drive" LoadedBehavior="Manual" UnloadedBehavior="Close" IsMuted="True" Stretch="Uniform" Width="518" Height="370"/>
+   <MediaElement Name="Drive" LoadedBehavior="Manual" UnloadedBehavior="Close" IsMuted="True" Stretch="UniformToFill" Width="440" Height="370"/>
    <Rectangle><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
     <GradientStop Color="#00090815" Offset=".87"/><GradientStop Color="#FF090815" Offset="1"/>
    </LinearGradientBrush></Rectangle.Fill></Rectangle>
   </Grid>
   <Button Name="Replay" Content="▶  Rever abertura" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="0,14,15,0" Background="#CE110F21" Foreground="#F8FAFF" FontSize="12" Padding="12,0" Height="29" ToolTip="Night Drive · 12 segundos. A barra faz parte da cena."/>
-  <Grid Height="132" VerticalAlignment="Top" Margin="21,339,0,0">
-   <Image Name="Logo" RenderOptions.BitmapScalingMode="HighQuality" Width="146" Height="100" HorizontalAlignment="Left" Stretch="UniformToFill">
+  <Grid Height="104" VerticalAlignment="Top" Margin="14,320,0,0">
+   <Image Name="Logo" RenderOptions.BitmapScalingMode="HighQuality" Width="124" Height="88" HorizontalAlignment="Left" Stretch="UniformToFill">
     <Image.OpacityMask><RadialGradientBrush RadiusX=".5" RadiusY=".52"><GradientStop Color="#FF000000" Offset=".53"/><GradientStop Color="#00000000" Offset="1"/></RadialGradientBrush></Image.OpacityMask>
    </Image>
-   <StackPanel VerticalAlignment="Center" Margin="159,0,0,0">
-    <TextBlock FontFamily="Segoe UI Black" FontSize="34" Text="DIMAS VODKA"/>
+   <StackPanel VerticalAlignment="Center" Margin="132,0,0,0">
+    <TextBlock FontFamily="Segoe UI Black" FontSize="33" Text="DIMAS VODKA"/>
     <StackPanel Orientation="Horizontal" Margin="2,6,0,0">
      <TextBlock Text="RC  $appVersion" Foreground="#F95BA9" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
      <Button Name="UpdateButton" Content="Verificar atualização" FontSize="12" Padding="13,0" Margin="16,0,0,0" Height="30" Foreground="#6EFAFA" Background="#241937"/>
     </StackPanel>
    </StackPanel>
   </Grid>
-  <StackPanel VerticalAlignment="Top" Margin="31,470,26,0">
-   <TextBlock FontWeight="SemiBold" Foreground="#AAA3C0" FontSize="12" Text="ESTIMATIVA DE DESEMPENHO"/>
-   <UniformGrid Columns="2" Rows="1" Height="56">
-    <StackPanel Orientation="Horizontal"><TextBlock Name="Real" Text="…" FontSize="30" FontWeight="Bold" Foreground="#5DF1F1" VerticalAlignment="Center"/><TextBlock Text="FPS base" VerticalAlignment="Center" Margin="9,6,0,0" FontSize="14"/></StackPanel>
-    <StackPanel Orientation="Horizontal"><TextBlock Name="WithFG" Text="…" FontSize="25" FontWeight="Bold" Foreground="#FF69B2" VerticalAlignment="Center"/><TextBlock Name="GenLabel" Text="FG teórico" VerticalAlignment="Center" Margin="9,6,0,0" FontSize="14"/></StackPanel>
-   </UniformGrid>
-   <TextBlock Name="Confidence" TextTrimming="CharacterEllipsis" Text="Consultando hardware e sessões locais…" Foreground="#C8C3D7" FontSize="14"/>
-   <TextBlock Name="Info" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="14" Margin="0,19,0,0"/>
-   <TextBlock Name="SaveDate" Foreground="#AAA3C0" FontSize="13" Margin="0,6,0,0"/>
+  <StackPanel VerticalAlignment="Top" Margin="26,432,26,0">
+   <TextBlock FontWeight="SemiBold" Foreground="#8F86AB" FontSize="11" Text="PREVISÃO DE FPS NESTE PC"/>
+   <Grid Height="76" Margin="0,8,0,10">
+    <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="10"/><ColumnDefinition/></Grid.ColumnDefinitions>
+    <Border CornerRadius="12" BorderBrush="#2E6E7C" BorderThickness="1" Padding="15,0"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1B4350"/><GradientStop Offset="1" Color="#0E1624"/></LinearGradientBrush></Border.Background>
+     <StackPanel VerticalAlignment="Center"><TextBlock Name="Real" Text="…" FontSize="29" FontWeight="Bold" Foreground="#5DF1F1"/><TextBlock Text="FPS reais" Foreground="#A9C9D3" FontSize="12"/></StackPanel>
+    </Border>
+    <Border Grid.Column="2" CornerRadius="12" BorderBrush="#6E2F5A" BorderThickness="1" Padding="15,0"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#4A1C40"/><GradientStop Offset="1" Color="#170F20"/></LinearGradientBrush></Border.Background>
+     <StackPanel VerticalAlignment="Center"><TextBlock Name="WithFG" Text="…" FontSize="25" FontWeight="Bold" Foreground="#FF7DBD" Margin="0,3,0,2" TextTrimming="CharacterEllipsis"/><TextBlock Name="GenLabel" Text="Com quadros extras" Foreground="#D3AFC6" FontSize="12"/></StackPanel>
+    </Border>
+   </Grid>
+   <TextBlock Name="Confidence" TextTrimming="CharacterEllipsis" Text="Consultando hardware e sessões locais…" Foreground="#C8C3D7" FontSize="13"/>
+   <TextBlock Name="Info" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" FontSize="13" Margin="0,12,0,0"/>
+   <TextBlock Name="SaveDate" TextTrimming="CharacterEllipsis" Foreground="#9A90B8" FontSize="12" Margin="0,4,0,0"/>
   </StackPanel>
  </Grid>
- <Grid Grid.Column="1" ClipToBounds="True">
+ <Grid Grid.Column="2" ClipToBounds="True">
  <Grid.RowDefinitions><RowDefinition Height="84"/><RowDefinition Height="*"/><RowDefinition Height="88"/></Grid.RowDefinitions>
  <Ellipse Name="Light" IsHitTestVisible="False" Grid.RowSpan="3" Width="820" Height="550" Margin="-410,-307,0,0" HorizontalAlignment="Left" VerticalAlignment="Top" Opacity=".60">
   <Ellipse.Fill><RadialGradientBrush><GradientStop Color="#6FB31391"/><GradientStop Offset="1" Color="#00A714A9"/></RadialGradientBrush></Ellipse.Fill>
  </Ellipse>
-  <StackPanel Orientation="Horizontal" Margin="30,0,0,0" VerticalAlignment="Center">
-   <Button Name="GeneralTab" Content="Geral" Height="37" Padding="14,0" Margin="0,0,6,0"/>
-   <Button Name="AdvancedTab" Content="Avançado" Height="37" Padding="14,0" Margin="0,0,6,0"/>
-   <Button Name="ProfilesTab" Content="Perfis" Height="37" Padding="14,0" Margin="0,0,6,0"/>
-   <Button Name="ModsTab" Content="Mods" Height="37" Padding="14,0" Margin="0,0,6,0"/>
-   <Button Name="PcTab" Content="Meu PC" Height="37" Padding="14,0" Margin="0,0,6,0"/>
-   <Button Name="GuideTab" Content="Guia" Height="37" Padding="14,0" ToolTip="Primeira partida, geração de quadros e recuperação · Ctrl+6"/>
+  <StackPanel Margin="30,4,150,0" VerticalAlignment="Center">
+   <TextBlock Name="PageTitle" Text="Início" FontFamily="Segoe UI Black" FontSize="25"/>
+   <TextBlock Name="PageHint" Text="Imagem, desempenho e controles" Foreground="#A79EC2" FontSize="13" Margin="1,1,0,0" TextTrimming="CharacterEllipsis"/>
   </StackPanel>
-  <Button Name="Motion" HorizontalAlignment="Right" Margin="0,0,30,0" VerticalAlignment="Center" Height="34" Background="#241937" Foreground="#6EFAFA" FontSize="13" Padding="13,0" Content="Ⅱ  Pausar"/>
+  <Button Name="Motion" HorizontalAlignment="Right" Margin="0,0,30,0" VerticalAlignment="Center" Height="34" Background="#241937" Foreground="#6EFAFA" FontSize="13" Padding="13,0" Content="Ⅱ  Animação" ToolTip="Liga ou desliga os efeitos animados do painel"/>
   <ScrollViewer Name="Guide" Grid.Row="1" Margin="30,0,25,10" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Visibility="Collapsed">
    <StackPanel Margin="0,0,8,5">
     <DockPanel>
@@ -192,7 +341,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
       <TextBlock Name="GuideGpu" FontSize="13" Foreground="#85E9F1" Margin="0,3,8,0" TextTrimming="CharacterEllipsis"/>
      </StackPanel>
     </DockPanel>
-    <Border Margin="0,13,0,0" Padding="16,12,16,13" CornerRadius="10" Background="#102631" BorderBrush="#235560" BorderThickness="1">
+    <Border Margin="0,13,0,0" Padding="16,12,16,13" CornerRadius="12" Background="#102631" BorderBrush="#235560" BorderThickness="1">
      <StackPanel>
       <DockPanel Margin="0,0,0,8">
        <TextBlock DockPanel.Dock="Right" Text="SEM MODS" Foreground="#92CED8" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
@@ -226,7 +375,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
      <TextBlock Text="Aguarde os shaders. Na tela do jogador, aperte Enter ou A no controle. Use F4 ou F10 para conferir os FPS durante a partida." TextWrapping="Wrap" LineHeight="20" FontSize="14" Margin="0,5,0,14" Foreground="#CFC9DF"/>
      <DockPanel Name="GuideCityRow" Visibility="Collapsed" LastChildFill="True" Margin="0,0,0,14">
       <Button Name="GuideCity" DockPanel.Dock="Right" Content="Cidade leve" Tag="city" FontSize="13" Padding="16,0" Height="36" Margin="12,0,0,0" Background="#144451" Foreground="#75FBFE" VerticalAlignment="Center"/>
-      <TextBlock Text="Radeon com 8 GB? Teste a cidade em 1080p com menos trânsito. Depois, compare o FSR 2× em Geral." TextWrapping="Wrap" FontSize="14" Foreground="#B3E6EA" LineHeight="20"/>
+      <TextBlock Text="Radeon com 8 GB? Teste a cidade em 1080p com menos trânsito. Depois, compare o FSR 2× em Ajustes." TextWrapping="Wrap" FontSize="14" Foreground="#B3E6EA" LineHeight="20"/>
      </DockPanel>
      <TextBlock Text="03    Compare a geração de quadros" FontSize="16" FontWeight="SemiBold"/>
      <TextBlock Name="GuideFG" TextWrapping="Wrap" LineHeight="20" FontSize="14" Margin="0,5,0,12" Foreground="#CFC9DF"/>
@@ -237,7 +386,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
       <Button Name="GuideGraphics" Height="34" Content="Recursos da placa" Background="#163747" Foreground="#75FBFE" FontSize="13" Padding="13,0" Margin="8,0,0,0"/>
      </WrapPanel>
     </StackPanel>
-    <Border Margin="0,18,0,0" Padding="17,12,15,13" CornerRadius="9" Background="#271A30">
+    <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Margin="0,18,0,0" Padding="17,12,15,13" CornerRadius="12" Background="#271A30">
      <DockPanel>
       <Button Name="GuideSafe" DockPanel.Dock="Right" Height="35" Content="Modo seguro" Tag="safe" FontSize="13" Background="#512443" Foreground="#FFCCE4" Padding="14,0" VerticalAlignment="Center" Margin="12,0,0,0"/>
       <StackPanel>
@@ -283,7 +432,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         </StackPanel>
        </DockPanel>
       </Button>
-      <Border Name="Sim3060Card" Background="#1B2431" Padding="14,11" CornerRadius="8" Margin="0,0,0,10">
+      <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Name="Sim3060Card" Background="#1B2431" Padding="14,11" CornerRadius="12" Margin="0,0,0,10">
        <StackPanel>
         <DockPanel LastChildFill="True">
          <TextBlock DockPanel.Dock="Right" Text="SERIES S    ·    1080p" FontSize="11" FontWeight="SemiBold" Foreground="#ABEBDD" VerticalAlignment="Center"/>
@@ -321,7 +470,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         <Button Name="ExportProfile" Content="Exportar" Grid.Column="3" Margin="7,0,0,0" FontSize="13" Padding="5,0" Height="36" Background="#302541"/>
       </Grid>
       <TextBlock Text="Digite um nome para guardar o perfil. A exportação inclui apenas ajustes." TextWrapping="Wrap" Margin="0,6,0,4" Foreground="#ABA2BF" FontSize="12"/>
-      <Border Background="#201B32" CornerRadius="10" Padding="14,12" Margin="0,12,0,2">
+      <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Background="#201B32" CornerRadius="12" Padding="14,12" Margin="0,12,0,2">
        <StackPanel>
         <TextBlock Text="Progresso da campanha" FontWeight="SemiBold" FontSize="15" Foreground="#EAD1FF"/>
         <CheckBox Name="AutoBackup" Content="Guardar uma cópia antes de jogar" FontSize="14" Margin="0,10,0,3" Foreground="#EFEAFF" IsChecked="True"/>
@@ -334,7 +483,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         <TextBlock Name="SaveCopyNote" Text="A restauração também preserva o progresso atual." Margin="0,7,0,0" TextWrapping="Wrap" FontSize="12" Foreground="#CDC3DC"/>
        </StackPanel>
       </Border>
-      <Border Background="#142333" CornerRadius="10" Padding="14,12" Margin="0,12,0,2">
+      <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Background="#142333" CornerRadius="12" Padding="14,12" Margin="0,12,0,2">
        <StackPanel>
         <TextBlock Text="FSR Native AA no Series S" FontSize="15" FontWeight="SemiBold" Foreground="#6BEDE8"/>
         <ComboBox Name="FsrNativeS" AutomationProperties.Name="FSR Native AA em 1080p no Series S" Margin="0,9,0,0" FontSize="13"/>
@@ -344,7 +493,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         <TextBlock Text="A recuperação aproveita quadros adiantados e evita gerar os que já perderam o prazo. Pode aumentar o atraso dos comandos. Vale na próxima partida, só quando o FSR gerar os quadros." FontSize="13" Foreground="#CED8ED" TextWrapping="Wrap" LineHeight="19" Margin="0,7,0,0"/>
        </StackPanel>
       </Border>
-      <Border Background="#142333" CornerRadius="10" Padding="14,12" Margin="0,12,0,2">
+      <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Background="#142333" CornerRadius="12" Padding="14,12" Margin="0,12,0,2">
        <StackPanel>
         <TextBlock Text="Preparar shaders   ·   Opcional" FontWeight="SemiBold" FontSize="15" Foreground="#6BEDE8"/>
         <TextBlock Text="Rápida traduz os shaders. Equilibrada também prepara cálculos e efeitos usados em partidas anteriores. Completa testa todas as etapas compatíveis e pode demorar." Foreground="#CCC5DB" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,4,0,8"/>
@@ -363,7 +512,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         <TextBlock Text="Seletivo prepara os efeitos já usados e reduz variações previstas. Sob demanda adia mais trabalho. Se notar pausas ou falhas visuais em áreas novas, volte ao padrão." Foreground="#CCC5DB" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,6,0,0"/>
        </StackPanel>
       </Border>
-      <Border Background="#201932" CornerRadius="10" Padding="14,12" Margin="0,12,0,2">
+      <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Background="#201932" CornerRadius="12" Padding="14,12" Margin="0,12,0,2">
        <StackPanel>
         <TextBlock Text="Controles na partida" FontWeight="SemiBold" FontSize="15" Foreground="#E4D1FB"/>
         <TextBlock Text="Use Automático para começar. Se os comandos estiverem duplicados, experimente XInput. Touchpad e gatilhos dependem do controle e da conexão." Foreground="#CCC5DB" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,4,0,8"/>
@@ -374,7 +523,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         </Grid>
        </StackPanel>
       </Border>
-      <Border Background="#1B152B" CornerRadius="10" Padding="14,12" Margin="0,12,0,6">
+      <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Background="#1B152B" CornerRadius="12" Padding="14,12" Margin="0,12,0,6">
        <StackPanel>
         <TextBlock Text="Memória   ·   Experimental" FontWeight="SemiBold" FontSize="15" Foreground="#FFBEDD"/>
         <TextBlock Text="Deixe em Automático para começar. Valores menores podem reduzir detalhes e aumentar as pausas. Alterações valem na próxima partida." Foreground="#CCC5DB" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,4,0,8"/>
@@ -438,9 +587,9 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
    </DockPanel>
    <DockPanel Margin="0,0,0,12">
     <Button Name="ReadReports" DockPanel.Dock="Right" Content="Ler resumos" Background="#233A4C" Foreground="#87FFF2" FontSize="13" Width="112" Height="32" Padding="6,0" ToolTip="Abrir no navegador resumos de outros PCs ou de partidas anteriores. Leitura local, sem envio."/>
-    <TextBlock Name="ShareNote" Text="A caixa só acrescenta dados ao arquivo. Para compartilhar, exporte o resumo e envie pelo canal que preferir." FontSize="13" TextWrapping="Wrap" Foreground="#B8CBE2" VerticalAlignment="Center" Margin="0,0,10,0"/>
+    <TextBlock Name="ShareNote" Text="A opção só acrescenta dados ao arquivo. Para compartilhar, exporte o resumo e envie pelo canal que preferir." FontSize="13" TextWrapping="Wrap" Foreground="#B8CBE2" VerticalAlignment="Center" Margin="0,0,10,0"/>
    </DockPanel>
-   <Border Name="PreviewPanel" Background="#162533" CornerRadius="9" Padding="14,10" Margin="0,0,0,12" Visibility="Collapsed">
+   <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Name="PreviewPanel" Background="#162533" CornerRadius="12" Padding="14,10" Margin="0,0,0,12" Visibility="Collapsed">
     <StackPanel>
      <TextBlock Text="Prévia do resumo" FontSize="15" FontWeight="SemiBold" Foreground="#72EADC"/>
      <TextBlock Name="PreviewHint" Foreground="#E4E2ED" TextWrapping="Wrap" Margin="0,4,0,8" FontSize="13"/>
@@ -448,7 +597,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
        AutomationProperties.Name="Dados do resumo em JSON" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="8" Background="#0D1421" BorderThickness="0" Foreground="#DEF1FF"/>
     </StackPanel>
    </Border>
-   <Border Background="#201A30" CornerRadius="9" Padding="15,12" Margin="0,0,0,16">
+   <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Background="#201A30" CornerRadius="12" Padding="15,12" Margin="0,0,0,16">
     <StackPanel>
      <StackPanel Name="SessionOverview" Visibility="Collapsed">
       <UniformGrid Columns="3" Margin="0,0,0,8">
@@ -551,7 +700,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
     </StackPanel>
    </Border>
    <DockPanel Margin="0,0,0,8"><Button Name="GoTests" DockPanel.Dock="Right" Content="Escolher teste" Padding="14,0" FontSize="13" Height="34"/><TextBlock Name="TestsTitle" FontSize="19" FontWeight="Bold" VerticalAlignment="Center" Text="Testes desta placa"/></DockPanel>
-   <Border Background="#161B30" CornerRadius="9" Padding="15,12" Margin="0,0,0,18">
+   <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Background="#161B30" CornerRadius="12" Padding="15,12" Margin="0,0,0,18">
     <StackPanel>
      <TextBlock Name="TestResults" Foreground="#6FF7F5" TextWrapping="Wrap" FontSize="14" LineHeight="23" Text="Lendo sessões recentes…"/>
      <TextBlock Foreground="#C8C1D8" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,7,0,0" Text="Use os três perfis sem alterar as opções. Jogue o mesmo trecho por 2 minutos com o jogo em primeiro plano. Saia entre os testes. O resumo usa resultados desta versão, placa e driver."/>
@@ -561,7 +710,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
     <Button Name="CheckRuns" DockPanel.Dock="Right" Content="Conferir agora" Height="34" FontSize="13" Padding="14,0" Background="#166170"/>
     <TextBlock Text="Estabilidade" FontSize="19" FontWeight="Bold" VerticalAlignment="Center"/>
    </DockPanel>
-   <Border Background="#14192E" CornerRadius="10" BorderBrush="#303552" BorderThickness="1" Padding="15,13" Margin="0,0,0,18">
+   <Border Background="#14192E" CornerRadius="12" BorderBrush="#303552" BorderThickness="1" Padding="15,13" Margin="0,0,0,18">
     <StackPanel>
      <UniformGrid Columns="3" Rows="1">
       <StackPanel Margin="0,0,9,0"><TextBlock Text="INÍCIOS SEGUIDOS" Foreground="#BCB7D6" FontSize="11"/><TextBlock Name="StartsValue" FontSize="22" FontWeight="SemiBold" Foreground="#F1EEFF" Margin="0,4,0,6" Text="—"/><ProgressBar Name="StartsBar" Height="4" Maximum="10" Background="#2B3050" Foreground="#BD89FF" BorderThickness="0"/></StackPanel>
@@ -580,7 +729,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
     <Button Name="PickGraphics" DockPanel.Dock="Right" Content="Ajustar gráficos" Height="32" FontSize="13" Padding="14,0" Background="#166170" Foreground="#F2FFFF"/>
     <TextBlock FontWeight="Bold" FontSize="20" VerticalAlignment="Center" Text="Recursos da placa"/>
    </DockPanel>
-   <Border Name="RtxCard" Visibility="Collapsed" CornerRadius="9" Background="#172936" Padding="15,11" Margin="0,0,0,10">
+   <Border BorderBrush="#1CFFFFFF" BorderThickness="1" Name="RtxCard" Visibility="Collapsed" CornerRadius="12" Background="#172936" Padding="15,11" Margin="0,0,0,10">
     <StackPanel>
      <DockPanel>
       <Button Name="RtxAction" DockPanel.Dock="Right" Content="Ver opção" Height="31" FontSize="13" Background="#14606D" Foreground="#F0FFFF" Padding="12,0"/>
@@ -590,7 +739,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
      <ProgressBar Name="RtxProgress" Visibility="Collapsed" Height="6" Minimum="0" Maximum="100" Margin="0,8,0,0" Foreground="#5AEADE" Background="#21232E"/>
     </StackPanel>
    </Border>
-   <Border CornerRadius="10" Background="#121E2C" BorderBrush="#224452" BorderThickness="1" Padding="15,13" Margin="0,0,0,18">
+   <Border CornerRadius="12" Background="#121E2C" BorderBrush="#224452" BorderThickness="1" Padding="15,13" Margin="0,0,0,18">
     <StackPanel>
      <TextBlock Name="GraphicsName" FontSize="14" FontWeight="SemiBold" Foreground="#68F6F2" TextWrapping="Wrap"/>
      <TextBlock Text="O motor usa DirectX 12 em AMD e NVIDIA. Esta lista considera a placa detectada e os arquivos instalados. Confira o que funcionou em Última partida." FontSize="13" Foreground="#CCD0E1" TextWrapping="Wrap" LineHeight="19" Margin="0,5,0,11"/>
@@ -620,7 +769,49 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
    <TextBlock Name="Explanation" TextWrapping="Wrap" Foreground="#C9C1D9" FontSize="14" LineHeight="21"/>
   </StackPanel>
  </ScrollViewer>
- <Grid Name="General" Grid.Row="1" Margin="30,4,30,0">
+  <Grid Name="Home" Grid.Row="1" Margin="30,6,20,0">
+   <StackPanel>
+    <TextBlock Style="{StaticResource Step}"><Run Foreground="#FF5DAC" Text="1"/><Run Text="   Escolha o motor"/></TextBlock>
+    <ListBox Name="EngineBuild" Height="94" Background="Transparent" BorderThickness="0" Padding="0" ItemContainerStyle="{StaticResource EngineCard}" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Disabled" AutomationProperties.Name="Motor do jogo">
+     <ListBox.Template><ControlTemplate TargetType="ListBox"><ItemsPresenter/></ControlTemplate></ListBox.Template>
+     <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" Columns="2"/></ItemsPanelTemplate></ListBox.ItemsPanel>
+    </ListBox>
+    <TextBlock Name="EngineNote" FontSize="12.5" Foreground="#A79EC2" Margin="2,8,10,0" TextTrimming="CharacterEllipsis"/>
+    <TextBlock Style="{StaticResource Step}" Margin="0,19,0,9"><Run Foreground="#FF5DAC" Text="2"/><Run Text="   Escolha como quer jogar"/></TextBlock>
+    <UniformGrid Columns="2">
+     <Button Name="HomeBalanced" Tag="recommended" Style="{StaticResource Choice}" Margin="0,0,10,10">
+      <DockPanel Width="250"><TextBlock Text="&#xE735;" FontFamily="Segoe MDL2 Assets" FontSize="21" Foreground="#70E9F2" VerticalAlignment="Center" Margin="0,0,14,0"/>
+       <StackPanel><TextBlock Text="Recomendado" FontSize="15" FontWeight="SemiBold"/><TextBlock Text="1080p a 40 FPS. Comece por aqui." FontSize="12.5" Foreground="#B5ACCB" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
+      </DockPanel>
+     </Button>
+     <Button Name="HomeSharp" Tag="nativefull" Style="{StaticResource Choice}" Margin="0,0,10,10">
+      <DockPanel Width="250"><TextBlock Text="&#xE7B3;" FontFamily="Segoe MDL2 Assets" FontSize="21" Foreground="#70E9F2" VerticalAlignment="Center" Margin="0,0,14,0"/>
+       <StackPanel><TextBlock Text="Imagem máxima" FontSize="15" FontWeight="SemiBold"/><TextBlock Text="Nitidez total. Exige placa forte." FontSize="12.5" Foreground="#B5ACCB" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
+      </DockPanel>
+     </Button>
+     <Button Name="HomeSmooth" Tag="fg" Style="{StaticResource Choice}" Margin="0,0,10,10">
+      <DockPanel Width="250"><TextBlock Text="&#xE768;" FontFamily="Segoe MDL2 Assets" FontSize="21" Foreground="#70E9F2" VerticalAlignment="Center" Margin="0,0,14,0"/>
+       <StackPanel><TextBlock Text="Mais fluidez" FontSize="15" FontWeight="SemiBold"/><TextBlock Text="Cria quadros extras entre os reais." FontSize="12.5" Foreground="#B5ACCB" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
+      </DockPanel>
+     </Button>
+     <Button Name="HomeSafe" Tag="safe" Style="{StaticResource Choice}" Margin="0,0,10,10">
+      <DockPanel Width="250"><TextBlock Text="&#xEA18;" FontFamily="Segoe MDL2 Assets" FontSize="21" Foreground="#70E9F2" VerticalAlignment="Center" Margin="0,0,14,0"/>
+       <StackPanel><TextBlock Text="Modo seguro" FontSize="15" FontWeight="SemiBold"/><TextBlock Text="Para quando o jogo não abre." FontSize="12.5" Foreground="#B5ACCB" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
+      </DockPanel>
+     </Button>
+    </UniformGrid>
+    <Border CornerRadius="12" Background="#120E1F" BorderBrush="#2A2140" BorderThickness="1" Padding="16,11,12,11" Margin="0,8,10,0">
+     <DockPanel>
+      <Button Name="HomeAdjust" DockPanel.Dock="Right" Content="Ajustar" FontSize="13" Height="34" Padding="16,0" Background="#302541" ToolTip="Resolução, qualidade, limite de FPS e controles"/>
+      <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+       <TextBlock Text="Sua próxima partida" FontSize="12" Foreground="#9A90B8"/>
+       <TextBlock Name="HomeSummary" FontSize="14" FontWeight="SemiBold" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+      </StackPanel>
+     </DockPanel>
+    </Border>
+   </StackPanel>
+  </Grid>
+ <Grid Name="General" Grid.Row="1" Margin="30,4,30,0" Visibility="Collapsed">
   <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="22"/><ColumnDefinition/></Grid.ColumnDefinitions>
   <Grid.RowDefinitions><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition Height="26"/></Grid.RowDefinitions>
   <StackPanel><TextBlock Style="{StaticResource Label}" Text="Perfil de console"/>
@@ -638,7 +829,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
    <TextBlock Style="{StaticResource Label}" Text="Versão da imagem FSR"/>
    <ComboBox Name="FsrVersion" AutomationProperties.Name="Versão da imagem FSR" ToolTip="Só para a imagem. Se a versão escolhida estiver indisponível, a AMD escolhe automaticamente. Confira em Meu PC após jogar. A geração de quadros é independente."/>
   </StackPanel>
-  <StackPanel Grid.Row="4"><TextBlock Style="{StaticResource Label}" Text="Motor e processamento"/><ComboBox Name="Engine"/></StackPanel>
+  <StackPanel Grid.Row="4"><TextBlock Style="{StaticResource Label}" Text="Uso do processador"/><ComboBox Name="Engine"/></StackPanel>
   <StackPanel Grid.Row="4" Grid.Column="2"><TextBlock Style="{StaticResource Label}" Text="Diagnóstico"/><CheckBox Name="Record" Foreground="#BCF0E6" FontSize="13" Margin="0,1,0,0" Content="Registrar tempos de quadro" ToolTip="Grava os intervalos dos quadros em CSV neste PC. Os registros básicos de diagnóstico continuam ativos se você desmarcar esta opção."/>
      <CheckBox Name="AntiLag" Foreground="#E5CDFA" FontSize="13" Margin="0,7,0,0" Content="AMD Anti-Lag 2  ·  experimental" ToolTip="Disponível para teste em Radeon. Exige Reflex desligado e suporte do driver."/></StackPanel>
   <DockPanel Grid.Row="5" Grid.ColumnSpan="3" LastChildFill="False" VerticalAlignment="Center" Margin="0,0,0,4">
@@ -646,14 +837,18 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
    <TextBlock Name="MouseYSense" Foreground="#81EDE2" FontSize="12" DockPanel.Dock="Right" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
   </DockPanel>
  </Grid>
- <Border Grid.Row="2" BorderBrush="#352743" BorderThickness="0,1,0,0" Padding="30,0">
+ <Rectangle Name="PageFade" Grid.Row="1" Height="34" Margin="0,0,24,9" VerticalAlignment="Bottom" IsHitTestVisible="False" Visibility="Collapsed"><Rectangle.Fill><LinearGradientBrush StartPoint="0,0" EndPoint="0,1"><GradientStop Color="#000D0A17"/><GradientStop Offset="1" Color="#FF0D0A17"/></LinearGradientBrush></Rectangle.Fill></Rectangle>
+ <Border Grid.Row="2" BorderBrush="#2A2040" BorderThickness="0,1,0,0" Padding="30,0" Background="#66090713">
   <DockPanel LastChildFill="False" VerticalAlignment="Center">
    <Button Name="Reset" Content="Recarregar" ToolTip="Descartar edições e reler as configurações salvas" Background="#322642" Foreground="#E6E9F2"/>
    <Button Name="Save" Margin="8,0,0,0" Content="Salvar" Foreground="#63F1EF" Background="#193744"/>
    <CheckBox Name="SkipMods" Content="Sem mods" Foreground="#C9BEE0" VerticalAlignment="Center" Margin="12,0,0,0" FontSize="13"/>
-   <Button DockPanel.Dock="Right" Name="Play" Content="Jogar campanha   ›" MinWidth="166">
-    <Button.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#DB0078"/><GradientStop Offset="1" Color="#A21597"/></LinearGradientBrush></Button.Background>
-   </Button>
+   <Grid DockPanel.Dock="Right">
+    <Border Name="PlayGlow" CornerRadius="12" Margin="6,8,6,0" Opacity=".55" IsHitTestVisible="False"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF1A8C"/><GradientStop Offset=".55" Color="#C4148F"/><GradientStop Offset="1" Color="#7A2BD6"/></LinearGradientBrush></Border.Background><Border.Effect><BlurEffect Radius="22"/></Border.Effect></Border>
+    <Button Name="Play" Content="Jogar campanha   ›" MinWidth="196" Height="50" FontSize="16">
+     <Button.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FF1A8C"/><GradientStop Offset=".55" Color="#C4148F"/><GradientStop Offset="1" Color="#7A2BD6"/></LinearGradientBrush></Button.Background>
+    </Button>
+   </Grid>
   </DockPanel>
  </Border>
 </Grid>
@@ -674,6 +869,16 @@ $win.FindName('Logo').Source=Read-Art "$PSScriptRoot\logo.png"
 $win.FindName('Tema').Source=Read-Art "$PSScriptRoot\tema.png"
 $win.Icon=Read-Art "$PSScriptRoot\logo.ico"
 if(!$Teste){
+    try{
+        Add-Type -Namespace DimasVodka -Name Frame -MemberDefinition '[System.Runtime.InteropServices.DllImport("dwmapi.dll")] public static extern int DwmSetWindowAttribute(System.IntPtr h,int a,ref int v,int s);'
+        $win.Add_SourceInitialized({
+            $handle=[Windows.Interop.WindowInteropHelper]::new($win).Handle
+            foreach($pair in @(20,1),@(35,0x0F0607)){
+                $value=[int]$pair[1]
+                [void][DimasVodka.Frame]::DwmSetWindowAttribute($handle,$pair[0],[ref]$value,4)
+            }
+        })
+    }catch{}
     $area=[Windows.SystemParameters]::WorkArea
     $factor=[Math]::Min(1.0,[Math]::Min(($area.Width-16)/1176,($area.Height-16)/679))
     $win.Width=1176*$factor
@@ -681,6 +886,7 @@ if(!$Teste){
 }
 $labels=@{
  FsrNativeS=@('Desligado   ·   Usar Qualidade','Permitir 1080p nativo   ·   Experimental')
+ EngineBuild=@('Motor novo','Motor antigo')
  FsrPacing=@('Padrão','Recuperar quadros   ·   Experimental')
  FsrVersion=@('Automática','Preferir FSR 4','Preferir FSR 3.1')
  PipelineMode=@('Padrão   ·   Antecipado','Sob demanda   ·   Experimental','Sob demanda com histórico   ·   Experimental','Seletivo   ·   Experimental')
@@ -696,7 +902,7 @@ $labels=@{
  Generation=@('DLSS Frame Generation   ·   2×','Desligada','Manter ajustes do painel','AMD FSR · 2×','DLSS · 3× (RTX 50)','DLSS · 4× (RTX 50)','NVIDIA primeiro  ·  2×')
 }
 $engine=$win.FindName("Engine")
-$engine.ItemsSource=@("1 · Dimas Vodka · CPU local","2 · Tarefas automáticas","3 · Envio antecipado")
+$engine.ItemsSource=@('Padrão   ·   Recomendado','Tarefas automáticas   ·   Teste','Envio antecipado   ·   Teste')
 $engine.SelectedIndex=0
 $script:graphics=Get-GraphicsInfo $PSScriptRoot
 $script:optionalGraphics=Get-OptionalGraphics $script:graphics.GPU.Name
@@ -762,6 +968,8 @@ function Read-MenuOptions {
         $o.Generation=$initialGraphics.Generation
     }
     if($SemFG){$o.Generation=1}
+    # Quem ainda não escolheu começa no motor novo apenas em NVIDIA, onde ele foi testado.
+    if($null -eq (Read-Preferences).EngineBuild){$o.EngineBuild=Get-DefaultEngine $script:graphics.GPU.Name}
     return $o
 }
 $choice=Read-MenuOptions
@@ -776,7 +984,9 @@ if(!(Test-Path $prefs)){
     $win.FindName('SkipMods').IsChecked=$true
 }
 if($Estabilidade){
+    $keepEngine=$choice.EngineBuild
     $choice=Get-SessionPlan 'base' $script:graphics.GPU.Name
+    $choice.EngineBuild=$keepEngine
     $script:scenario='base'
     $win.FindName('Record').IsChecked=$true
     $win.FindName('SkipMods').IsChecked=$true
@@ -851,7 +1061,7 @@ function Get-ConsoleChoice {
     return 'series-s'
 }
 Set-ConsoleChoice $choice
-$win.FindName('Reset').Add_Click({$script:restoreDefaults=$false;$script:settingsStamp=Get-SettingsStamp;$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion','FsrPacing','FsrNativeS'){$win.FindName($k).SelectedIndex=$choice[$k]}})
+$win.FindName('Reset').Add_Click({$script:restoreDefaults=$false;$script:settingsStamp=Get-SettingsStamp;$savedOptions=Read-MenuOptions;Set-ConsoleChoice $savedOptions;foreach($k in $fields.Keys){$choice[$k]=$savedOptions[$k]};Sync-Brand;foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','EngineBuild'){$win.FindName($k).SelectedIndex=$choice[$k]}})
 function Update-OutputHint {
     $idx=$win.FindName('Scale').SelectedIndex
     $size=$win.FindName('Resolution').SelectedIndex
@@ -1014,9 +1224,10 @@ function Set-Motion([bool]$on){
     $light=$win.FindName('Light')
     $off=$win.FindName('MaskOff')
     $glow=$win.FindName('Neon')
-    $motionButton.Content=if($motionState.Enabled){'Ⅱ  Pausar'}else{'▶  Animar'}
+    $motionButton.Content=if($motionState.Enabled){'Ⅱ  Animação'}else{'▶  Animação'}
     if(!$on){
         $light.BeginAnimation($opacityProperty,$null)
+        $win.FindName('PlayGlow').BeginAnimation($opacityProperty,$null)
         $off.BeginAnimation($opacityProperty,$null)
         $glow.BeginAnimation($opacityProperty,$null)
         $sceneMove.BeginAnimation($xProperty,$null)
@@ -1024,6 +1235,7 @@ function Set-Motion([bool]$on){
         Show-Intro $false
         return
     }
+    Start-Loop $win.FindName('PlayGlow') $opacityProperty @(0,.38,1.6,.78,3.2,.38) $true
     Start-Loop $sceneMove $xProperty @(0,0,9,-20,18,0) $true
     Start-Loop $sceneMove $yProperty @(0,-6,6,4,12,-6) $true
     Start-Loop $light $opacityProperty @(0,.67,2.25,.85,2.75,.24,3.2,.32,3.6,.96,6.6,.72,7.1,.28,7.9,.93,10,.67) $true
@@ -1128,7 +1340,7 @@ if($Teste){
     if($options.Children.Count -lt 1){throw 'Filtro de reinício'}
     Open-Page 'Pc'
     if(!$win.FindName('Real').Text){throw 'Previsão de desempenho'}
-    Open-Page 'General'
+    Open-Page 'Home'
     Set-Motion $true
     if($win.FindName('Dust').Children.Count -ne 23){throw 'Animação indisponível'}
     Set-Motion $false

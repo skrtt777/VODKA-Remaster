@@ -23,9 +23,9 @@ $timerTest.Add_Tick({
         if($envtest -eq 'pausado' -and ($motionState.Active -or $testStatus.opened)){throw 'Movimento não foi respeitado.'}
         if($envtest -eq 'sem-video' -and $replay.Visibility -ne 'Collapsed'){throw 'Reprodução sem vídeo.'}
         if($envtest -eq 'corrompido' -and $testStatus.opened){throw 'Abriu mídia inválida.'}
-        if($testStatus.step -lt 6){
-            $page=@('Advanced','Profiles','Mods','Pc','Guide','General')[$testStatus.step]
-            $sizes=@(0.51,0.60,0.75,0.9,0.55,1.0)
+        if($testStatus.step -lt 7){
+            $page=@('Advanced','Profiles','Mods','Pc','Guide','General','Home')[$testStatus.step]
+            $sizes=@(0.51,0.60,0.75,0.9,0.55,1.0,0.7)
             $win.Width=1176*$sizes[$testStatus.step]
             $win.Height=679*$sizes[$testStatus.step]
             Open-Page $page
@@ -58,5 +58,5 @@ $timerTest.Add_Tick({
 $timerTest.Start()
 [void]$win.ShowDialog()
 if($testStatus.error){throw $testStatus.error}
-if($testStatus.step -ne 6){throw 'Janela fechou antes do teste.'}
+if($testStatus.step -ne 7){throw 'Janela fechou antes do teste.'}
 "Janela $envtest • sem rede • $($testStatus.step) abas • vídeo aberto=$($testStatus.opened) concluído=$($testStatus.end) falha=$($testStatus.failed) animação=$($testStatus.progress)"

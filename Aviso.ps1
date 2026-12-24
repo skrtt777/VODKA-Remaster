@@ -57,7 +57,7 @@ function New-DiagnosticNotice([ValidateSet('Instalar','Abrir','Consultar')][stri
     <TextBlock Name="Purpose" Style="{StaticResource Body}"/>
     <TextBlock Style="{StaticResource Label}" Text="O que fica neste PC"/>
     <TextBlock Style="{StaticResource Body}" Name="LocalData" Text="O painel consulta seu hardware para sugerir ajustes. Registra placa, driver, opções, FPS, uso de CPU e memória e erros. Os arquivos podem incluir caminhos e seu nome de usuário do Windows."/>
-    <TextBlock Style="{StaticResource Body}" Name="TraceOption" Margin="0,6,0,0"><Run Text="Os perfis de teste ativam a gravação dos tempos de quadro. Você pode desativá-la em "/><Run FontWeight="SemiBold" Foreground="#FFFFFE" Text="Geral → Registrar tempos de quadro"/><Run Text="."/></TextBlock>
+    <TextBlock Style="{StaticResource Body}" Name="TraceOption" Margin="0,6,0,0"><Run Text="Os perfis de teste ativam a gravação dos tempos de quadro. Você pode desativá-la em "/><Run FontWeight="SemiBold" Foreground="#FFFFFE" Text="Ajustes → Registrar tempos de quadro"/><Run Text="."/></TextBlock>
     <TextBlock Name="DriverInfo" Style="{StaticResource Body}" Margin="0,6,0,0"><Run Text="Na NVIDIA, o motor pode ajustar a memória de shaders no perfil deste programa no driver. Para impedir novas alterações, use "/><Run FontWeight="SemiBold" Foreground="#FFFFFE" Text="Meu PC → Recursos da placa"/><Run Text="."/></TextBlock>
     <TextBlock Style="{StaticResource Label}" Text="Quando o painel usa a internet"/>
     <TextBlock Style="{StaticResource Body}" Name="Network" Text="Ao abrir, o painel consulta o GitHub para verificar atualizações. O catálogo de mods e o componente RTX opcional também usam o GitHub. Essas conexões revelam seu endereço IP ao serviço."/>

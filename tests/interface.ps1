@@ -22,6 +22,33 @@ Check ($invalidPath -and (Read-GamePath) -eq "$PSScriptRoot\dummy.exe") 'Seleç�
 [IO.File]::WriteAllText("$PSScriptRoot\game_scarlett_master.exe",'teste')
 Save-GamePath "$PSScriptRoot\game_scarlett_master.exe"
 Check ((Read-GamePath) -eq "$PSScriptRoot\game_scarlett_master.exe") 'Localizar jogo'
+Check ($ui.stage -eq 'Home' -and $win.FindName('Home').Visibility -eq 'Visible' -and $win.FindName('General').Visibility -eq 'Collapsed') 'Abrir em Início'
+$motor=$win.FindName('EngineBuild')
+$expected=Get-DefaultEngine $script:graphics.GPU.Name
+Check ($motor.Items.Count -eq 2 -and $motor.SelectedIndex -eq $expected) 'Motor inicial conforme a placa'
+Check ((Get-DefaultEngine 'NVIDIA GeForce RTX 4090') -eq 0 -and (Get-DefaultEngine 'AMD Radeon RX 7600') -eq 1 -and (Get-DefaultEngine '') -eq 1) 'Motor inicial por fabricante'
+$motor.SelectedIndex=0
+Update-Home
+Check ($win.FindName('HomeSummary').Text -match '×' -and $win.FindName('HomeSummary').ActualWidth -gt 0) 'Resumo da partida'
+Capture 'novo'
+$cfg=Get-LaunchSettings (Get-FormProfile) -BeforeInstall
+Check ($cfg.LARP_HEAP_DIRECT_FREE -eq '1' -and $cfg.LARP_HEAP_DIRECT_NOWAIT -eq '1') 'Motor novo liga a gravação direta'
+[void][IO.Directory]::CreateDirectory("$PSScriptRoot\motores")
+[IO.File]::WriteAllText("$PSScriptRoot\motores\novo.exe",'novo')
+[IO.File]::WriteAllText("$PSScriptRoot\motores\remaster.exe",'antigo')
+Sync-EngineFile (Get-FormProfile)
+Check ([IO.File]::ReadAllText($exe) -eq 'novo') 'Copiar o motor novo'
+$motor.SelectedIndex=1
+$cfg=Get-LaunchSettings (Get-FormProfile) -BeforeInstall
+Check ($cfg.LARP_HEAP_DIRECT_FREE -eq '0' -and $cfg.LARP_HEAP_DIRECT_NOWAIT -eq '0') 'Motor antigo desliga a gravação direta'
+Sync-EngineFile (Get-FormProfile)
+Check ([IO.File]::ReadAllText($exe) -eq 'antigo') 'Voltar ao motor antigo'
+SimulateClick 'HomeBalanced'
+Check ($ui.stage -eq 'Home' -and $script:scenario -eq 'recommended' -and (Get-FormProfile).EngineBuild -eq 1) 'Perfil pronto mantém o motor'
+$motor.SelectedIndex=0
+SimulateClick 'HomeSafe'
+Check ($ui.stage -eq 'Home' -and (Get-FormProfile).EngineBuild -eq 1 -and (Get-FormProfile).Frames -eq 3) 'Modo seguro usa o motor antigo'
+[IO.File]::Delete($exe)
 SimulateClick 'ProfilesTab'
 Capture 'perfis'
 $win.FindName('Profiles').ScrollToEnd()
@@ -72,12 +99,16 @@ Check ((Get-FormProfile).FsrPacing -eq 0 -and (Get-FormProfile).FsrNativeS -eq 0
 $aaS.SelectedIndex=1
 $win.FindName('FsrPacing').SelectedIndex=1
 $win.FindName('ProfileName').Text='Teste portátil'
+$motor.SelectedIndex=0
 SimulateClick 'StoreProfile'
 Check ($ui.profilePaths.Count -eq 1) 'Guardar'
 $p=Read-PortableProfile $ui.profilePaths[0]
 Check ($p.profile.Display -eq 2 -and $p.ini.Count -eq 122 -and $p.profile.CardBudget -eq 2 -and $p.profile.StreamBudget -eq 3 -and $p.profile.FsrPacing -eq 1 -and $p.profile.FsrNativeS -eq 1) 'Perfil portátil'
 Invoke-Options $true
-Check ((Read-Preferences).Display -eq 2 -and (Read-Preferences).CardBudget -eq 2 -and (Read-Preferences).StreamBudget -eq 3 -and (Read-Preferences).FsrPacing -eq 1 -and (Read-Preferences).FsrNativeS -eq 1) 'Persistência'
+Check ((Read-Preferences).Display -eq 2 -and (Read-Preferences).CardBudget -eq 2 -and (Read-Preferences).StreamBudget -eq 3 -and (Read-Preferences).FsrPacing -eq 1 -and (Read-Preferences).FsrNativeS -eq 1 -and (Read-Preferences).EngineBuild -eq 0) 'Persistência'
+$motor.SelectedIndex=1
+SimulateClick 'Reset'
+Check ($motor.SelectedIndex -eq 0) 'Recarregar o motor salvo'
 Check ((Read-IniMap "$runner\data\7952987A\settings.ini").upscaler -eq 'off') 'INI'
 $win.FindName('Resolution').SelectedIndex=10
 $win.FindName('CardBudget').SelectedIndex=0
@@ -95,6 +126,8 @@ Invoke-Options $true
 Check ((Read-MenuOptions).Resolution -eq 10) 'Resolução de dois dígitos'
 SimulateClick 'LoadProfile'
 Check ((Get-FormProfile).FsrPacing -eq 1 -and (Get-FormProfile).FsrNativeS -eq 1) 'Importar cadência e FSR AA'
+$oldProfile=[IO.File]::ReadAllText($ui.profilePaths[0])|ConvertFrom-Json
+Check ($oldProfile.profile.EngineBuild -eq 0) 'Exportar o motor'
 Check ($win.FindName('Resolution').SelectedIndex -eq 2 -and $win.FindName('CardBudget').SelectedIndex -eq 2 -and $win.FindName('StreamBudget').SelectedIndex -eq 3) 'Restauração'
 $before=[IO.File]::ReadAllText($prefs)
 [IO.File]::WriteAllText($prefs,$before+' ')
@@ -117,7 +150,7 @@ $search.Text='campo de visao'
 Show-Options
 Check ($options.Children.Count -eq 1 -and $options.Children[0].Children[1].Items.Count -eq 52) 'Campo de visão'
 $search.Text=''
-Move-MenuTab 1
+Move-MenuTab -1
 Check ($ui.stage -eq 'Profiles') 'Atalho'
 Open-Page 'Pc'
 Capture 'pc'

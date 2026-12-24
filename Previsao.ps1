@@ -90,7 +90,7 @@ function Get-Forecast($hw,$cfg,[switch]$WithMods){
         if($min -eq $max){return "$max"}
         return "$min–$max"
     }
-    $genLabel='FG teórico'
+    $genLabel='Com quadros extras'
     $gen='Desligado'
     if($cfg.frame_generation -match '^([234])x$'){
         $mult=[int]$Matches[1]

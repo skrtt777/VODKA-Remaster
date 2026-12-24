@@ -1,6 +1,6 @@
 ﻿# Navegação local. O controle só é consultado enquanto a janela tem foco.
 function Move-MenuTab([int]$direction){
-    $tabs=@('General','Advanced','Profiles','Mods','Pc','Guide')
+    $tabs=@('Home','General','Profiles','Advanced','Mods','Pc','Guide')
     $index=([array]::IndexOf($tabs,$ui.stage)+$direction+$tabs.Count)%$tabs.Count
     Open-Page $tabs[$index]
     [void]$win.FindName($tabs[$index]+'Tab').Focus()
@@ -12,7 +12,7 @@ function Send-MenuButton([int]$pressed){
     if($pressed -band 512){Move-MenuTab 1;return}
     if($pressed -band 8192){
         if($focus -is [Windows.Controls.ComboBox] -and $focus.IsDropDownOpen){$focus.IsDropDownOpen=$false}
-        elseif($ui.stage -ne 'General'){Open-Page 'General';[void]$win.FindName('GeneralTab').Focus()}
+        elseif($ui.stage -ne 'Home'){Open-Page 'Home';[void]$win.FindName('HomeTab').Focus()}
         return
     }
     if($pressed -band 4096){
@@ -22,7 +22,7 @@ function Send-MenuButton([int]$pressed){
             if($peer -is [Windows.Automation.Provider.IInvokeProvider]){([Windows.Automation.Provider.IInvokeProvider]$peer).Invoke()}
             elseif($focus -is [Windows.Controls.RadioButton]){$focus.IsChecked=$true}
             elseif($focus -is [Windows.Controls.CheckBox]){$focus.IsChecked=!$focus.IsChecked;$focus.RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent,$focus))}
-        }else{[void]$win.FindName('GeneralTab').Focus()}
+        }else{[void]$win.FindName('HomeTab').Focus()}
         return
     }
     if($pressed -band 15){
@@ -33,16 +33,16 @@ function Send-MenuButton([int]$pressed){
         }
         $move=if($dir -lt 0){'Previous'}else{'Next'}
         if($focus -is [Windows.UIElement]){[void]$focus.MoveFocus([Windows.Input.TraversalRequest]::new([Windows.Input.FocusNavigationDirection]$move))}
-        else{[void]$win.FindName('GeneralTab').Focus()}
+        else{[void]$win.FindName('HomeTab').Focus()}
     }
 }
 $win.Add_PreviewKeyDown({
     param($sender,$eventArgs)
     if($updateState.install){return}
     if($eventArgs.KeyboardDevice.Modifiers -eq 'Control'){
-        if($eventArgs.Key -in 'D1','D2','D3','D4','D5','D6'){
+        if($eventArgs.Key -in 'D1','D2','D3','D4','D5','D6','D7'){
             $index=[int]$eventArgs.Key-[int][Windows.Input.Key]::D1
-            Open-Page @('General','Advanced','Profiles','Mods','Pc','Guide')[$index]
+            Open-Page @('Home','General','Profiles','Advanced','Mods','Pc','Guide')[$index]
         }elseif($eventArgs.Key -eq 'F'){
             Open-Page 'Advanced'
             [void]$search.Focus()
@@ -64,7 +64,7 @@ $padTimer.Add_Tick({
         $pressed=$buttons -band (-bnot $padState.last)
         $padState.last=$buttons
         if($pressed){Send-MenuButton $pressed}
-    }catch{$padTimer.Stop();$win.FindName('GeneralTab').ToolTip='Controle indisponível. Use mouse ou teclado.'}
+    }catch{$padTimer.Stop();$win.FindName('HomeTab').ToolTip='Controle indisponível. Use mouse ou teclado.'}
 })
 if(!$Teste){
     try{
@@ -87,5 +87,5 @@ public static class DimasMenuPad {
         }
         $padTimer.Start()
         $win.Add_Closed({$padTimer.Stop()})
-    }catch{$win.FindName('GeneralTab').ToolTip='Controle indisponível. Use mouse ou teclado.'}
+    }catch{$win.FindName('HomeTab').ToolTip='Controle indisponível. Use mouse ou teclado.'}
 }

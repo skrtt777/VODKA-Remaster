@@ -3,8 +3,8 @@ $updateState=@{busy=$false;install=$false;next='';job=$null;handle=$null;progres
 $updateTimer=[Windows.Threading.DispatcherTimer]::new()
 $updateTimer.Interval=[timespan]::FromMilliseconds(200)
 function Set-UpdateLock([bool]$locked){
-    foreach($p in 'General','Advanced','Profiles','Mods','Pc','Guide'){$win.FindName($p).IsEnabled=!$locked}
-    foreach($name in 'Replay','Play','Reset','SkipMods','Save','GeneralTab','AdvancedTab','ProfilesTab','ModsTab','PcTab','GuideTab'){
+    foreach($p in 'Home','General','Advanced','Profiles','Mods','Pc','Guide'){$win.FindName($p).IsEnabled=!$locked}
+    foreach($name in 'Replay','Play','Reset','SkipMods','Save','HomeTab','GeneralTab','AdvancedTab','ProfilesTab','ModsTab','PcTab','GuideTab'){
         $win.FindName($name).IsEnabled=!$locked -and (!$inGame -or $name -notin 'Play','Save')
     }
 }

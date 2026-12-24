@@ -107,7 +107,7 @@ function Start-ShaderJob($o,[string]$mode,[bool]$recheck=$false,[bool]$verifyDri
         if($script:settingsStamp -ne (Get-SettingsStamp)){throw 'As opções mudaram. Recarregue e tente novamente.'}
         $jobs=[math]::Min(6,[int][math]::Max(1,[math]::Floor([Environment]::ProcessorCount/2)))
         $argsForJob=Get-PreparationArguments (Read-GamePath) $o.ConsoleModel $mode $jobs
-        Sync-EngineFile
+        Sync-EngineFile $o
         $settings=Get-LaunchSettings $o
         foreach($k in 'LARP_FRAME_GENERATION','LARP_FRAME_GENERATOR','LARP_DISPLAY_MODE','LARP_UPSCALER_SCALE','LARP_UPSCALER','REMASTER_PANEL_DIR','REMASTER_FRAME_CSV','LARP_MODS_DIR','LARP_MODS'){$settings[$k]=$null}
         if($settings.LARP_FRAME_RATE -ne '1000'){$settings.LARP_FRAME_RATE=$null}

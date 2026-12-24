@@ -807,6 +807,7 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
         modo=[int]$id.Substring($id.Length-1)
         cenario=Get-SessionScenario $meta $ini ([bool]$state.profileChanged)
         mods=$(if($meta.mods -is [bool]){$meta.mods}else{$null})
+        motor=if($meta.motor -cin 'novo','antigo'){$meta.motor}else{$null}
         carregamento=$(if($meta.pipelineMode -eq 1){'sob demanda'}elseif($meta.pipelineMode -eq 2){'sob demanda com histórico'}elseif($meta.pipelineMode -eq 3){'seletivo'}else{'padrão'})
         limiteVramMiB=if($meta.cardMiB -is [int] -and $meta.cardMiB -in 0,6144,7168,8192,10240,12288,16384,20480){$meta.cardMiB}else{$null}
         metaCarregamentoMiB=if($meta.streamMiB -is [int] -and $meta.streamMiB -in 0,2048,3072,4096,5120,6144){$meta.streamMiB}else{$null}
@@ -1019,6 +1020,7 @@ function Format-SessionSummary($summary) {
         }
         if($summary.foraDaCampanha){"Fora da campanha ou em transição   ·   $($summary.foraDaCampanha) amostras excluídas"}
         if($summary.cenaIndefinida){"Estado da campanha indisponível   ·   $($summary.cenaIndefinida) amostras excluídas"}
+        if($summary.motor){"Motor escolhido   ·   $($summary.motor)"}
         if($summary.carregamento -ne 'padrão'){"Carregamento experimental   ·   $($summary.carregamento)"}
         if($summary.limiteVramMiB -or $summary.metaCarregamentoMiB){
             $vram=if($summary.limiteVramMiB){"$($summary.limiteVramMiB) MiB"}else{'auto'}
@@ -1185,6 +1187,7 @@ function Get-RecentSessions([string]$homeDir,$gpu){
         $cfg.console=if(Test-Path "$folder\$id.console"){[IO.File]::ReadAllText("$folder\$id.console")}else{'series-s'}
         $cfg.engine=$id.Substring($id.Length-1)
         $cfg.antilag=[bool]$meta.antilag
+        $cfg.motor=if($meta.motor -ceq 'novo'){'novo'}else{'antigo'}
         $cfg.pipelineMode=[int]$meta.pipelineMode
         $cfg.fsrNativeS=[int]($meta.fsrNativeS -is [int] -and $meta.fsrNativeS -eq 1 -and $cfg.console -ceq 'series-s')
         $cfg.fsrPacing=[int]($meta.fsrPacing -is [int] -and $meta.fsrPacing -eq 1)

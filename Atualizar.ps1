@@ -59,6 +59,7 @@ function Read-Index([string]$ref="beta") {
         if(!$seen.ContainsKey($required)){throw "Pacote incompleto: $required"}
     }
     if([version]$index.version -ge [version]'0.9.1' -and !$seen['Estabilidade.ps1']){throw 'O pacote não contém o verificador de partidas.'}
+    if([version]$index.version -ge [version]'1.0.3' -and !$seen['motores/novo.exe']){throw 'O pacote não contém o motor novo.'}
     return $index
 }
 function Get-CurrentVersion {return [version]([IO.File]::ReadAllText("$root\versao.txt").Trim())}

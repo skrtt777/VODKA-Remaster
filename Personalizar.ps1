@@ -2,7 +2,7 @@
 $catalog=[ordered]@{}
 $json=Get-Content "$PSScriptRoot\opcoes.json" -Encoding UTF8 -Raw|ConvertFrom-Json
 foreach($prop in $json.PSObject.Properties){$catalog[$prop.Name]=$prop.Value}
-$ui=@{pc=$null;loading=$false;stage='General';saved=@{};buttons=@{}}
+$ui=@{pc=$null;loading=$false;stage='Home';saved=@{};buttons=@{}}
 $category=$win.FindName('Category')
 $category.ItemsSource=@('Todos','Exigem reinício','Imagem','Mundo','Tecnologia gráfica','Controles e painel','Experimentais','Alterados','Favoritos')
 $category.SelectedIndex=0
@@ -174,14 +174,41 @@ function Show-Options {
 function Update-Count {
     $win.FindName('Results').Text="$($options.Children.Count) opções   ·   $($script:edits.Count) alterações avançadas pendentes"
 }
+$pageHints=@{
+    Home='Três passos: motor, qualidade e jogar'
+    General='Resolução, imagem, limite de FPS e mouse'
+    Profiles='Testes prontos e seus ajustes guardados'
+    Advanced='Todas as opções do motor'
+    Mods='Instale, ative e confira modificações'
+    Pc='Resultados medidos e recursos da placa'
+    Guide='Da primeira partida à geração de quadros'
+}
+# Entrada curta da página. Com animações pausadas, a troca é imediata.
+function Show-Page($view){
+    $time=[Windows.Duration]::new([timespan]::FromMilliseconds(190))
+    $fade=[Windows.Media.Animation.DoubleAnimation]::new(0,1,$time)
+    $fade.FillBehavior='Stop'
+    $slide=[Windows.Media.Animation.DoubleAnimation]::new(14,0,$time)
+    $slide.FillBehavior='Stop'
+    $slide.EasingFunction=[Windows.Media.Animation.CubicEase]::new()
+    $view.RenderTransform=[Windows.Media.TranslateTransform]::new()
+    $view.RenderTransform.BeginAnimation($yProperty,$slide)
+    $view.BeginAnimation($opacityProperty,$fade)
+}
 function Open-Page($page){
     $ui.stage=$page
-    foreach($tab in 'General','Advanced','Profiles','Mods','Pc','Guide'){
+    foreach($tab in 'Home','General','Profiles','Advanced','Mods','Pc','Guide'){
         $active=$page -eq $tab
         $win.FindName($tab).Visibility=if($active){'Visible'}else{'Collapsed'}
         $btn=$win.FindName($tab+'Tab')
-        $btn.Background=if($active){'#AC126D'}else{'#271D36'}
+        $btn.Background=if($active){'#40F5148C'}else{'Transparent'}
+        $btn.BorderBrush=if($active){'#FF3D9E'}else{'Transparent'}
+        $btn.Foreground=if($active){'#FFFFFF'}else{'#9A90B8'}
     }
+    $win.FindName('PageTitle').Text=$win.FindName($page+'Tab').Content
+    $win.FindName('PageHint').Text=$pageHints[$page]
+    $win.FindName('PageFade').Visibility=if($page -in 'Guide','Profiles','Pc'){'Visible'}else{'Collapsed'}
+    if($motionState.Active){Show-Page $win.FindName($page)}
     if($page -eq 'Advanced'){Show-Options}
     if($page -eq 'Profiles'){Update-ProfileList;Update-ProgressList}
 }
@@ -198,6 +225,7 @@ function Update-Forecast {
     $cfg.resolution=$res[$win.FindName('Resolution').SelectedIndex]
     $cfg.console=Get-ConsoleChoice
     $cfg.engine=[string]($engine.SelectedIndex+1)
+    $cfg.motor=if($win.FindName('EngineBuild').SelectedIndex -eq 1){'antigo'}else{'novo'}
     $cfg.pipelineMode=$win.FindName('PipelineMode').SelectedIndex
     $cfg.fsrPacing=$win.FindName('FsrPacing').SelectedIndex
     $cfg.fsrNativeS=[int]($cfg.console -ceq 'series-s' -and $win.FindName('FsrNativeS').SelectedIndex -eq 1)
@@ -248,7 +276,7 @@ function Update-Forecast {
         $prediction.note='Simulação de VRAM   ·   FPS estimados para este PC'
         $prediction.why="O motor usará o menor orçamento entre 12 GiB e o permitido pelo Windows. A GPU e o driver continuam os deste PC. A previsão e as medições são da $($ui.pc.GPU). O teste não reproduz a velocidade de outra placa. "+$prediction.why
     }
-    $win.FindName('GenLabel').Text=if($prediction.genLabel){$prediction.genLabel}else{'FG teórico'}
+    $win.FindName('GenLabel').Text=if($prediction.genLabel){$prediction.genLabel}else{'Com quadros extras'}
     $win.FindName('WithFG').ToolTip=$prediction.why
     $win.FindName('Real').Text=$prediction.real
     $win.FindName('WithFG').Text=$prediction.generated
@@ -259,7 +287,7 @@ function Update-Forecast {
 }
 $debounce=[Windows.Threading.DispatcherTimer]::new()
 $debounce.Interval=[timespan]::FromMilliseconds(145)
-$debounce.Add_Tick({$debounce.Stop();Update-Forecast})
+$debounce.Add_Tick({$debounce.Stop();Update-Home;Update-Forecast})
 function Request-Forecast {
     $win.FindName('Save').Content='Salvar'
     if(!$ui.settingProfile -and !$Estabilidade){
@@ -445,7 +473,7 @@ function Set-ReportPreview([bool]$show){
         $text.Text=ConvertTo-SessionJson $ui.pc.Summary (Get-ReportMachine)
         $text.ScrollToHome()
         $hint.Text=if($text.Text -cmatch '"pcAtual"\s*:'){
-            'Inclui os dados opcionais do PC. Desmarque a caixa acima para retirá-los.'
+            'Inclui os dados opcionais do PC. Desmarque a opção acima para retirá-los.'
         }else{
             'Inclui a GPU, o driver, os ajustes e o desempenho. Os dados opcionais do PC ficam de fora.'
         }
@@ -467,7 +495,7 @@ function Show-Hardware($hw){
     $win.FindName('TestsTitle').Text="Testes desta placa   $($hw.Tests.Count)/3"
     $win.FindName('TestResults').Text=Format-TestResults $hw.Tests
     Show-SessionOverview $hw.Summary
-    $win.FindName('ShareNote').Text='A caixa só acrescenta dados ao arquivo. Para compartilhar, exporte o resumo e envie pelo canal que preferir.'
+    $win.FindName('ShareNote').Text='A opção só acrescenta dados ao arquivo. Para compartilhar, exporte o resumo e envie pelo canal que preferir.'
     $win.FindName('ExportReport').IsEnabled=[bool]$hw.Summary
     $win.FindName('PreviewReport').IsEnabled=[bool]$hw.Summary
     $win.FindName('ReportPC').IsEnabled=($hw.Summary -and $hw.GPU -and $hw.Summary.gpu -eq $hw.GPU -and $hw.Summary.driver -eq $hw.Driver)
@@ -596,7 +624,43 @@ $win.FindName('ExportReport').Add_Click({
         }
     }catch{[void][Windows.MessageBox]::Show($win,$_.Exception.Message,'Dimas Vodka')}
 })
-Open-Page 'General'
+# Início: resumo em linguagem simples e perfis prontos. Os seletores de
+# Ajustes continuam sendo a única fonte das opções.
+$script:homeCards=[ordered]@{HomeBalanced='recommended';HomeSharp='nativefull';HomeSmooth='fg';HomeSafe='safe'}
+function Update-Home {
+    $pick=$win.FindName('EngineBuild').SelectedIndex
+    $gpu=[string]$script:graphics.GPU.Name
+    $win.FindName('EngineNote').Text=if($pick -eq 1){'Você pode voltar ao motor novo quando quiser. Seus saves são os mesmos.'}
+        elseif($gpu -match 'RTX 4090' -and $gpu -notmatch 'Laptop'){'RTX 4090, 1440p nativo: média de 45 para 48 FPS e pontos baixos de 30 para 37.'}
+        elseif($gpu -match 'NVIDIA|GeForce'){'Medido só na RTX 4090. Na sua placa, compare os dois motores.'}
+        else{'Ainda não testado nesta placa. Se algo falhar, volte ao motor antigo.'}
+    $clean={param($id) $v=[string]$win.FindName($id).SelectedItem;($v -replace '\s+·\s+',' ').Trim()}
+    $size=([string]$win.FindName('Resolution').SelectedItem -split '\s+·\s+')[0]
+    $extra=if($mapping.Generation[$win.FindName('Generation').SelectedIndex] -eq 1){'sem quadros extras'}else{'com quadros extras'}
+    $win.FindName('HomeSummary').Text="$size   ·   $(& $clean 'Scale')   ·   $(& $clean 'Frames')   ·   $extra"
+    foreach($name in $script:homeCards.Keys){
+        $on=$script:scenario -ceq $script:homeCards[$name]
+        $win.FindName($name).BorderBrush=if($on){'#46E8EB'}else{'#3A3050'}
+        $win.FindName($name).Background=if($on){'#10303B'}else{'#171224'}
+    }
+}
+foreach($name in $script:homeCards.Keys){
+    $win.FindName($name).Add_Click({
+        $wanted=$this.Tag
+        Invoke-ProfileAction $wanted
+        if($script:scenario -ceq $wanted){Open-Page 'Home';Update-Home}
+    })
+}
+$win.FindName('HomeSharp').IsEnabled=$win.FindName('GuideNative').IsEnabled
+$win.FindName('HomeSharp').ToolTip=$win.FindName('NativeSpec').Text
+$win.FindName('HomeSmooth').IsEnabled=$support.Generation -ne 1
+$win.FindName('HomeSmooth').ToolTip='Prepara 1080p com geração de quadros 2×. Funciona melhor quando a placa já chega perto de 60 FPS reais.'
+$win.FindName('HomeSafe').ToolTip='Janela, 30 FPS, sem mods e com o motor antigo.'
+$win.FindName('HomeAdjust').Add_Click({Open-Page 'General'})
+$win.FindName('HomeTab').Add_Click({Open-Page 'Home'})
+$win.FindName('EngineBuild').Add_SelectionChanged({Update-Home;Request-Forecast})
+Open-Page 'Home'
+Update-Home
 $win.FindName('GeneralTab').Add_Click({Open-Page 'General'})
 $win.FindName('GuideTab').Add_Click({Open-Page 'Guide'})
 $win.FindName('GuideGeneral').Add_Click({Open-Page 'General'})

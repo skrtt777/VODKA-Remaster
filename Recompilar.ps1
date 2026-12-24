@@ -11,7 +11,8 @@ try{
     $built="target\x86_64-pc-windows-msvc\release\vodka.exe"
     $manifest=& $built shader-key
     if($LASTEXITCODE -ne 0 -or "$manifest" -notmatch "f7ddeb45223fe888"){throw "Verifique o manifesto de shaders"}
-    Copy-Item $built "$PSScriptRoot\motores\remaster.exe" -Force
+    $name=if(Test-Path "crates\larp-gpu\src\heapfeed\free.rs"){"novo.exe"}else{"remaster.exe"}
+    Copy-Item $built "$PSScriptRoot\motores\$name" -Force
 }finally{Pop-Location}
 
 

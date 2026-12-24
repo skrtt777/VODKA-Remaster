@@ -30,6 +30,8 @@ function Read-PortableProfile([string]$path){
     if($p.app -cne 'DimasVodka.Profile' -or $p.schema -ne 1 -or $p -is [array] -or $p.advanced -isnot [pscustomobject]){throw 'Formato de perfil incompatível.'}
     $o=$p.profile
     if($o.ConsoleModel -cnotin 'series-s','series-x' -or $o.ConsoleModel -isnot [string] -or $o.Engine -isnot [int] -or $o.Engine -notin 1,2,3 -or $o.Record -isnot [bool] -or $o.AntiLag -isnot [bool]){throw 'Perfil geral inválido.'}
+    # Perfis anteriores à 1.0.3 não escolhem motor. A escolha atual continua.
+    if(!$o.PSObject.Properties['EngineBuild']){$o|Add-Member -NotePropertyName EngineBuild -NotePropertyValue ([int]$win.FindName('EngineBuild').SelectedIndex)}
     foreach($k in $optionalSelectors){
         if(!$o.PSObject.Properties[$k]){$o|Add-Member -NotePropertyName $k -NotePropertyValue 0}
     }
@@ -55,6 +57,10 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
             }
         }
         foreach($k in $fields.Keys){
+            if($k -eq 'EngineBuild'){
+                $choice[$k]=if($kind -eq 'safe'){1}elseif("$($o.$k)" -match '^[01]$'){[int]$o.$k}else{[int]$win.FindName($k).SelectedIndex}
+                continue
+            }
             if($k -in $optionalSelectors -and $null -eq $o.$k){$choice[$k]=0;continue}
             if("$($o.$k)" -notmatch '^\d{1,2}$' -or [int]$o.$k -ge $fields[$k]){throw 'Configuração incompatível.'}
             $choice[$k]=[int]$o.$k
@@ -62,7 +68,7 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
         $choice.ConsoleModel=$o.ConsoleModel
         Set-ConsoleChoice $choice
         Sync-Brand
-        foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion','FsrPacing','FsrNativeS'){$win.FindName($k).SelectedIndex=$choice[$k]}
+        foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','EngineBuild'){$win.FindName($k).SelectedIndex=$choice[$k]}
         $engine.SelectedIndex=if($o.Engine -in 1,2,3){[int]$o.Engine-1}else{0}
         $win.FindName('Record').IsChecked=[bool]$o.Record
         $win.FindName('SkipMods').IsChecked=$true
@@ -83,13 +89,13 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
 function Get-ProfileChanges {
     $o=Get-FormProfile
     $old=Read-MenuOptions
-    $fieldsText=@{FsrNativeS='FSR nativo no Series S';FsrPacing='Cadência da geração FSR';FsrVersion='Versão da imagem FSR';PipelineMode='Carregamento';PadBackend='Controles';PadTriggers='Gatilhos';PadTouch='Touchpad';CardBudget='Limite de VRAM';StreamBudget='Texturas e geometria';Frames='Limite';Resolution='Resolução';Scale='Imagem';Generation='Geração';Display='Janela'}
+    $fieldsText=@{EngineBuild='Motor';FsrNativeS='FSR nativo no Series S';FsrPacing='Cadência da geração FSR';FsrVersion='Versão da imagem FSR';PipelineMode='Carregamento';PadBackend='Controles';PadTriggers='Gatilhos';PadTouch='Touchpad';CardBudget='Limite de VRAM';StreamBudget='Texturas e geometria';Frames='Limite';Resolution='Resolução';Scale='Imagem';Generation='Geração';Display='Janela'}
     if($o.ConsoleModel -ne $old.ConsoleModel){"Console   $($old.ConsoleModel) → $($o.ConsoleModel)"}
     foreach($k in $fields.Keys){
         if($o.$k -ne $old.$k){"$($fieldsText[$k])   $($labels[$k][$old.$k]) → $($labels[$k][$o.$k])"}
     }
     $prior=Read-Preferences
-    if($o.Engine -ne $prior.Engine){"Motor   $($o.Engine)"}
+    if($o.Engine -ne $prior.Engine){"Uso do processador   $($engine.Items[$o.Engine-1])"}
     if($o.Record -ne [bool]$prior.Record){"Diagnóstico   $(if($o.Record){'Ligado'}else{'Desligado'})"}
     if($o.AntiLag -ne [bool]$prior.AntiLag){"Anti-Lag 2   $(if($o.AntiLag){'Ligado'}else{'Desligado'})"}
     if($o.SkipMods -ne [bool]$prior.SkipMods){"Mods   $(if($o.SkipMods){'Ignorar'}else{'Usar seleção'})"}

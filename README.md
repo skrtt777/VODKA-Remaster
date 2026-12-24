@@ -1,12 +1,25 @@
-# Dimas Vodka 1.0.2 RC
+# Dimas Vodka 1.0.3 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.2-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.3-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e clique em **Verificar atualização** no painel. Salve as opções antes de confirmar. O programa busca apenas o que mudou.
 
 **AMD e NVIDIA usam o mesmo instalador.** Basta baixar o EXE. A beta tem pasta, atalho e atualizações próprios. Quem já usa a versão principal pode entrar na beta sem baixar outro instalador.
 
 Você precisa de uma cópia local compatível do jogo. Este pacote contém o painel, o motor e seus componentes. A campanha é local. A arte da abertura é ilustrativa.
+
+### Motor novo ou motor antigo
+
+A tela **Início** tem três passos: escolha o motor, escolha como quer jogar e clique em **Jogar campanha**.
+
+![Tela Início com a escolha do motor e quatro perfis prontos](docs/inicio.png)
+
+- **Motor novo** grava os dados dos objetos direto na memória da placa e divide o envio sem esperar. É o padrão em placas NVIDIA.
+- **Motor antigo** é o mesmo arquivo da 1.0.2. É o padrão em AMD e Intel, onde o novo ainda não foi testado. **Modo seguro** também usa o antigo.
+
+Para trocar, feche o jogo, escolha o outro cartão e clique em **Jogar campanha**. Os saves são os mesmos. Se o motor novo falhar, volte ao antigo.
+
+Na RTX 4090, em 1440p com DLAA e sem geração de quadros, a média passou de cerca de 45 para 48 FPS. O 1% low passou de cerca de 30 para 37. Medimos uma única rota, a pé e de dia. **O motor novo não chega a 60 FPS constantes.** Ainda faltam testes ao dirigir, à noite, em interiores, em sessões longas e em outras placas. Veja [Resultados](RESULTADOS.md).
 
 ### Testar 60 FPS nativos
 
@@ -18,7 +31,7 @@ Você precisa de uma cópia local compatível do jogo. Este pacote contém o pai
 | Radeon RX 7600 | 1920 × 1080 | Series S com FSR Native AA, experimental |
 | GeForce RTX 3060 de 12 GB | 1920 × 1080 | Series S com DLAA |
 
-**Qual perfil aparece no painel?** A 1.0.2 RC oferece dois testes. O motor continua na versão 1.0.1.
+**Qual perfil aparece no painel?** O painel oferece dois testes. Os dois motores aceitam ambos.
 
 - **Cidade a 100%** usa distância, pedestres e trânsito a 100% com texturas completas. No painel novo, escolha **Guia → Testar nativo**.
 - **Cidade leve** mantém a imagem a 100% e reduz a distância para 60%, os pedestres para 50% e o trânsito para 45%. Usa Series S e prioriza as texturas próximas. No painel novo, escolha **Perfis → Testar leve**.
@@ -65,9 +78,9 @@ Na aba da sua placa, selecione **Geração de quadros**. A primeira tela mostra 
 
 ### Direção do mouse
 
-Em **Geral**, deixe **Inverter eixo vertical do mouse** desmarcado para olhar para cima ao mover o mouse para cima. O programa salva ao clicar. Durante a partida, use **F4 → Câmera → Inverter eixo vertical → Não** e aplique. O eixo do controle continua igual.
+Em **Ajustes**, deixe **Inverter eixo vertical do mouse** desmarcado para olhar para cima ao mover o mouse para cima. O programa salva ao clicar. Durante a partida, use **F4 → Câmera → Inverter eixo vertical → Não** e aplique. O eixo do controle continua igual.
 
-Na primeira abertura depois desta atualização, o programa corrige o arquivo de controles que ainda estava idêntico ao padrão antigo. Se você personalizou as teclas ou a sensibilidade, ele conserva suas opções. Confira a caixa uma vez em **Geral**.
+Na primeira abertura depois desta atualização, o programa corrige o arquivo de controles que ainda estava idêntico ao padrão antigo. Se você personalizou as teclas ou a sensibilidade, ele conserva suas opções. Confira a caixa uma vez em **Ajustes**.
 
 ### Diagnóstico e privacidade
 
@@ -75,7 +88,7 @@ Antes de instalar, leia **Coleta de dados de diagnóstico**. Para quem atualiza 
 
 - O painel consulta o hardware para sugerir ajustes. Ele salva neste PC registros com placa, driver, opções da partida, FPS, uso de CPU e memória e informações de falhas. Os arquivos brutos em `resultados`, `jogo.log`, `saida.log` e `painel.log` podem conter caminhos e seu nome de usuário do Windows.
 - Na NVIDIA, ao preparar shaders ou entrar no jogo, o motor verifica se o perfil do programa no driver reserva memória adicional para shaders. Pode gravar o ajuste se o Windows permitir. Para bloquear novas alterações, desmarque **Meu PC → Recursos da placa → Permitir ajuste de memória de shaders no perfil NVIDIA**. Essa escolha fica neste PC. Ela preserva ajustes já feitos.
-- Os perfis de teste ativam o registro dos intervalos entre quadros. Para desligar o CSV, desmarque **Geral → Registrar tempos de quadro** antes de jogar. Os registros básicos continuam ativos.
+- Os perfis de teste ativam o registro dos intervalos entre quadros. Para desligar o CSV, desmarque **Ajustes → Registrar tempos de quadro** antes de jogar. Os registros básicos continuam ativos.
 - A consulta de atualização ao abrir e os downloads de mods ou do componente RTX opcional usam o GitHub. O serviço recebe o IP da conexão. O painel não anexa os diagnósticos a essas consultas. Mods e componentes de terceiros podem ter outras práticas.
 - Em **Meu PC → Ver prévia**, confira os dados do resumo. A caixa **Incluir CPU, RAM, VRAM, Windows e Hz** começa desmarcada. Marcar ou desmarcar atualiza a prévia na hora.
 - **Exportar resumo** salva o arquivo no lugar que você escolher. Compartilhe apenas se quiser. A confirmação do aviso guarda só a revisão do texto em `.dimas-aviso`.
@@ -130,7 +143,7 @@ O instalador não tem certificado Authenticode. Baixe pela página desta versão
 | Objetivo | Escolha |
 |---|---|
 | Começar na RX 7600 | **Guia → Cidade com FG 2×**. Series S até 1080p, FSR Qualidade, geração FSR 2× e prioridade para texturas próximas. |
-| Testar quadros gerados na RX 7600 | Em **Geral**, escolha **AMD · FSR**, qualidade **FSR Qualidade** e geração **AMD FSR · 2×**. Confira o resultado em **Meu PC** após sair. |
+| Testar quadros gerados na RX 7600 | Em **Ajustes**, escolha **AMD · FSR**, qualidade **FSR Qualidade** e geração **AMD FSR · 2×**. Confira o resultado em **Meu PC** após sair. |
 | Gerar quadros em uma RTX 30 | **Guia → Testar RTX 2×** prepara DLSS Qualidade e tenta a geração NVIDIA primeiro. Clique em **Jogar campanha**. [Veja as telas](#geração-de-quadros-nas-rtx-30). |
 | Começar na RTX 4090 | **Guia → Cidade com FG 2×**. Series X até 1440p, DLSS Qualidade, geração DLSS 2×, texturas completas e Reflex. |
 | Comparar S e X | No [teste em 1080p na RTX 4090](RESULTADOS.md#series-s-ou-series-x), o S atingiu 49,32 FPS e o X, 44,72 FPS. A diferença depende da placa e da cena. |
@@ -150,14 +163,14 @@ Para comparar com a geração desligada, abra **Perfis → Cidade leve**. Clique
 | Cidade leve | 60% | 50% | 45% |
 | Cidade detalhada | 75% | 75% | 75% |
 
-1. Em **Geral → Versão da imagem FSR**, comece por **Automática**. Para comparar, escolha **Preferir FSR 4** ou **Preferir FSR 3.1**. A opção aparece ao escolher uma qualidade de imagem FSR. A versão precisa ser oferecida pela biblioteca para a sua placa. Se necessário, o motor tenta a seleção automática.
+1. Em **Ajustes → Versão da imagem FSR**, comece por **Automática**. Para comparar, escolha **Preferir FSR 4** ou **Preferir FSR 3.1**. A opção aparece ao escolher uma qualidade de imagem FSR. A versão precisa ser oferecida pela biblioteca para a sua placa. Se necessário, o motor tenta a seleção automática.
 2. Para comparar a geração, selecione o mesmo perfil e altere somente **Geração de quadros → AMD FSR · 2×**. A escolha da versão de imagem não altera o gerador.
 3. Em **Meu PC → Última partida → Detalhes**, confira o que o motor usou, os FPS de base e a saída. Observe também as quedas em regiões densas. A RX 7600 ainda precisa de teste físico.
 
 <details>
 <summary>Ver um exemplo com a RX 7600 simulada</summary>
 
-![Escolha de FSR na tela Geral](docs/cidade.png)
+![Escolha de FSR na tela Ajustes](docs/cidade.png)
 
 ![Cadência experimental em Perfis, acima da preparação de shaders](docs/cadencia.png)
 
@@ -167,7 +180,7 @@ A faixa de FPS mostrada nesta tela de demonstração é uma estimativa.
 
 ### Testar geração múltipla nas RTX 30 e 40
 
-Em **Geral → NVIDIA · DLSS**, comece com **2×**. Para comparar, mantenha a imagem DLSS e escolha **Testar DLSS · 3×** ou **Testar DLSS · 4×** manualmente. Os pedidos são experimentais. A seleção automática e os atalhos rápidos continuam em 2×. O motor respeita a resposta do Streamline e do driver. Pode haver limitação a 2× ou nenhuma geração. As RTX 40 usam o Streamline normal. A opção de terceiros abaixo é específica para as séries 20 e 30 e exige confirmação separada.
+Em **Ajustes → NVIDIA · DLSS**, comece com **2×**. Para comparar, mantenha a imagem DLSS e escolha **Testar DLSS · 3×** ou **Testar DLSS · 4×** manualmente. Os pedidos são experimentais. A seleção automática e os atalhos rápidos continuam em 2×. O motor respeita a resposta do Streamline e do driver. Pode haver limitação a 2× ou nenhuma geração. As RTX 40 usam o Streamline normal. A opção de terceiros abaixo é específica para as séries 20 e 30 e exige confirmação separada.
 
 Em **Meu PC → Última partida → Detalhes**, compare o pedido e o fator medido. São necessários pelo menos cinco intervalos válidos em primeiro plano, sem mudança de perfil. O fator usa a soma dos quadros de base e dos extras dividida pelos quadros de base. No [ensaio com a RTX 4090](RESULTADOS.md#escolha-do-gerador-nas-rtx) o Streamline informou 2×. A [tabela da NVIDIA](https://www.nvidia.com/en-us/geforce/graphics-cards/compare/) distingue a geração convencional da geração múltipla. Não há confirmação física de 3× ou 4× nas RTX 30 ou 40 neste projeto.
 
@@ -178,7 +191,7 @@ Em **Meu PC → Última partida → Detalhes**, compare o pedido e o fator medid
 1. Entre em **Guia** e confira o modelo da GeForce. Compare primeiro com **Perfis → 02 Teste de qualidade**, sem geração.
 2. Clique em **Guia → Testar RTX 2×** e em **Jogar campanha**. O perfil usa Series S, 1080p, DLSS Qualidade, registro dos tempos ligado, sem limite de FPS e sem mods. O motor pergunta ao NVIDIA Streamline se o DLSS-G está disponível. Se a resposta for negativa, tenta gerar quadros com FSR 2×. A imagem continua em DLSS.
 3. Confira o gerador no F4. Feche o painel para comparar percursos e mantenha a janela do jogo em primeiro plano. Ao sair, abra **Meu PC → Última partida**. Confira o gerador e os quadros extras por 100 quadros de base. **Detalhes** mostra o pedido e o resultado. O número 2× no menu não garante que o jogo entregou o dobro de quadros.
-4. Para usar seus próprios ajustes, abra **Geral → NVIDIA · DLSS → Geração de quadros**. A opção **NVIDIA primeiro** permite o retorno a FSR. **Só DLSS 2×** faz a tentativa sem FSR. **FSR · 2× na GeForce RTX** escolhe o FSR diretamente. **Desligada** mantém o ampliador de imagem. No **F4 → NVIDIA** o atalho usa a seleção automática. Aplique e reinicie o jogo se mudar por lá.
+4. Para usar seus próprios ajustes, abra **Ajustes → NVIDIA · DLSS → Geração de quadros**. A opção **NVIDIA primeiro** permite o retorno a FSR. **Só DLSS 2×** faz a tentativa sem FSR. **FSR · 2× na GeForce RTX** escolhe o FSR diretamente. **Desligada** mantém o ampliador de imagem. No **F4 → NVIDIA** o atalho usa a seleção automática. Aplique e reinicie o jogo se mudar por lá.
 
 **Componente opcional para as RTX 20 e 30.** A [NVIDIA limita o suporte oficial do DLSS Frame Generation às séries 40 e 50](https://www.nvidia.com/en-us/geforce/technologies/dlss/). Nas RTX 20 e 30 com o driver padrão, espere FSR no modo automático. Para testar a geração NVIDIA com uma camada de compatibilidade, use **Guia → Recursos da placa → Ver opção**. A ativação depende da sua confirmação e só vale neste PC. Depois, volte ao Guia e clique em **Testar RTX 2×**. Para desfazer, use **Meu PC → Recursos da placa → Desativar**.
 
@@ -187,7 +200,7 @@ O [DLSSG for SM86 0.4.3-bugfix2](https://github.com/sdli1995/dlssg_for_sm86/rele
 A [AMD recomenda a série RTX 30 para FSR 3.1 e cerca de 60 FPS de base](https://gpuopen.com/learn/amd_fsr_3_1_release/). Na Radeon o perfil usa FSR. Em qualquer placa, compare também a resposta aos comandos e a imagem em movimento. A medição usa ao menos cinco janelas válidas em primeiro plano com o mesmo gerador. A RTX 30 ainda precisa de ensaio físico. Veja [como o painel escolheu o gerador na RTX 4090](RESULTADOS.md#escolha-do-gerador-nas-rtx).
 
 <details>
-<summary>Ver os botões no Guia, na aba Geral e no F4</summary>
+<summary>Ver os botões no Guia, na aba Ajustes e no F4</summary>
 
 Exemplos com uma RTX 3060 simulada. Os números das telas são ilustrativos. O teste do F4 usa uma configuração local sem a campanha conectada.
 
@@ -243,7 +256,7 @@ Se o painel avisar que o **driver pediu recuperação**, salve seu trabalho e re
 - Deixe os dois controles em **Memória** no modo automático. Os limites manuais são experimentais e podem reduzir detalhes ou causar pausas.
 - Em **Perfis → Progresso da campanha**, a cópia automática vem ligada. Antes de jogar, o painel confere se algo mudou e só então guarda outra cópia. Com DLL ou ASI, a proteção continua ativa mesmo em modo manual. Para guardar uma cópia agora, clique em **Criar cópia**. Para voltar a uma data, feche o jogo, selecione a cópia e clique em **Restaurar**. O painel também guarda o progresso substituído para permitir desfazer a troca. Antes de abrir uma DLL ou ASI selecionada, a beta faz uma cópia local quando encontra progresso diferente. Mantenha uma cópia independente para se proteger de perda do disco.
 - **Mods → Criar tema** gera um ZIP com uma cor para o F4. É possível fixar uma versão de mod, voltar à anterior e jogar uma vez sem mods. Veja o [guia de mods](MODS.md).
-- **Ctrl+1 a Ctrl+6** alternam as abas. **Ctrl+F** busca opções e **Ctrl+S** salva. Com controle XInput, use LB e RB para as abas, direcional para navegar, A para confirmar e B para voltar.
+- **Ctrl+1 a Ctrl+7** alternam as abas. **Ctrl+F** busca opções e **Ctrl+S** salva. Com controle XInput, use LB e RB para as abas, direcional para navegar, A para confirmar e B para voltar.
 - A abertura Night Drive pode ser pulada ou revista. A barra de 0 a 100 acompanha a abertura. Use **Pausar** para reduzir o movimento.
 
 ### Atualizar

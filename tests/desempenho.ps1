@@ -141,7 +141,7 @@ try{
     $prediction=Get-Forecast @{GPU=$gpu.Name;History=$first.History} $profile
     Check ($prediction.real -eq '40' -and $prediction.generated -eq '80' -and $prediction.genLabel -eq 'FPS de saída') 'Calibração FG'
     $withMods=Get-Forecast @{GPU=$gpu.Name;History=$first.History} $profile -WithMods
-    Check ($withMods.note -match 'sem o efeito dos mods' -and $withMods.genLabel -eq 'FG teórico') 'Estimativa de mods usou sessão limpa como medida'
+    Check ($withMods.note -match 'sem o efeito dos mods' -and $withMods.genLabel -eq 'Com quadros extras') 'Estimativa de mods usou sessão limpa como medida'
     $profile.frame_generation='off'
     $profile.resolution='2560x1440'
     $prediction=Get-Forecast @{GPU=$gpu.Name;History=$first.History} $profile

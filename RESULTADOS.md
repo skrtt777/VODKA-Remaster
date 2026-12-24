@@ -2,6 +2,18 @@
 
 [Guia para testar na RX 7600](VALIDACAO.md) · [Roteiro da 1.0](ROADMAP.md) · [Voltar ao painel](README.md)
 
+## Motor novo na 1.0.3 RC
+
+RTX 4090, Series X, 2560 × 1440, DLAA, sem geração de quadros e sem mods. Uma rota densa, a pé e de dia. São duas séries separadas, cada uma comparada com a sua própria referência.
+
+| Medida | Referência | Gravação direta | Referência com gravação direta | Mais corte sem espera |
+|---|---:|---:|---:|---:|
+| FPS médio | 44,6 | 47,7 | 47,6 | 47,8 |
+| 1% low | 30,0 | 35,0 | 33,9 | 37,1 |
+| P99 | 31,7 ms | 26,8 ms | 27,4 ms | 25,5 ms |
+
+Na primeira série, uma das passagens de referência foi anulada por um descarte de pipeline. Nenhuma janela chegou a 60 FPS. Conferimos 27 imagens sem defeito visível. Não testamos direção, noite, interiores, sessões longas, AMD, Intel, outras GeForce ou PCs sem Resizable BAR.
+
 ## Geração de quadros e cidade na 1.0.1 RC
 
 **PC de teste** • RTX 4090, Core i9-14900K e 32 GiB de RAM. A versão do jogo, a hora e o trânsito influenciam o resultado. O ensaio com FSR mede a implementação na GeForce. A RX 7600 física ainda precisa de validação.

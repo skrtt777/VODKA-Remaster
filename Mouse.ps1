@@ -48,7 +48,7 @@ function Initialize-DimasMouse([string]$root){
     if([IO.File]::Exists($marker) -or [IO.Directory]::Exists($marker)){return $data.inverted}
     if($data.inverted){
         # Only replace an exact copy of the original factory preset. Existing
-        # customized files keep the choice visible in Geral and F4.
+        # customized files keep the choice visible in Ajustes and F4.
         $factory=[IO.File]::ReadAllText((Get-DimasMousePath $root Padrao)).Replace("`r`n","`n")
         $prior=$factory.Replace('InvertY = 0','InvertY = 1')
         $current=[Text.UTF8Encoding]::new($false,$true).GetString($data.bytes).TrimStart([char]0xfeff).Replace("`r`n","`n")

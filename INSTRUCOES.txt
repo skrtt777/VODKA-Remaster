@@ -1,6 +1,6 @@
-Dimas Vodka 1.0.2 RC • Canal beta • Windows x64
+Dimas Vodka 1.0.3 RC • Canal beta • Windows x64
 
-Para olhar para cima ao mover o mouse para cima, deixe Inverter eixo vertical do mouse desmarcado em Geral. Durante a partida, use F4 → Câmera → Inverter eixo vertical → Não e aplique.
+Para olhar para cima ao mover o mouse para cima, deixe Inverter eixo vertical do mouse desmarcado em Ajustes. Durante a partida, use F4 → Câmera → Inverter eixo vertical → Não e aplique.
 
 Antes de instalar, leia o aviso de coleta de dados de diagnóstico.
 O painel grava dados de hardware, ajustes, desempenho e erros neste PC.
@@ -13,7 +13,7 @@ Para abrir os arquivos recebidos, clique em Meu PC → Ler resumos. A página fu
 1. Feche o jogo. Abra Dimas-Vodka.exe, leia o aviso e clique em Instalar ou atualizar.
 2. Se precisar localizar a campanha, selecione game_scarlett_master.exe na pasta Game\game da sua cópia compatível. Se mudar de pasta, use Meu PC → Localizar jogo.
 3. Se a instalação anterior for encontrada, você pode copiar os saves. A beta usa uma pasta própria. Os novos saves não são enviados à versão anterior.
-4. Na área de trabalho, abra Dimas Vodka Beta. Clique em Guia → Cidade com FG 2× → Jogar campanha. Se o botão de cidade não aparecer, escolha Usar recomendado.
+4. Na área de trabalho, abra Dimas Vodka Beta. Em Início, escolha Motor novo ou Motor antigo. Se o novo falhar, volte ao antigo. Clique em Guia → Cidade com FG 2× → Jogar campanha. Se o botão de cidade não aparecer, escolha Usar recomendado.
 5. Aguarde os shaders. Pode haver mais de uma etapa. Na tela do jogador, use Enter ou A no controle com os comandos padrão.
 6. Quando puder andar, aperte F4 ou F10. Abra AMD ou NVIDIA e selecione Geração de quadros. Depois de alguns segundos, veja os quadros reais e gerados. ANTERIOR mostra a última leitura completa com o horário. Um traço indica que falta uma medição.
 7. Para trocar um ajuste, use + ou – e clique em Aplicar. Volte ao jogo com Esc. As opções com seta circular passam a valer na próxima abertura.
@@ -24,7 +24,7 @@ Para simular o orçamento da RTX 3060 de 12 GB em uma RTX, abra Perfis → Simul
 
 No controle, Menu + View abre o painel, LB e RB trocam de aba, X aplica e B volta. Ctrl + F10 abre o menu avançado do motor.
 
-Usa uma RTX 20 ou 30? Compare Perfis → 02 Teste de qualidade com Guia → Testar RTX 2×. Em cada teste, clique em Jogar campanha. O motor tenta a geração da NVIDIA e pode usar FSR 2× se necessário. Veja o resultado em Meu PC → Última partida → Detalhes. Para escolher só DLSS ou só FSR, use Geral → NVIDIA · DLSS → Geração de quadros. Se mudar no F4, aplique e reinicie.
+Usa uma RTX 20 ou 30? Compare Perfis → 02 Teste de qualidade com Guia → Testar RTX 2×. Em cada teste, clique em Jogar campanha. O motor tenta a geração da NVIDIA e pode usar FSR 2× se necessário. Veja o resultado em Meu PC → Última partida → Detalhes. Para escolher só DLSS ou só FSR, use Ajustes → NVIDIA · DLSS → Geração de quadros. Se mudar no F4, aplique e reinicie.
 
 A geração DLSS nas RTX 20 e 30 é experimental. Em Guia → Recursos da placa → Ver opção, você pode ler sobre o componente opcional de terceiros para a campanha local. Sem ele, normalmente o modo automático usa FSR. Para desligar o componente, use Meu PC → Recursos da placa → Desativar. Na Radeon, mantenha FSR.
 
@@ -34,7 +34,7 @@ Comece com o carregamento Padrão em Perfis. Se demorar muito, teste Seletivo. A
 
 Em Meu PC → Última partida, Carga alta mostra os FPS de base nos trechos com mais chamadas de desenho. Pior trecho é a menor média de cerca de cinco segundos. O 1% low usa os quadros mais lentos e precisa da gravação dos tempos de quadro.
 
-O perfil Cidade com FG 2× prepara o FSR na RX 7600 e o DLSS na RTX 4090. O resultado depende da cena e do computador. Para comparar sem geração na RX 7600, abra Perfis → Cidade leve e clique em Jogar campanha. Com o jogo fechado, compare Cidade detalhada no mesmo percurso. Ambos começam em 1080p, com geração desativada e registro local de tempos de quadro ligado. Para comparar com geração, selecione o mesmo perfil e marque AMD FSR 2× em Geral antes de jogar. A versão da imagem FSR pode ficar em Automática.
+O perfil Cidade com FG 2× prepara o FSR na RX 7600 e o DLSS na RTX 4090. O resultado depende da cena e do computador. Para comparar sem geração na RX 7600, abra Perfis → Cidade leve e clique em Jogar campanha. Com o jogo fechado, compare Cidade detalhada no mesmo percurso. Ambos começam em 1080p, com geração desativada e registro local de tempos de quadro ligado. Para comparar com geração, selecione o mesmo perfil e marque AMD FSR 2× em Ajustes antes de jogar. A versão da imagem FSR pode ficar em Automática.
 
 Nas RTX 30 e 40, use 2× como primeira comparação. Os pedidos manuais Testar DLSS 3× e 4× são experimentais e exigem imagem DLSS. O motor respeita o limite informado pelo Streamline. Confira o pedido e a medição em Meu PC → Última partida → Detalhes. Se houver falhas, volte a 2× ou Desligada.
 

@@ -6,6 +6,10 @@ version=Path("versao.txt").read_text().strip()
 engine=Path(os.environ.get("REMASTER_ENGINE",srcroot/"motores/remaster.exe")).resolve()
 assert "Dimas Vodka 1.0.1" in subprocess.check_output([engine,"--version"],text=True)
 assert "f7ddeb45223fe888" in subprocess.check_output([engine,"shader-key"],text=True)
+novo=Path(os.environ.get("REMASTER_NOVO",srcroot/"motores/novo.exe")).resolve()
+novosrc=Path(os.environ.get("REMASTER_NOVO_ROOT",srcroot/"upstream-novo")).resolve(strict=True)
+novopaths=["crates/larp-gpu/src/heapfeed.rs","crates/larp-gpu/src/heapfeed/direct.rs","crates/larp-gpu/src/host.rs","crates/larp-gpu/src/heapfeed/free.rs","crates/larp-gpu/src/host/copysettle.rs"]
+assert "f7ddeb45223fe888" in subprocess.check_output([novo,"shader-key"],text=True)
 def git(*args): return subprocess.check_output(["git",*args],cwd=srcroot/"upstream")
 git("diff","--check")
 changes=git("diff","--binary")
@@ -34,6 +38,7 @@ with zipfile.ZipFile(temp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5) 
             payload[path.as_posix()]=path
     payload['Painel.exe']=Path('Painel.exe')
     payload['motores/remaster.exe']=engine
+    payload['motores/novo.exe']=novo
     runtime=srcroot/'runtime'
     for n in ('amd_fidelityfx_framegeneration_dx12.dll','amd_fidelityfx_loader_dx12.dll','amd_fidelityfx_upscaler_dx12.dll','LICENSE.md'):
         payload['AMD/'+n]=runtime/'fsr'/n
@@ -64,10 +69,10 @@ with zipfile.ZipFile(temp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5) 
     for name,src in payload.items():
         data=src.read_bytes()
         if name=="Campanha.ps1":assert b"G:\\" not in data
-        if name=="motores/remaster.exe":
+        if name.startswith("motores/"):
             # Normalize Cargo's absolute source directory in the unsigned distribution copy.
             # A release can be compiled from an independently verified clean checkout.
-            checkout=Path(os.environ.get("REMASTER_COMPILATION_ROOT",srcroot/"upstream")).resolve(strict=True)
+            checkout=novosrc if name.endswith("novo.exe") else Path(os.environ.get("REMASTER_COMPILATION_ROOT",srcroot/"upstream")).resolve(strict=True)
             assert (checkout/".larp-root").is_file()
             local=str((checkout/"crates/larp-core").resolve(strict=True)).encode()
             if local in data:
@@ -85,14 +90,14 @@ with zipfile.ZipFile(temp,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5) 
     z.writestr("manifesto.json",json.dumps(manifest,indent=2))
     for name in ["Instalar.ps1","Instalar ou atualizar.cmd","INSTRUCOES.txt"]:
         z.write(name)
-    for name in ["Recompilar.ps1","Painel.cs","remaster.patch","Empacotar.py","Facil.cs","Facil.ps1","Criar-Facil.ps1","indexar.py","Assinar-Versao.ps1","Compilar-Painel.ps1","Criar-Catalogo.ps1","auditar_opcoes.py","relatorio.py","teste_metricas.py","comparar_resumos.py","tests/teste_comparacao.py"]:
+    for name in ["Recompilar.ps1","Painel.cs","remaster.patch","motor-novo.patch","Empacotar.py","Facil.cs","Facil.ps1","Criar-Facil.ps1","indexar.py","Assinar-Versao.ps1","Compilar-Painel.ps1","Criar-Catalogo.ps1","auditar_opcoes.py","relatorio.py","teste_metricas.py","comparar_resumos.py","tests/teste_comparacao.py"]:
         z.write(name,"Fontes/"+name)
     for src in sorted(Path('tests').glob('*.ps1')):
         z.write(src,'Fontes/'+src.as_posix())
-    z.writestr("Fontes/ORIGEM.txt","VODKA 0.8.1 + Dimas Vodka "+version+" / "+datetime.date.today().isoformat()+"\n"+git("rev-parse","HEAD").decode()+"\nGPL-3.0-or-later. Alterações incluídas em remaster.patch e já aplicadas na pasta upstream.\nCrie motores e rode Recompilar.ps1 com Rust MSVC. Painel com .\\Compilar-Painel.ps1.\n")
-    names=git("ls-files","-z").decode().strip("\0").split("\0")+newpaths
+    z.writestr("Fontes/ORIGEM.txt","VODKA 0.8.1 + Dimas Vodka "+version+" / "+datetime.date.today().isoformat()+"\n"+git("rev-parse","HEAD").decode()+"\nGPL-3.0-or-later. Alterações incluídas em remaster.patch e motor-novo.patch e já aplicadas na pasta upstream.\nCrie motores e rode Recompilar.ps1 com Rust MSVC. Painel com .\\Compilar-Painel.ps1.\n")
+    names=git("ls-files","-z").decode().strip("\0").split("\0")+newpaths+novopaths[-2:]
     for name in names:
-        src=srcroot/"upstream"/name
+        src=(novosrc if name in novopaths else srcroot/"upstream")/name
         assert src.is_file() and not src.is_symlink(),name
         z.write(src,"Fontes/upstream/"+name)
 with zipfile.ZipFile(temp) as ziptest: assert ziptest.testzip() is None

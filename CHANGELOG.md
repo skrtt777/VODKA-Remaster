@@ -2,6 +2,15 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.3 RC • canal beta
+
+- **Motor novo** grava os dados dos objetos direto na memória da placa e divide o envio sem esperar. Na RTX 4090, em uma rota a pé e de dia, a média foi de cerca de 45 para 48 FPS e o 1% low de 30 para 37. Não atinge 60 FPS constantes.
+- **Início** permite escolher **Motor novo** ou **Motor antigo**. O antigo é o mesmo arquivo da 1.0.2. Quem usa NVIDIA começa no novo. Quem usa AMD ou Intel começa no antigo, porque o novo ainda não foi testado nessas placas. O modo seguro usa o antigo.
+- A nova tela **Início** reúne o motor, quatro perfis prontos e o resumo da próxima partida. A navegação passou para a lateral. **Geral** agora se chama **Ajustes**.
+- O resumo da partida e a previsão de FPS separam os dois motores.
+
+A ideia da gravação direta vem do projeto Larp More Better. O código daqui foi escrito para este motor e está em `motor-novo.patch`, sob GPL-3.0-or-later.
+
 ## 1.0.2 RC • canal beta
 
 - O leitor abre resumos de partidas sem identificação da placa e alerta sobre a limitação da comparação.

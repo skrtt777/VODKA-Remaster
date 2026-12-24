@@ -208,7 +208,7 @@ function Get-GraphicsSupport([string]$gpu,[string]$base=$PSScriptRoot){
         elseif($gpu -match 'RTX\s*(40|50)\d\d'){'DLSS e DLAA. Faltam componentes de geração.'}
         else{'DLSS e DLAA. A geração DLSS depende da GPU e do driver.'}
     if($multiTrial){$dlssLabel+=' Testes 3× e 4× sujeitos ao limite do driver.'}
-    $latency=if($rx){'AMD Anti-Lag 2 em Geral. Experimental. Desliga o Reflex.'}
+    $latency=if($rx){'AMD Anti-Lag 2 em Ajustes. Experimental. Desliga o Reflex.'}
         elseif($rtx){'NVIDIA Reflex em Avançado. Pesquise por Reflex.'}
         else{'Compatibilidade a confirmar pelo driver.'}
     $generation=if($autoFG){6}elseif($dlssFG -or $trial){0}elseif($fsrFG){3}else{1}
@@ -216,11 +216,11 @@ function Get-GraphicsSupport([string]$gpu,[string]$base=$PSScriptRoot){
         6 {'Em Recursos da placa, confira o componente opcional para testar DLSS-G nesta RTX. O teste tenta NVIDIA primeiro e usa FSR 2× se necessário.'}
         0 {
             if($trial){'DLSS 2× é experimental nesta RTX. Sem suporte do runtime, o jogo continua sem geração.'}
-            else{'Em Geral, experimente DLSS 2× em Geração de quadros.'}
+            else{'Em Ajustes, experimente DLSS 2× em Geração de quadros.'}
         }
         3 {
             if($dlss){'Use DLSS para a imagem e FSR 2× para gerar quadros. O atalho prepara ambos em 1080p, sem limite e sem mods.'}
-            else{'Em Geral, experimente AMD FSR 2× em Geração de quadros.'}
+            else{'Em Ajustes, experimente AMD FSR 2× em Geração de quadros.'}
         }
         1 {'Deixe a geração desligada. Confira a placa e os componentes em Recursos da placa.'}
     }

@@ -39,14 +39,24 @@ function Set-NativeModSelection($settings,[string]$base,[string]$runtimeDir,[str
 
 $script:mode=1
 $script:record=$false
-function Sync-EngineFile {
+# 0 = motor novo (gravação direta), 1 = motor antigo (o mesmo arquivo da 1.0.2).
+$engineFiles=@('motores\novo.exe','motores\remaster.exe')
+function Get-DefaultEngine([string]$gpu){
+    if($gpu -match '\bNVIDIA\b|GeForce'){return 0}
+    return 1
+}
+function Sync-EngineFile($o) {
     if($script:mode -notin 1,2,3){throw 'Selecione um perfil do Dimas Vodka.'}
-    $source=Join-Path $PSScriptRoot 'motores\remaster.exe'
-    if(!(Test-Path $source)){throw "Motor ausente: $source"}
+    $pick=if($o.EngineBuild -eq 1){1}else{0}
+    $source=Join-Path $PSScriptRoot $engineFiles[$pick]
+    if(!(Test-Path $source)){
+        if($pick -eq 0){throw 'O motor novo não está na pasta. Escolha Motor antigo em Início ou reinstale a beta.'}
+        throw "Motor ausente: $source"
+    }
     if(!(Test-Path $exe) -or (Get-FileHash $exe).Hash -ne (Get-FileHash $source).Hash){Copy-Item $source $exe -Force}
 }
-function Select-Engine {
-    Sync-EngineFile
+function Select-Engine($o) {
+    Sync-EngineFile $o
     $stamp=Get-Date -Format yyyyMMdd-HHmmss-fff
     $script:runFile="$PSScriptRoot\resultados\$stamp-modo$script:mode"
     foreach($n in 'LARP_IN_WORLD_PIPELINE_WORKERS','LARP_SUBMIT_AHEAD','REMASTER_FRAME_CSV'){
@@ -94,7 +104,7 @@ $fg=@('2x','off','keep','2x','3x','4x','2x')
 $windowModes=@('default','borderless','windowed')
 $cardMiB=@(0,6144,7168,8192,10240,12288,16384,20480)
 $streamMiB=@(0,2048,3072,4096,5120,6144)
-$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=$dlss.Count;Generation=$fg.Count;Display=3;CardBudget=$cardMiB.Count;StreamBudget=$streamMiB.Count;PadBackend=2;PadTouch=4;PadTriggers=2;PipelineMode=4;FsrVersion=3;FsrPacing=2;FsrNativeS=2}
+$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=$dlss.Count;Generation=$fg.Count;Display=3;CardBudget=$cardMiB.Count;StreamBudget=$streamMiB.Count;PadBackend=2;PadTouch=4;PadTriggers=2;PipelineMode=4;FsrVersion=3;FsrPacing=2;FsrNativeS=2;EngineBuild=2}
 $optionalSelectors=@('PipelineMode','FsrVersion','FsrPacing','FsrNativeS','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers')
 function Read-Options {
     $result=[ordered]@{Campaign=0;ConsoleModel='series-s'}
@@ -179,6 +189,7 @@ function Write-SessionMetadata($o){
         record=[bool]$script:record
         antilag=[bool]$o.AntiLag
         scenario=$script:scenario
+        motor=$(if($o.EngineBuild -eq 1){'antigo'}else{'novo'})
         pipelineMode=[int]$o.PipelineMode
         fsrPacing=[int]$o.FsrPacing
         fsrNativeS=[int]($o.FsrNativeS -eq 1 -and $o.ConsoleModel -ceq 'series-s')
@@ -220,8 +231,11 @@ function Get-LaunchSettings($o,[switch]$BeforeInstall){
     # for an in-game provider switch or automatic fallback from DLSS.
     $fsrTiming=if($o.FsrPacing -eq 1){'1'}else{'0'}
     $fsrImage=$o.Scale -in 6,7,8,9,12,13
+    $directWrites=if($o.EngineBuild -eq 1){'0'}else{'1'}
     $launch=[ordered]@{
         LARP_NO_MODS='1'
+        LARP_HEAP_DIRECT_FREE=$directWrites
+        LARP_HEAP_DIRECT_NOWAIT=$directWrites
         LARP_LAZY_PIPELINES=$(if($o.PipelineMode -in 1,2){'1'}else{'0'})
         LARP_LAZY_DRAWN_REPLAY=$(if($o.PipelineMode -eq 2){'1'}else{'0'})
         REMASTER_FSR_NATIVE_S=$(if($o.FsrNativeS -eq 1 -and $o.ConsoleModel -ceq 'series-s'){'1'}else{'0'})
@@ -320,7 +334,7 @@ function Start-Campaign($o){
     if(!$script:skipNativeMods){Test-ModPlan}
     Set-SessionDataMods $script:skipNativeMods
     Save-LocalProfile $o $settings
-    Select-Engine
+    Select-Engine $o
     Set-NativeModSelection $settings $PSScriptRoot $runner $script:runFile $script:skipNativeMods
     if($o.Campaign -eq 0){[void](Protect-Campaign $PSScriptRoot ($settings.LARP_NO_MODS -eq '0'))}
     [IO.File]::Copy("$runner\data\7952987A\settings.ini","$script:runFile.ini")

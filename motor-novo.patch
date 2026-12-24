@@ -1,0 +1,810 @@
+diff --git a/crates/larp-gpu/src/heapfeed.rs b/crates/larp-gpu/src/heapfeed.rs
+index 306c866..79566fb 100644
+--- a/crates/larp-gpu/src/heapfeed.rs
++++ b/crates/larp-gpu/src/heapfeed.rs
+@@ -62,6 +62,8 @@ use crate::staging::{Made, Piece, Staging, Want};
+ 
+ /// `LARP_HEAP_DIRECT`: write announcements in place on supported hosts.
+ mod direct;
++/// `LARP_HEAP_DIRECT_FREE`: the same card memory, written with no feed lock.
++mod free;
+ 
+ // Most announcements cover a single range. Spill only when the card's
+ // own ranges split a write into more than four pieces.
+@@ -101,7 +103,7 @@ pub(crate) fn cut(number: u64) {
+     // The heap's cut, under the feed's lock while heap-direct writes are
+     // decided there (without them the numbering alone still moves, as
+     // before, since object-direct stamps read it).
+-    let epoch = if heap {
++    let epoch = if heap && !free::on() {
+         let _feed = feed();
+         direct::cut_locked(number)
+     } else {
+@@ -111,6 +113,10 @@ pub(crate) fn cut(number: u64) {
+     // `OWNED_SENDS`), so the waits below cannot miss one in flight.
+     let obj_epoch = if obj { Some(crate::shadow::cut_objdirect_epoch()) } else { None };
+     direct::wait_written(epoch);
++    if free::on() {
++        free::settle(take);
++        free::drain();
++    }
+     if let Some(obj_epoch) = obj_epoch {
+         direct::wait_written(obj_epoch);
+     }
+@@ -2300,6 +2306,16 @@ pub(crate) fn fill(shadow: &mut Arc<Shadow>) -> bool {
+             if filled {
+                 direct::sent(std::iter::once((0, len)), 0);
+                 direct::wrote(0, end - start);
++                // Only over a mapped fill: with no copy queued, none can land
++                // over a later write. Before the heap's range is published,
++                // under the feed's lock.
++                #[cfg(feature = "diagnostics")]
++                let checking = check_on();
++                #[cfg(not(feature = "diagnostics"))]
++                let checking = false;
++                if free::wanted() && !checking {
++                    free::start(mapped as usize, start);
++                }
+             }
+             tracing::info!(
+                 mapped_fill = filled,
+@@ -2443,6 +2459,10 @@ pub fn written(address: usize, len: usize, event: Event) {
+     if stop != 0 && (address >= stop || end <= start) {
+         return;
+     }
++    if stop != 0 && free::on() {
++        written_free(address, end, start, stop);
++        return;
++    }
+     // `LARP_HEAP_DIRECT`: the feed's lock orders every mark (never the shard path).
+     if stop != 0 && written_sharded(address, end, start, stop, event) {
+         return;
+@@ -2467,6 +2487,14 @@ pub fn written(address: usize, len: usize, event: Event) {
+             return;
+         };
+         let (start, from, to) = (heap.start, at.max(heap.start), end.min(heap.end));
++        // Published while this waited for the lock: nothing may be queued now.
++        if free::on() {
++            let stop = heap.end;
++            drop(feed);
++            drop(made);
++            written_free(address, end, start, stop);
++            return;
++        }
+         // The range that wants upload memory, and where it begins.
+         let mut wanted: Option<(Want, usize)> = None;
+         if from < to {
+@@ -2545,6 +2573,28 @@ pub fn written(address: usize, len: usize, event: Event) {
+     }
+ }
+ 
++/// [`written`] with `LARP_HEAP_DIRECT_FREE`: `[address, end)` cut to the heap
++/// `[start, stop)` and to what the card does not own, copied where it lies.
++fn written_free(address: usize, end: usize, start: usize, stop: usize) {
++    let (from, to) = (address.max(start), end.min(stop));
++    if from >= to {
++        return;
++    }
++    if CARDS_OWN_ANY.load(Ordering::Acquire) {
++        let split = cards_own_mine(|own| Some(outside(from, to, intersecting_tail(from, to, own?)?)));
++        if let Some(split) = split {
++            let kept: usize = split.iter().map(|&(a, b)| b - a).sum();
++            count(REFUSED, 1);
++            count(REFUSED + 1, (to - from - kept) as u64);
++            for (a, b) in split {
++                free::put(start, a, b, take);
++            }
++            return;
++        }
++    }
++    free::put(start, from, to, take);
++}
++
+ /// The layer itself wrote title memory `[at, at + len)` on the CPU (a value
+ /// a title list writes when it has run, what a card wrote put back, a title
+ /// copy carried out in memory: `crate::watch::our_write`,
+@@ -2585,6 +2635,10 @@ pub fn cards_own(ranges: &[(usize, usize)]) {
+             return;
+         }
+     }
++    // Ranges noted while the CPU still owned them land before the card does.
++    if free::on() {
++        free::settle(take);
++    }
+     {
+         let mut shared = CARDS_OWN.write().unwrap_or_else(|e| e.into_inner());
+         if shared.as_deref().map(Vec::as_slice) == Some(joined.as_slice()) {
+@@ -3550,6 +3604,7 @@ pub(crate) fn line(frames: f64) {
+     );
+     lie_line(frames);
+     direct::line(frames);
++    free::line(frames);
+ }
+ 
+ /// How the copies of the sends since the last line lie in the card buffer
+diff --git a/crates/larp-gpu/src/heapfeed/direct.rs b/crates/larp-gpu/src/heapfeed/direct.rs
+index d2e8ae5..8b7b2d2 100644
+--- a/crates/larp-gpu/src/heapfeed/direct.rs
++++ b/crates/larp-gpu/src/heapfeed/direct.rs
+@@ -65,10 +65,10 @@ const SPAN: usize = 64 << 10;
+ /// lower P95/P99 latency on 6C/12T CPU-bound city runs. Read once.
+ pub(crate) fn wanted() -> bool {
+     static ON: OnceLock<bool> = OnceLock::new();
+-    *ON.get_or_init(|| requested(std::env::var("LARP_HEAP_DIRECT").ok().as_deref()))
++    *ON.get_or_init(|| requested(std::env::var("LARP_HEAP_DIRECT").ok().as_deref()) || super::free::wanted())
+ }
+ 
+-fn requested(value: Option<&str>) -> bool {
++pub(super) fn requested(value: Option<&str>) -> bool {
+     value.is_some_and(|v| {
+         let v = v.trim();
+         v == "1"
+diff --git a/crates/larp-gpu/src/heapfeed/free.rs b/crates/larp-gpu/src/heapfeed/free.rs
+new file mode 100644
+index 0000000..a15355b
+--- /dev/null
++++ b/crates/larp-gpu/src/heapfeed/free.rs
+@@ -0,0 +1,511 @@
++//! `LARP_HEAP_DIRECT_FREE` (off by default): announcements copied straight
++//! into the fed heap's mapped card buffer by the announcing thread, with no
++//! feed lock, no staging and no copy queue. Design from Larp More Better
++//! (GPL-3.0, `LARP_REBAR_FED_HEAP`), written anew for this feed.
++//!
++//! The console's card reads title memory itself, so a title that rewrites
++//! bytes a list in flight reads is wrong there too: unlike [`super::direct`],
++//! a write is not held back for submissions in flight.
++//!
++//! `LARP_HEAP_DIRECT_SMALL` (off by default): ranges under [`SMALL`] bytes are
++//! only noted ([`Noted`]) and copied together, when their list fills or at the
++//! next cut ([`settle`]). They are read from title memory then, never from a
++//! snapshot, so no order between noted and direct writes has to be kept.
++//!
++//! `LARP_HEAP_DIRECT_NOWAIT` (off by default): a cut does not wait for writes
++//! under way. An announcement returns with its bytes in place, and the title
++//! submits what reads them only after that; one still under way at the cut is
++//! for a later submission, as one not yet through the feed's lock is without
++//! this path. Ranges only noted ([`Noted`]) still land at the cut.
++//!
++//! Two orders are kept:
++//! - A submission's cut waits for every write that began before it ([`drain`]).
++//! - Writes of the same bytes go one at a time ([`STRIPES`]). Each reads title
++//!   memory under its stripe's lock, after the title wrote it, so the last one
++//!   through always leaves the newest bytes, whatever the threads' order.
++
++use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering::Acquire, Ordering::Relaxed, Ordering::Release, Ordering::SeqCst};
++use std::sync::{Mutex, OnceLock};
++
++const SPAN: usize = 64 << 10;
++const SLOTS: usize = 32;
++const SMALL: usize = 256;
++const NOTED: usize = 64;
++
++fn small_on() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| super::direct::requested(std::env::var("LARP_HEAP_DIRECT_SMALL").ok().as_deref()))
++}
++
++fn nowait_on() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| super::direct::requested(std::env::var("LARP_HEAP_DIRECT_NOWAIT").ok().as_deref()))
++}
++
++pub(super) fn wanted() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| super::direct::requested(std::env::var("LARP_HEAP_DIRECT_FREE").ok().as_deref()))
++}
++
++/// The card buffer as the CPU maps it; 0 while not in use.
++static BASE: AtomicUsize = AtomicUsize::new(0);
++
++pub(super) fn on() -> bool {
++    BASE.load(Acquire) != 0
++}
++
++/// The card buffer at `base` holds the heap's bytes and no copy is queued.
++pub(super) fn start(base: usize, start: usize) {
++    START.store(start, Relaxed);
++    BASE.store(base, Release);
++    tracing::info!("the fed graphics heap written in place with no feed lock (LARP_HEAP_DIRECT_FREE)");
++}
++
++/// One group of threads' writes under way, by the epoch's parity, and what
++/// they wrote since the last line: ranges, bytes, ranges under 256 bytes.
++#[repr(align(128))]
++struct Slot {
++    writing: [AtomicUsize; 2],
++    counts: [AtomicU64; 3],
++}
++
++/// Ranges announced and not yet copied, in heap addresses `[from, to)`.
++struct Noted {
++    ranges: [(usize, usize); NOTED],
++    len: usize,
++}
++
++impl Noted {
++    /// Joins only what touches or overlaps: a gap was not announced.
++    fn note(&mut self, from: usize, to: usize) {
++        if let Some(last) = self.len.checked_sub(1).map(|i| &mut self.ranges[i])
++            && from <= last.1
++            && to >= last.0
++        {
++            *last = (last.0.min(from), last.1.max(to));
++            return;
++        }
++        self.ranges[self.len] = (from, to);
++        self.len += 1;
++    }
++}
++
++#[repr(align(128))]
++struct NotedSlot(Mutex<Noted>);
++
++#[repr(align(64))]
++struct Stripe(Mutex<()>);
++
++struct Gate {
++    epoch: AtomicUsize,
++    slots: [Slot; SLOTS],
++    stripes: [Stripe; 256],
++    noted: [NotedSlot; SLOTS],
++    /// The slots with noted ranges; a bit changes under its slot's lock.
++    waiting: AtomicU32,
++}
++
++static GATE: Gate = Gate::new();
++/// Cuts that waited, and for how many microseconds.
++static WAITED: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
++/// Microseconds the cuts and card range changes spent in [`settle`].
++static SETTLED: AtomicU64 = AtomicU64::new(0);
++/// The heap's first address, for [`settle`].
++static START: AtomicUsize = AtomicUsize::new(0);
++
++fn my_slot() -> usize {
++    static NEXT: AtomicUsize = AtomicUsize::new(0);
++    thread_local!(static MINE: usize = NEXT.fetch_add(1, Relaxed) % SLOTS);
++    MINE.with(|m| *m)
++}
++
++fn drain_cpu() {
++    #[cfg(target_arch = "x86_64")]
++    // SAFETY: only orders this thread's stores.
++    unsafe {
++        std::arch::x86_64::_mm_sfence()
++    };
++    #[cfg(not(target_arch = "x86_64"))]
++    std::sync::atomic::fence(SeqCst);
++}
++
++struct Writing<'a>(&'a AtomicUsize);
++
++impl Drop for Writing<'_> {
++    fn drop(&mut self) {
++        self.0.fetch_sub(1, SeqCst);
++    }
++}
++
++impl Gate {
++    const fn new() -> Gate {
++        Gate {
++            epoch: AtomicUsize::new(0),
++            slots: [const { Slot { writing: [const { AtomicUsize::new(0) }; 2], counts: [const { AtomicU64::new(0) }; 3] } }; SLOTS],
++            stripes: [const { Stripe(Mutex::new(())) }; 256],
++            noted: [const { NotedSlot(Mutex::new(Noted { ranges: [(0, 0); NOTED], len: 0 })) }; SLOTS],
++            waiting: AtomicU32::new(0),
++        }
++    }
++
++    fn enter(&self, slot: usize) -> Writing<'_> {
++        loop {
++            let epoch = self.epoch.load(SeqCst);
++            let writing = &self.slots[slot].writing[epoch & 1];
++            writing.fetch_add(1, SeqCst);
++            let guard = Writing(writing);
++            // Counted before the cut moved the epoch on: the cut waits for it.
++            if self.epoch.load(SeqCst) == epoch {
++                return guard;
++            }
++        }
++    }
++
++    /// Heap addresses `[from, to)` of the heap at `start` into `base`.
++    fn put(&self, base: usize, start: usize, from: usize, to: usize, copy: impl Fn(usize, *mut u8, usize)) {
++        let slot = my_slot();
++        let _writing = self.enter(slot);
++        let mut at = from;
++        while at < to {
++            let stripe = (at - start) / SPAN;
++            let end = to.min(start + (stripe + 1) * SPAN);
++            let _order = self.stripes[stripe % self.stripes.len()].0.lock().unwrap_or_else(|e| e.into_inner());
++            copy(at, (base + (at - start)) as *mut u8, end - at);
++            // Write-combined bytes reach the card before the next writer's.
++            drain_cpu();
++            at = end;
++        }
++        let c = &self.slots[slot].counts;
++        c[0].fetch_add(1, Relaxed);
++        c[1].fetch_add((to - from) as u64, Relaxed);
++        c[2].fetch_add(u64::from(to - from < 256), Relaxed);
++    }
++
++    fn note(&self, base: usize, start: usize, from: usize, to: usize, copy: impl Fn(usize, *mut u8, usize)) {
++        let slot = my_slot();
++        let mut noted = self.noted[slot].0.lock().unwrap_or_else(|e| e.into_inner());
++        if noted.len == 0 {
++            self.waiting.fetch_or(1 << slot, SeqCst);
++        }
++        noted.note(from, to);
++        if noted.len == NOTED {
++            self.land(slot, &mut noted, base, start, copy);
++        }
++    }
++
++    /// Copies a slot's noted ranges, its lock held: one lock and one drain of
++    /// the write-combining buffers for each run of ranges in one stripe.
++    fn land(&self, slot: usize, noted: &mut Noted, base: usize, start: usize, copy: impl Fn(usize, *mut u8, usize)) {
++        let ranges = &mut noted.ranges[..noted.len];
++        ranges.sort_unstable();
++        let stripe_of = |at: usize| (at - start) / SPAN;
++        let mut i = 0;
++        while i < ranges.len() {
++            let (from, to) = ranges[i];
++            let stripe = stripe_of(from);
++            if stripe != stripe_of(to - 1) {
++                self.put(base, start, from, to, &copy);
++                i += 1;
++                continue;
++            }
++            let order = self.stripes[stripe % self.stripes.len()].0.lock().unwrap_or_else(|e| e.into_inner());
++            while let Some(&(from, to)) = ranges.get(i)
++                && stripe_of(from) == stripe
++                && stripe_of(to - 1) == stripe
++            {
++                copy(from, (base + (from - start)) as *mut u8, to - from);
++                i += 1;
++            }
++            drain_cpu();
++            drop(order);
++        }
++        let c = &self.slots[slot].counts;
++        c[0].fetch_add(noted.len as u64, Relaxed);
++        c[1].fetch_add(noted.ranges[..noted.len].iter().map(|r| (r.1 - r.0) as u64).sum(), Relaxed);
++        c[2].fetch_add(noted.len as u64, Relaxed);
++        noted.len = 0;
++        // Last: a cut that finds the bit clear finds the bytes in place.
++        self.waiting.fetch_and(!(1 << slot), SeqCst);
++    }
++
++    /// Copies everything noted before the call.
++    fn settle(&self, base: usize, start: usize, copy: impl Fn(usize, *mut u8, usize)) {
++        let mut waiting = self.waiting.load(SeqCst);
++        while waiting != 0 {
++            let slot = waiting.trailing_zeros() as usize;
++            waiting &= waiting - 1;
++            let mut noted = self.noted[slot].0.lock().unwrap_or_else(|e| e.into_inner());
++            if noted.len != 0 {
++                self.land(slot, &mut noted, base, start, &copy);
++            }
++        }
++    }
++
++    /// Waits for every write entered before the call. One caller at a time.
++    /// Whether it had to wait.
++    fn drain(&self) -> bool {
++        let old = self.epoch.fetch_add(1, SeqCst) & 1;
++        let busy = || self.slots.iter().any(|s| s.writing[old].load(SeqCst) != 0);
++        if !busy() {
++            return false;
++        }
++        let mut turns = 0u32;
++        while busy() {
++            turns = turns.saturating_add(1);
++            match turns {
++                0..=256 => std::hint::spin_loop(),
++                257..=4096 => std::thread::yield_now(),
++                // A writer of lower priority must get to run.
++                _ => std::thread::sleep(std::time::Duration::from_millis(1)),
++            }
++        }
++        true
++    }
++}
++
++pub(super) fn put(start: usize, from: usize, to: usize, copy: impl Fn(usize, *mut u8, usize)) {
++    let base = BASE.load(Acquire);
++    if small_on() && to - from < SMALL {
++        GATE.note(base, start, from, to, copy);
++    } else {
++        GATE.put(base, start, from, to, copy);
++    }
++}
++
++/// Before a cut's [`drain`], and before the card takes ranges of its own.
++pub(super) fn settle(copy: impl Fn(usize, *mut u8, usize)) {
++    if small_on() {
++        let since = std::time::Instant::now();
++        GATE.settle(BASE.load(Acquire), START.load(Relaxed), copy);
++        SETTLED.fetch_add(since.elapsed().as_micros() as u64, Relaxed);
++    }
++}
++
++/// `Host::submit`, under the submission lock, at the cut.
++pub(super) fn drain() {
++    if nowait_on() {
++        return;
++    }
++    let since = std::time::Instant::now();
++    if GATE.drain() {
++        let us = since.elapsed().as_micros() as u64;
++        WAITED[0].fetch_add(1, Relaxed);
++        WAITED[1].fetch_add(us, Relaxed);
++        crate::host::note_hitch_us(crate::host::HITCH_HEAPFEED, us);
++    }
++}
++
++pub(super) fn line(frames: f64) {
++    if !on() {
++        return;
++    }
++    let mut c = [0u64; 3];
++    for slot in &GATE.slots {
++        for (sum, n) in c.iter_mut().zip(&slot.counts) {
++            *sum += n.swap(0, Relaxed);
++        }
++    }
++    let settled = SETTLED.swap(0, Relaxed) as f64 / frames;
++    let joined = small_on();
++    let nowait = nowait_on();
++    let [cuts, us] = [0, 1].map(|i| WAITED[i].swap(0, Relaxed) as f64 / frames);
++    tracing::info!(
++        "heap free per frame: {:.0} ranges ({:.2} MB), {:.0} under 256 bytes; {cuts:.2} cuts waited {us:.0} us; joined {joined}, settled in {settled:.0} us; nowait {nowait}",
++        c[0] as f64 / frames,
++        c[1] as f64 / 1e6 / frames,
++        c[2] as f64 / frames,
++    );
++}
++
++#[cfg(test)]
++mod tests {
++    use super::{Gate, SPAN};
++    use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering::SeqCst};
++
++    fn plain(src: usize, dst: *mut u8, len: usize) {
++        for i in 0..len {
++            // SAFETY: the tests' buffers, shared as atomics.
++            unsafe { (*(dst.add(i) as *const AtomicU8)).store((*((src + i) as *const AtomicU8)).load(SeqCst), SeqCst) };
++        }
++    }
++
++    #[test]
++    fn heap_free_writes_only_the_range_across_stripes() {
++        let gate = Gate::new();
++        let src: Vec<u8> = (0..3 * SPAN).map(|i| (i % 251) as u8 + 1).collect();
++        let mut dst = vec![0u8; src.len()];
++        let (start, from, to) = (src.as_ptr() as usize, SPAN - 7, 2 * SPAN + 9);
++        gate.put(dst.as_mut_ptr() as usize, start, start + from, start + to, plain);
++        assert_eq!(dst[from..to], src[from..to]);
++        assert!(dst[..from].iter().chain(&dst[to..]).all(|&b| b == 0));
++        assert!(!gate.drain());
++    }
++
++    #[test]
++    fn heap_free_cut_waits_for_a_write_begun_before_it_but_not_for_a_later_one() {
++        let gate = Gate::new();
++        let (entered, release, cut) = (AtomicBool::new(false), AtomicBool::new(false), AtomicBool::new(false));
++        std::thread::scope(|s| {
++            s.spawn(|| {
++                let _w = gate.enter(0);
++                entered.store(true, SeqCst);
++                while !release.load(SeqCst) {
++                    std::thread::yield_now();
++                }
++                assert!(!cut.load(SeqCst));
++            });
++            while !entered.load(SeqCst) {
++                std::thread::yield_now();
++            }
++            let before = gate.epoch.load(SeqCst);
++            s.spawn(|| {
++                // The write may end between the epoch and the first look.
++                gate.drain();
++                cut.store(true, SeqCst);
++            });
++            while gate.epoch.load(SeqCst) == before {
++                std::thread::yield_now();
++            }
++            let later = gate.enter(1);
++            release.store(true, SeqCst);
++            while !cut.load(SeqCst) {
++                std::thread::yield_now();
++            }
++            drop(later);
++        });
++    }
++
++    #[test]
++    fn heap_free_noted_ranges_land_at_the_cut_with_the_newest_bytes_and_no_gap() {
++        let gate = Gate::new();
++        let mut src = vec![1u8; 2 * SPAN];
++        let mut dst = vec![0u8; src.len()];
++        let (start, base) = (src.as_ptr() as usize, dst.as_mut_ptr() as usize);
++        // Touching, apart by one byte, and across two stripes.
++        for (from, to) in [(10, 20), (20, 30), (31, 40), (SPAN - 4, SPAN + 4)] {
++            gate.note(base, start, start + from, start + to, plain);
++        }
++        assert!(dst.iter().all(|&b| b == 0));
++        src[15] = 9;
++        gate.settle(base, start, plain);
++        assert_eq!((dst[9], dst[10], dst[15], dst[29], dst[30], dst[31], dst[40]), (0, 1, 9, 1, 0, 1, 0));
++        assert!(dst[SPAN - 4..SPAN + 4].iter().all(|&b| b == 1));
++        assert_eq!(dst.iter().filter(|&&b| b != 0).count(), 20 + 9 + 8);
++        assert_eq!(gate.waiting.load(SeqCst), 0);
++    }
++
++    #[test]
++    fn heap_free_a_full_list_lands_on_its_own() {
++        let gate = Gate::new();
++        let src = vec![1u8; SPAN];
++        let mut dst = vec![0u8; SPAN];
++        let (start, base) = (src.as_ptr() as usize, dst.as_mut_ptr() as usize);
++        for i in 0..super::NOTED {
++            gate.note(base, start, start + i * 8, start + i * 8 + 4, plain);
++        }
++        assert_eq!(dst.iter().filter(|&&b| b == 1).count(), super::NOTED * 4);
++        assert_eq!(gate.waiting.load(SeqCst), 0);
++    }
++
++    /// Noted and direct announcements of the same bytes from many threads.
++    #[test]
++    fn heap_free_noted_and_direct_writes_keep_what_was_announced_before_a_cut() {
++        let gate = Gate::new();
++        let title: Vec<AtomicU8> = (0..256).map(|_| AtomicU8::new(0)).collect();
++        let card: Vec<AtomicU8> = (0..256).map(|_| AtomicU8::new(0)).collect();
++        let (start, base) = (title.as_ptr() as usize, card.as_ptr() as usize);
++        let done = AtomicUsize::new(0);
++        let said: Vec<AtomicU8> = (0..4).map(|_| AtomicU8::new(0)).collect();
++        std::thread::scope(|s| {
++            for t in 0..4usize {
++                let (gate, title, said, done) = (&gate, &title, &said, &done);
++                s.spawn(move || {
++                    for round in 1..=200u8 {
++                        title[t * 8].store(round, SeqCst);
++                        if (round as usize + t) % 3 == 0 {
++                            gate.put(base, start, start, start + 64, plain);
++                        } else {
++                            gate.note(base, start, start + t * 8, start + t * 8 + 1, plain);
++                        }
++                        said[t].store(round, SeqCst);
++                    }
++                    done.fetch_add(1, SeqCst);
++                });
++            }
++            while done.load(SeqCst) < 4 {
++                let before: Vec<u8> = said.iter().map(|b| b.load(SeqCst)).collect();
++                gate.settle(base, start, plain);
++                gate.drain();
++                for (t, &b) in before.iter().enumerate() {
++                    assert!(card[t * 8].load(SeqCst) >= b);
++                }
++            }
++        });
++        gate.settle(base, start, plain);
++        for t in 0..4 {
++            assert_eq!(card[t * 8].load(SeqCst), 200);
++        }
++    }
++
++    /// Without a cut's wait: what a thread announced before it handed work on
++    /// is in place for whoever takes the work.
++    #[test]
++    fn heap_free_an_announcement_that_returned_is_in_place_without_a_drain() {
++        let gate = Gate::new();
++        let title: Vec<AtomicU8> = (0..SPAN + 64).map(|_| AtomicU8::new(0)).collect();
++        let card: Vec<AtomicU8> = (0..SPAN + 64).map(|_| AtomicU8::new(0)).collect();
++        let (start, base) = (title.as_ptr() as usize, card.as_ptr() as usize);
++        let handed = AtomicU8::new(0);
++        std::thread::scope(|s| {
++            s.spawn(|| {
++                for round in 1..=200u8 {
++                    for b in &title[SPAN - 32..SPAN + 32] {
++                        b.store(round, SeqCst);
++                    }
++                    gate.put(base, start, start + SPAN - 32, start + SPAN + 32, plain);
++                    handed.store(round, SeqCst);
++                }
++            });
++            while handed.load(SeqCst) < 200 {
++                let round = handed.load(SeqCst);
++                assert!(card[SPAN - 32..SPAN + 32].iter().all(|b| b.load(SeqCst) >= round));
++            }
++        });
++    }
++
++    /// Each thread writes title memory and then announces it; at a cut the
++    /// card holds at least what was announced before, and at the end all of it.
++    #[test]
++    fn heap_free_overlapping_announcements_leave_the_newest_bytes() {
++        let gate = Gate::new();
++        let title: Vec<AtomicU8> = (0..256).map(|_| AtomicU8::new(0)).collect();
++        let card: Vec<AtomicU8> = (0..256).map(|_| AtomicU8::new(0)).collect();
++        let (start, base) = (title.as_ptr() as usize, card.as_ptr() as usize);
++        let done = AtomicUsize::new(0);
++        let said: Vec<AtomicU8> = (0..4).map(|_| AtomicU8::new(0)).collect();
++        std::thread::scope(|s| {
++            for t in 0..4usize {
++                let (gate, title, said, done) = (&gate, &title, &said, &done);
++                s.spawn(move || {
++                    for round in 1..=200u8 {
++                        title[t * 8].store(round, SeqCst);
++                        // Every announcement covers every thread's byte.
++                        gate.put(base, start, start, start + 64, plain);
++                        said[t].store(round, SeqCst);
++                    }
++                    done.fetch_add(1, SeqCst);
++                });
++            }
++            while done.load(SeqCst) < 4 {
++                let before: Vec<u8> = said.iter().map(|b| b.load(SeqCst)).collect();
++                gate.drain();
++                for (t, &b) in before.iter().enumerate() {
++                    assert!(card[t * 8].load(SeqCst) >= b);
++                }
++            }
++        });
++        for t in 0..4 {
++            assert_eq!(card[t * 8].load(SeqCst), 200);
++        }
++    }
++}
+diff --git a/crates/larp-gpu/src/host.rs b/crates/larp-gpu/src/host.rs
+index b632a1f..4c409b2 100644
+--- a/crates/larp-gpu/src/host.rs
++++ b/crates/larp-gpu/src/host.rs
+@@ -25,6 +25,7 @@ use crate::heapfeed::heap_scatter_enabled as heap_scatter_on;
+ use crate::hostmem::Pool;
+ 
+ mod cardwait;
++mod copysettle;
+ mod sweepfree;
+ pub(crate) mod sendprep;
+ 
+@@ -11076,6 +11077,29 @@ impl Host {
+         }
+     }
+ 
++    /// Ahead of [`Host::behind_copies`]: while graphics still has work ahead
++    /// (`sent` is the last value its fence was sent), the CPU sees the copy
++    /// fence through, so no wait between the queues is needed. Gives up at the
++    /// budget or when the queue runs low. Skips no order: `behind_copies`
++    /// asks the fence again and waits as always if it has not arrived.
++    fn settle_copies(&self, queue: usize, sent: u64) {
++        let budget = copysettle::budget();
++        if budget.is_zero() || queue != crate::queues::GRAPHICS {
++            return;
++        }
++        self.signal_copies();
++        let value = self.copy_sent.load(Ordering::Acquire);
++        if value <= self.copy_waited.lock().unwrap_or_else(|e| e.into_inner())[queue] {
++            return;
++        }
++        // SAFETY: plain queries of our own fences.
++        let copied = || unsafe { self.copy_fence.GetCompletedValue() } >= value;
++        let ahead = || sent.saturating_sub(unsafe { self.fences[queue].GetCompletedValue() });
++        let start = std::time::Instant::now();
++        let end = copysettle::settle(copied, ahead, || start.elapsed() >= budget);
++        copysettle::note(end, start.elapsed());
++    }
++
+     /// Host queue `queue` runs nothing sent to it from here on before the
+     /// copy queue has run everything sent to it so far ([`Host::copy_send`]):
+     /// the copy queue's fence signalled behind what it was sent since its
+@@ -14305,6 +14329,7 @@ impl Host {
+                 // staging arenas to `this_submission`'s completion on `queue`.
+                 // Skipping this wait on `own` lets a 0.05 ms Present finish and
+                 // reset/free copy-queue allocators & buffers mid-DMA (0x887A0006).
++                self.settle_copies(queue, submitted[queue]);
+                 self.behind_copies(queue);
+                 debug_assert!(runs.iter().all(|l| !matches!(*l.close_state(), closing::State::Closing(_))));
+                 self.send_groups(&mut submitted, queue, &lists, &ends)
+diff --git a/crates/larp-gpu/src/host/copysettle.rs b/crates/larp-gpu/src/host/copysettle.rs
+new file mode 100644
+index 0000000..ec8a19d
+--- /dev/null
++++ b/crates/larp-gpu/src/host/copysettle.rs
+@@ -0,0 +1,96 @@
++//! `LARP_COPY_SETTLE_US` (off by default): see `Host::settle_copies`.
++use std::sync::OnceLock;
++use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
++use std::time::Duration;
++
++/// Submissions the graphics queue must still have ahead for the CPU to wait.
++const AHEAD: u64 = 2;
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(super) enum End {
++    /// The copies had run already.
++    Ready,
++    /// They finished while the CPU looked.
++    Settled,
++    /// The graphics queue was, or became, short of work.
++    Short,
++    /// The budget ran out.
++    Late,
++}
++
++pub(super) fn budget() -> Duration {
++    static US: OnceLock<u64> = OnceLock::new();
++    Duration::from_micros(*US.get_or_init(|| parse(std::env::var("LARP_COPY_SETTLE_US").ok().as_deref())))
++}
++
++fn parse(value: Option<&str>) -> u64 {
++    value.and_then(|v| v.trim().parse::<u64>().ok()).unwrap_or(0).min(1000)
++}
++
++pub(super) fn settle(copied: impl Fn() -> bool, ahead: impl Fn() -> u64, over: impl Fn() -> bool) -> End {
++    if copied() {
++        return End::Ready;
++    }
++    loop {
++        if ahead() < AHEAD {
++            return End::Short;
++        }
++        if over() {
++            return End::Late;
++        }
++        for _ in 0..32 {
++            std::hint::spin_loop();
++        }
++        if copied() {
++            return End::Settled;
++        }
++    }
++}
++
++static ENDS: [AtomicU64; 4] = [const { AtomicU64::new(0) }; 4];
++static SPUN_NS: AtomicU64 = AtomicU64::new(0);
++
++pub(super) fn note(end: End, spun: Duration) {
++    SPUN_NS.fetch_add(spun.as_nanos() as u64, Relaxed);
++    ENDS[end as usize].fetch_add(1, Relaxed);
++    let counts = [0, 1, 2, 3].map(|i| ENDS[i].load(Relaxed));
++    if counts.iter().sum::<u64>() >= 2000 {
++        for (cell, n) in ENDS.iter().zip(counts) {
++            cell.fetch_sub(n, Relaxed);
++        }
++        let us = SPUN_NS.swap(0, Relaxed) / 1000;
++        tracing::info!(ready = counts[0], settled = counts[1], short = counts[2], late = counts[3], spun_us = us,
++            "copy settle: submissions by how the copies ahead of them ended");
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use std::cell::Cell;
++
++    #[test]
++    fn copy_settle_ends() {
++        // Already copied: neither the queue nor the clock is asked.
++        assert_eq!(settle(|| true, || panic!(), || panic!()), End::Ready);
++        // A queue short of work never holds the CPU.
++        assert_eq!(settle(|| false, || AHEAD - 1, || panic!()), End::Short);
++        assert_eq!(settle(|| false, || AHEAD, || true), End::Late);
++        let asked = Cell::new(0);
++        assert_eq!(settle(|| { asked.set(asked.get() + 1); asked.get() > 3 }, || AHEAD, || false), End::Settled);
++        assert_eq!(asked.get(), 4);
++        // The queue runs low while the CPU looks.
++        let left = Cell::new(4);
++        assert_eq!(settle(|| false, || { left.set(left.get() - 1); left.get() }, || false), End::Short);
++    }
++
++    #[test]
++    fn copy_settle_budget() {
++        assert_eq!(parse(None), 0);
++        assert_eq!(parse(Some("0")), 0);
++        assert_eq!(parse(Some("x")), 0);
++        assert_eq!(parse(Some("-5")), 0);
++        assert_eq!(parse(Some(" 250 ")), 250);
++        assert_eq!(parse(Some("99999")), 1000);
++    }
++}
