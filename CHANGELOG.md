@@ -2,6 +2,15 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.13 RC • canal beta
+
+- **Servidor da cidade.** Em **GTA6 RP → Jogar com amigos**, um PC abre o servidor e guarda nome, emprego, dinheiro, mochila, contas e lugar de cada jogador em um banco de dados, com cópias automáticas. O código é sempre o mesmo e a pasta pode ficar em outro disco.
+- **Um personagem para cada jogador.** São 16 para escolher, e cada um aparece igual na tela de todos. Se dois escolherem o mesmo, quem entrou depois recebe o próximo livre.
+- **F5 com nomes para todos.** Os amigos recebem do dono os nomes de carros, pessoas e objetos.
+- Corrigido: apagar pelo F5 o carro em que você estava fazia o carro voltar para a rua.
+- Todos precisam atualizar: a 1.0.12 não entra em um servidor da 1.0.13.
+- Carros, trânsito, hora, clima e missões ainda são de cada PC. Testado com jogadores simulados em um PC; falta o teste entre casas.
+
 ## 1.0.12 RC • canal beta
 
 - **Jogar com amigos, primeira versão.** Em **GTA6 RP → Jogar com amigos**, um cria a sala e manda o código; os outros colam e entram. Cabem 4 pessoas.

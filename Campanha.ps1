@@ -360,6 +360,7 @@ function Start-Campaign($o){
     Close-RpProgress $PSScriptRoot
     Remove-RpRuntime $PSScriptRoot
     $roleplay=$o.EngineBuild -eq 2
+    Set-RpCity $PSScriptRoot ($roleplay -and [bool](Get-MpRoom $PSScriptRoot))
     $settings=Get-LaunchSettings $o -BeforeInstall
     if($settings.LARP_IN_WORLD_PIPELINE_WORKERS -eq 'auto'){$settings.Remove('LARP_IN_WORLD_PIPELINE_WORKERS')}
 

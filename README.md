@@ -1,6 +1,6 @@
-# Dimas Vodka 1.0.12 RC
+# Dimas Vodka 1.0.13 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.12-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.13-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e o painel, baixe o EXE acima e execute. Ele atualiza a mesma pasta e preserva seus saves e ajustes.
 
@@ -50,13 +50,17 @@ O RP tem save próprio. Na primeira vez ele copia a sua campanha; depois, um mod
 
 O RP usa o [VISE 0.9.10](Pacotes/rp/licencas/VISE.txt), sob licença MIT.
 
-#### Jogar com amigos (primeira versão)
+#### Jogar com amigos (experimental)
 
-1. Um abre **GTA6 RP → Jogar com amigos**, clica em **Criar sala** e manda o código.
-2. Os outros colam o código e clicam em **Entrar**. Cabem 4 pessoas, todas na 1.0.12.
-3. Cada um clica em **Estou pronto**. O jogo abre em todos quando o último confirmar.
+Um PC guarda a cidade, como em um servidor de RP, e os outros entram nela.
 
-Vocês se veem a pé, com nome e marca no mapa. Carros, roupas e missões ainda não são compartilhados. Save e dinheiro continuam só seus.
+1. Um abre **GTA6 RP → Jogar com amigos**, clica em **Abrir meu servidor** e manda o código. O código é sempre o mesmo.
+2. Os outros colam o código e clicam em **Entrar**. Cabem 4 pessoas, todas na 1.0.13.
+3. Cada um escolhe o personagem e clica em **Estou pronto**. O jogo abre em todos quando o último confirmar.
+
+Cada jogador aparece com o mesmo personagem na tela de todos. O servidor guarda nome, emprego, dinheiro, mochila, contas e lugar de cada um em um banco de dados no PC do dono, com cópias automáticas. Em **Mudar pasta**, dá para usar outro disco. O RP de jogar sozinho não muda.
+
+Vocês se veem a pé. Carros, trânsito, hora, clima e missões ainda são de cada PC. O dono precisa estar com o servidor aberto.
 
 Mande o código só para quem você confia. Os PCs falam direto entre si, com cifra, e quem entra pode ver o seu endereço de internet. Para se acharem, usam ntfy.sh, Cloudflare e Google, que veem esse endereço, mas não o código nem a conversa. Se a internet de um dos lados bloquear a ligação direta, o painel avisa.
 

@@ -16,6 +16,7 @@ try{
         Close-RpProgress $PSScriptRoot
         Remove-RpRuntime $PSScriptRoot
         [void](Backup-RpProgress $PSScriptRoot)
+        Set-RpCity $PSScriptRoot $false
         Set-MpReady $PSScriptRoot 0
     }finally{$gate.Dispose()}
 }catch{

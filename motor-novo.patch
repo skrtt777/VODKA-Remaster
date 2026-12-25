@@ -5261,10 +5261,10 @@ index 4bbc8d1..8ab2be0 100644
      std::fs::remove_file(s.path).unwrap();
 diff --git a/crates/larp-hle/src/spawner.rs b/crates/larp-hle/src/spawner.rs
 new file mode 100644
-index 0000000..8d1f791
+index 0000000..aac6f59
 --- /dev/null
 +++ b/crates/larp-hle/src/spawner.rs
-@@ -0,0 +1,1394 @@
+@@ -0,0 +1,1403 @@
 +//! The local dev kit's panel (`LARP_DEVKIT=1`, F5): every model the title
 +//! knows, by kind, with its ids, and what can be done with one. The keys come
 +//! from the input poll ([`input`]); the title's functions are only called by
@@ -5296,6 +5296,9 @@ index 0000000..8d1f791
 +const FEMALE: u32 = 0x5dd8_5727;
 +/// The looks of each person or animal.
 +const LOOKS: usize = 0x078a_9640;
++/// What `DELETE_VEHICLE` calls on the entity: lets go of it, then deletes it.
++const LET_GO: usize = 0x00b8_2db0;
++const ERASE: usize = 0x009e_a7e0;
 +/// The player, and an entity by its handle.
 +const PLAYER: usize = 0x0ab5_6e38;
 +const ENTITY: usize = 0x04dd_0bd0;
@@ -6522,10 +6525,16 @@ index 0000000..8d1f791
 +    // SAFETY: by the contract, for every call here.
 +    unsafe {
 +        let Some(e) = entity(base, made.handle) else { return };
++        if let Maker::Vehicle = made.maker {
++            // As the title's own `DELETE_VEHICLE`: who is inside is left on
++            // foot. Sent under the map it came back with its driver.
++            call(base + LET_GO, [e as u64, 0, 0, 0, 0, 0]);
++            call(base + ERASE, [e as u64, 0, 0, 0, 0, 0]);
++            return;
++        }
 +        let ([x, y, z], forward) = place_of(e);
 +        let to = match made.maker {
-+            Maker::Vehicle => [x, y, -400.0],
-+            Maker::Person => [x + 1500.0, y, z + 300.0],
++            Maker::Vehicle | Maker::Person => [x + 1500.0, y, z + 300.0],
 +            Maker::Object => {
 +                let owner = (e + OWNER) as *mut u8;
 +                owner.write((owner.read() & !0b1110) | TEMPORARY);

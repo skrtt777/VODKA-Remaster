@@ -60,15 +60,23 @@ function Test-RpSave([string]$folder){
     }
     return $found
 }
-function Get-RpFolders([string]$base){
+# No servidor, o progresso fica em pastas próprias: o RP de jogar sozinho não muda.
+function Test-RpCity([string]$base){return [IO.File]::Exists("$base\RP\no-servidor.txt")}
+function Set-RpCity([string]$base,[bool]$on){
+    $f=Get-LocalPath $base 'RP/no-servidor.txt'
+    if($on){[void][IO.Directory]::CreateDirectory("$base\RP");Write-LocalText $f '1'}elseif([IO.File]::Exists($f)){[IO.File]::Delete($f)}
+}
+function Get-RpFolders([string]$base,[bool]$city=(Test-RpCity $base)){
+    $g=if($city){'Campanha-servidor'}else{'Campanha-alternativa'}
+    $d=if($city){'RP/servidor-local'}else{'RP'}
     return @{
-        game=(Get-LocalPath $base 'Campanha-alternativa')
-        title=(Get-LocalPath $base 'Campanha-alternativa/7952987A')
-        saves=(Get-LocalPath $base 'Campanha-alternativa/7952987A/saves')
-        data=(Get-LocalPath $base 'RP/dados')
-        copies=(Get-LocalPath $base 'RP/copias')
+        game=(Get-LocalPath $base $g)
+        title=(Get-LocalPath $base "$g/7952987A")
+        saves=(Get-LocalPath $base "$g/7952987A/saves")
+        data=(Get-LocalPath $base "$d/dados")
+        copies=(Get-LocalPath $base "$d/copias")
         extras=(Get-LocalPath $base 'RP/extras')
-        session=(Get-LocalPath $base 'RP/sessao.txt')
+        session=(Get-LocalPath $base "$d/sessao.txt")
     }
 }
 function Get-RpCopies([string]$base){
@@ -119,7 +127,10 @@ function Open-RpProgress([string]$base){
     $live=Get-LocalPath $base 'runtime/data/7952987A'
     if(![IO.Directory]::Exists($p.saves)){
         if([IO.Directory]::Exists("$live\storage") -and ![IO.Directory]::Exists("$($p.title)\storage")){Copy-RpFolder "$live\storage" "$($p.title)\storage"}
-        if([IO.Directory]::Exists("$live\saves")){Copy-RpFolder "$live\saves" $p.saves}else{[void][IO.Directory]::CreateDirectory($p.saves)}
+        # O save do servidor nasce do RP, se houver um bom; senão, da campanha.
+        $solo=(Get-RpFolders $base $false).saves
+        if((Test-RpCity $base) -and (Test-RpSave $solo)){Copy-RpFolder $solo $p.saves}
+        elseif([IO.Directory]::Exists("$live\saves")){Copy-RpFolder "$live\saves" $p.saves}else{[void][IO.Directory]::CreateDirectory($p.saves)}
     }elseif(@(Get-RpCopies $base).Count -and !(Test-RpSave $p.saves)){
         $good=@(Get-RpCopies $base|Where-Object{Test-RpSave "$($_.FullName)\saves"})[0]
         if(!$good){throw 'O save do RP está com defeito e não há cópia boa. Nada foi trocado.'}
@@ -214,7 +225,7 @@ function Get-RpEnvironment([string]$base){
         if([IO.File]::Exists("$car\luzes-uno.bin")){$set.LARP_CAR_LIGHTS="$car\luzes-uno.bin"}
     }
     $room=Get-MpRoom $base
-    if($room){$set.DIMAS_MP="$(if($room.mode -eq 'criar'){'criar 47660'}else{'entrar 47661'}) $($room.name)"}
+    if($room){$set.DIMAS_MP="entrar $(if($room.mode -eq 'criar'){47660}else{47661}) $(Get-MpLook $base) $($room.name)"}
     return $set
 }
 # O que a janela do RP mostra antes de jogar.
@@ -237,6 +248,57 @@ function Get-RpStatus([string]$base){
     return [pscustomobject]$s
 }
 
+# Personagens do servidor, na mesma ordem de dimas_mp.luau.
+$mpLooks=@(
+    'Grandão de camiseta preta',
+    'Xerife de farda verde',
+    'Moça de blusa amarela',
+    'Policial de farda preta',
+    'Executiva de branco',
+    'Roqueiro de colete jeans',
+    'Senhor de camisa listrada',
+    'Moça de regata branca',
+    'Garota de cabelo azul',
+    'Rapaz de jaqueta jeans',
+    'Corredor de moletom camuflado',
+    'Rapaz de camisa laranja',
+    'Empresário de paletó azul',
+    'Enfermeira de azul',
+    'DJ de camisa preta',
+    'Atleta de top azul'
+)
+function Get-MpLook([string]$base){
+    $n=-1
+    try{$n=[int][IO.File]::ReadAllText("$base\RP\personagem.txt").Trim()}catch{}
+    # Na primeira vez sorteia, para os amigos não começarem iguais.
+    if($n -lt 0 -or $n -ge $mpLooks.Count){$n=Get-Random -Maximum $mpLooks.Count;try{Set-MpLook $base $n}catch{}}
+    return $n
+}
+function Set-MpLook([string]$base,[int]$n){[void][IO.Directory]::CreateDirectory("$base\RP");Write-LocalText (Get-LocalPath $base 'RP/personagem.txt') ([string]$n)}
+# Pasta do banco de dados. Só existe no PC de quem é o servidor.
+function Get-MpServer([string]$base){
+    try{$f=[IO.File]::ReadAllText("$base\RP\servidor.txt").Trim();if([IO.Path]::IsPathRooted($f)){return $f}}catch{}
+    return (Get-LocalPath $base 'RP/servidor')
+}
+# Leva o banco junto. O antigo fica onde está.
+function Set-MpServer([string]$base,[string]$to){
+    if(Get-MpRoom $base){throw 'Feche o servidor antes de mudar a pasta.'}
+    $to=[IO.Path]::GetFullPath($to).TrimEnd('\')
+    if($to.Length -le 2){throw 'Escolha uma pasta, não o disco inteiro.'}
+    $from=Get-MpServer $base
+    if($to -eq $from){return}
+    [void][IO.Directory]::CreateDirectory($to)
+    if(![IO.File]::Exists("$to\cidade.db")){
+        foreach($n in 'cidade.db-wal','cidade.db'){if([IO.File]::Exists("$from\$n")){[IO.File]::Copy("$from\$n","$to\$n",$true)}}
+    }
+    Write-LocalText (Get-LocalPath $base 'RP/servidor.txt') $to
+}
+# Outro código: quem só tem o antigo não entra mais. Os personagens continuam.
+function Reset-MpCode([string]$base){
+    Stop-MpRoom $base
+    $out=& (Copy-MpExe $base) trocar-codigo --banco (Get-MpServer $base)|Out-String
+    if($out -notmatch '^codigo '){throw "Não consegui trocar o código. $($out.Trim())"}
+}
 # Sala para jogar com amigos. dimas-sala.exe leva os pacotes cifrados; o jogo só conversa com este PC.
 $mpExe='Pacotes/rp/dimas-sala.exe'
 # Quadro de avisos e STUN públicos: só veem o endereço de internet e texto cifrado.
@@ -256,22 +318,39 @@ function Get-MpRoom([string]$base){
         return [pscustomobject]@{id=$p.Id;mode=$r.mode;name=(ConvertTo-MpName $r.name)}
     }catch{}
 }
-function Start-MpRoom([string]$base,[string]$mode,[string]$name,[string]$code=''){
-    if($mode -notin 'criar','entrar'){throw 'Escolha criar ou entrar.'}
-    if($mode -eq 'entrar' -and !(Test-MpCode $code)){throw 'Confira o código. Ele tem 16 letras e números, como ABCD-EFGH-JKLM-NPQR.'}
+# Roda de uma cópia, para uma sala aberta não travar a atualização do pacote.
+function Copy-MpExe([string]$base){
     $exe=Get-LocalPath $base $mpExe
     $sum=Get-LocalPath $base 'Pacotes/rp/dimas-sala.sha256'
     if(![IO.File]::Exists($exe) -or ![IO.File]::Exists($sum) -or (Get-LocalHash $exe) -ne [IO.File]::ReadAllText($sum).Trim()){throw 'Falta a peça de jogar com amigos. Reinstale a beta.'}
-    Stop-MpRoom $base
     [void][IO.Directory]::CreateDirectory("$base\RP")
-    # Roda de uma cópia, para uma sala aberta não travar a atualização do pacote.
     $run=Get-LocalPath $base 'RP/dimas-sala.exe'
     if((Get-LocalHash $run) -ne (Get-LocalHash $exe)){[IO.File]::Copy($exe,$run,$true)}
+    return $run
+}
+function Start-MpRoom([string]$base,[string]$mode,[string]$name,[string]$code=''){
+    if($mode -notin 'criar','entrar'){throw 'Escolha criar ou entrar.'}
+    if($mode -eq 'entrar' -and !(Test-MpCode $code)){throw 'Confira o código. Ele tem 16 letras e números, como ABCD-EFGH-JKLM-NPQR.'}
+    Stop-MpRoom $base
+    $run=Copy-MpExe $base
     $name=ConvertTo-MpName $name
     Write-LocalText (Get-LocalPath $base 'RP/sala-pedido.txt') "0 $name"
-    $list=@($mode);if($mode -eq 'entrar'){$list+=($code -replace '[\s-]','').ToUpperInvariant()}
+    $list=@($mode);if($mode -eq 'entrar'){$list+=($code -replace '[\s-]','').ToUpperInvariant()}else{$list+='--banco',"`"$(Get-MpServer $base)`""}
+    $list+='--segredo','"RP\jogador.txt"','--dados','"RP\servidor-local\dados"','--vivo','"runtime\scripts\.data\dimas_rp.json"','--nomes','"RP\extras\nomes-modelos.txt"'
     $p=Start-Process -FilePath $run -WorkingDirectory $base -ArgumentList ($list+$mpNet+'--pedido','"RP\sala-pedido.txt"') -RedirectStandardOutput "$base\RP\sala.txt" -PassThru
     Write-LocalText (Get-LocalPath $base 'RP/sala.json') (@{id=$p.Id;start=$p.StartTime.Ticks.ToString();mode=$mode;name=$name}|ConvertTo-Json -Compress)
+    # Se não abriu, a tela precisa dizer por quê.
+    foreach($i in 1..30){
+        $out='';try{$f=[IO.File]::Open("$base\RP\sala.txt",'Open','Read','ReadWrite');try{$out=[IO.StreamReader]::new($f).ReadToEnd()}finally{$f.Dispose()}}catch{}
+        if($out -match '(?m)^(codigo|procurando)'){return}
+        if($p.HasExited){
+            Stop-MpRoom $base
+            if($out -match 'porta-ocupada'){throw 'Já existe um servidor ou um jogo aberto neste PC. Feche-o e tente de novo.'}
+            if($out -match 'sem-banco (.*)'){throw "Não consegui abrir o banco de dados em $(Get-MpServer $base) ($($matches[1].Trim())). As cópias ficam na pasta copias."}
+            throw 'O servidor não abriu. Tente de novo.'
+        }
+        Start-Sleep -Milliseconds 50
+    }
 }
 function Stop-MpRoom([string]$base){
     $r=Get-MpRoom $base
@@ -285,7 +364,7 @@ function Set-MpReady([string]$base,[int]$state){
 }
 function Get-MpStatus([string]$base){
     $r=Get-MpRoom $base
-    if(!$r){return [pscustomobject]@{on=$false;mode='';code='';text='';people=@();go=0;ready=$false;canReady=$false}}
+    if(!$r){return [pscustomobject]@{on=$false;mode='';code='';text='';people=@();go=0;ready=$false;canReady=$false;alone=$false}}
     $lines=@()
     try{$f=[IO.File]::Open("$base\RP\sala.txt",'Open','Read','ReadWrite');try{$lines=@([IO.StreamReader]::new($f).ReadToEnd() -split "\r?\n"|Where-Object{$_})}finally{$f.Dispose()}}catch{}
     $last=if($lines.Count){[string]$lines[-1]}else{''}
@@ -298,14 +377,19 @@ function Get-MpStatus([string]$base){
             $people=@(foreach($x in $matches[2].Split('|')){if($x -match '^([0-2])(.{1,24})$'){[pscustomobject]@{state=[int]$matches[1];name=$matches[2];me=($i -eq $me)}};$i++})
         }
     }
-    $last=[string]@($lines|Where-Object{$_ -notmatch '^(lobby|iniciar|codigo) '})[-1]
+    $last=[string]@($lines|Where-Object{$_ -notmatch '^((lobby|iniciar|codigo|banco-erro) |dados$|sem-dados$|nomes$|entrou$|saiu$)'})[-1]
     $in=$r.mode -eq 'criar' -or $last -eq 'dentro'
+    # O personagem guardado no servidor precisa chegar antes de jogar.
+    $data=[bool]@($lines|Where-Object{$_ -eq 'dados'}).Count
+    $bad=[string]@($lines|Where-Object{$_ -like 'banco-erro*'})[-1]
     if(!$in){$people=@()}
     if($in){
         $wait=@($people|Where-Object state -eq 0)
-        $text=if($people.Count -lt 2){if($r.mode -eq 'criar'){if($last -like 'sem-avisos*'){'Sem acesso à internet. Tentando de novo.'}else{'Mande o código e espere seus amigos aqui.'}}else{'Entrando no lobby...'}}elseif(!$wait.Count){if($people.state -contains 1){'Todos prontos. Abrindo o jogo...'}else{'Partida em andamento.'}}else{"O jogo abre quando todos estiverem prontos. Falta$(if($wait.Count -gt 1){'m'}): $($wait.name -join ', ')."}
+        $text=if($people.Count -lt 2){if($r.mode -eq 'criar'){if($last -like 'sem-avisos*'){'Sem acesso à internet. Tentando de novo.'}else{'Mande o código para seus amigos, ou entre na cidade sozinho.'}}else{'Entrando no lobby...'}}elseif(!$wait.Count){if($people.state -contains 1){'Todos prontos. Abrindo o jogo...'}else{'Partida em andamento.'}}else{"O jogo abre quando todos estiverem prontos. Falta$(if($wait.Count -gt 1){'m'}): $($wait.name -join ', ')."}
     }else{
         $text=switch -Wildcard ($last){'achei'{'Sala encontrada. Ligando os PCs...'}'cheia'{'A sala está cheia. Cabem 4 pessoas.'}'ninguem'{'Ninguém respondeu. Confira o código e se a sala ainda está aberta.'}'sem-caminho'{'A sala existe, mas a internet de um dos dois bloqueia a ligação direta.'}'caiu'{'A ligação caiu. Tentando voltar.'}'sem-avisos*'{'Sem acesso à internet. Tentando de novo.'}default{'Procurando a sala...'}}
     }
-    return [pscustomobject]@{on=$true;mode=$r.mode;code=$code;text=$text;people=$people;go=$go;ready=[bool]@($people|Where-Object{$_.me -and $_.state -eq 1}).Count;canReady=($people.Count -gt 1)}
+    if($in -and !$data){$text='Buscando o seu personagem no servidor...'}
+    if($bad){$text="O banco de dados não gravou ($($bad.Substring(11))). Confira o espaço no disco."}
+    return [pscustomobject]@{on=$true;mode=$r.mode;code=$code;text=$text;people=$people;go=$go;ready=[bool]@($people|Where-Object{$_.me -and $_.state -eq 1}).Count;canReady=($data -and $people.Count -gt 0);alone=($people.Count -eq 1)}
 }

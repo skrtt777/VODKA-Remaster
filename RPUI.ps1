@@ -2,7 +2,7 @@
 $script:rpUi=@{win=$null;page='';keys=@{};pads=@{};hit=@{};timer=$null;play=$false}
 $rpPages=[ordered]@{
     Start=@('Começar',0xE768,'Quatro passos até a sua primeira entrega.')
-    Friends=@('Jogar com amigos',0xE716,'Entrem no mesmo lobby. O jogo abre quando todos estiverem prontos.')
+    Friends=@('Jogar com amigos',0xE716,'Cada um com seu personagem, igual na tela de todos. O servidor guarda o progresso.')
     Citizen=@('Painel do cidadão',0xE77B,'Aperte F3 no jogo. O jogo continua, mas a câmera fica parada.')
     Hotkeys=@('Teclas',0xE765,'Aperte cada tecla aqui para conferir se o seu teclado envia o comando.')
     Street=@('Na rua',0xE804,'O que muda no volante e no mapa.')
@@ -116,31 +116,37 @@ $rpMaker=@(
     </StackPanel></ScrollViewer>
     <ScrollViewer Name="Friends" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel Margin="0,0,10,12">
      <StackPanel Name="MpIdle">
-      <TextBlock Text="Seu nome na sala" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/>
-      <TextBox Name="MpName" MaxLength="24" Width="300" Height="38" HorizontalAlignment="Left" FontSize="15.5" Padding="10,0" VerticalContentAlignment="Center" Background="#111428" Foreground="#F2F5FC" CaretBrush="#F2F5FC" BorderBrush="#3A4270"/>
+      <Grid><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+      <StackPanel><TextBlock Text="Seu nome no servidor" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/>
+      <TextBox Name="MpName" MaxLength="24" Height="40" FontSize="15.5" Padding="10,0" VerticalContentAlignment="Center" Background="#111428" Foreground="#F2F5FC" CaretBrush="#F2F5FC" BorderBrush="#3A4270"/></StackPanel>
+      <StackPanel Grid.Column="2"><TextBlock Text="Seu personagem" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/>
+       <DockPanel Height="40"><Button Name="MpPrev" DockPanel.Dock="Left" Content="‹" ToolTip="Personagem anterior" Width="40" Padding="0" FontSize="20" Background="#1C2140"/><Button Name="MpNext" DockPanel.Dock="Right" Content="›" ToolTip="Próximo personagem" Width="40" Padding="0" FontSize="20" Background="#1C2140"/>
+       <TextBlock Name="MpLook" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></DockPanel></StackPanel></Grid>
       <Grid Margin="0,16,0,0">
        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
        <Border CornerRadius="14" Background="#111428" BorderBrush="#20253F" BorderThickness="1" Padding="20,18"><DockPanel>
-        <Button Name="MpCreate" DockPanel.Dock="Bottom" Content="Criar sala" Height="44" FontSize="15" Background="#F0246B"/>
-        <StackPanel><TextBlock Text="Criar uma sala" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Você recebe um código. Mande para até 3 amigos." FontSize="13.5" Foreground="#A3AAC8" TextWrapping="Wrap" LineHeight="20" Margin="0,6,0,16"/></StackPanel>
+        <Button Name="MpCreate" DockPanel.Dock="Bottom" Content="Abrir meu servidor" Height="44" FontSize="15" Background="#F0246B"/>
+        <StackPanel><TextBlock Text="Meu servidor" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Este PC guarda a cidade. O código é sempre o mesmo e serve para até 3 amigos." FontSize="13.5" Foreground="#A3AAC8" TextWrapping="Wrap" LineHeight="20" Margin="0,6,0,16"/></StackPanel>
        </DockPanel></Border>
        <Border Grid.Column="2" CornerRadius="14" Background="#111428" BorderBrush="#20253F" BorderThickness="1" Padding="20,18"><DockPanel>
         <Button Name="MpJoin" DockPanel.Dock="Bottom" Content="Entrar" Height="44" FontSize="15" Background="#1C2140"/>
-        <StackPanel><TextBlock Text="Entrar com um código" FontSize="18" FontWeight="SemiBold"/>
+        <StackPanel><TextBlock Text="Entrar no servidor de um amigo" FontSize="18" FontWeight="SemiBold"/>
          <TextBox Name="MpCode" MaxLength="40" CharacterCasing="Upper" Height="40" Margin="0,12,0,14" FontSize="16" FontFamily="Consolas" Padding="10,0" VerticalContentAlignment="Center" Background="#090B17" Foreground="#F2F5FC" CaretBrush="#F2F5FC" BorderBrush="#3A4270"/></StackPanel>
        </DockPanel></Border>
       </Grid>
+      <DockPanel Margin="0,14,0,0"><Button Name="MpNewCode" DockPanel.Dock="Right" Content="Trocar código" Height="34" MinWidth="120" FontSize="13" Background="#1C2140"/><Button Name="MpFolder" DockPanel.Dock="Right" Content="Mudar pasta" Height="34" MinWidth="110" FontSize="13" Margin="0,0,10,0" Background="#1C2140"/>
+       <StackPanel><TextBlock Text="Pasta do meu servidor" FontSize="12.5" Foreground="#A3AAC8"/><TextBlock Name="MpWhere" FontSize="13.5" TextTrimming="CharacterEllipsis" Margin="0,2,12,0"/></StackPanel></DockPanel>
      </StackPanel>
      <Border Name="MpRoom" Visibility="Collapsed" CornerRadius="14" Background="#111428" BorderBrush="#2F9C82" BorderThickness="1.5" Padding="22,20"><StackPanel>
-      <StackPanel Name="MpCodeBox"><TextBlock Text="Código da sala" FontSize="13.5" Foreground="#A3AAC8"/>
+      <StackPanel Name="MpCodeBox"><TextBlock Text="Código do servidor" FontSize="13.5" Foreground="#A3AAC8"/>
        <DockPanel Margin="0,6,0,14"><Button Name="MpCopy" DockPanel.Dock="Right" Content="Copiar" Height="44" MinWidth="110" FontSize="15" Background="#F0246B"/><TextBlock Name="MpShow" FontSize="29" FontWeight="Bold" FontFamily="Consolas" VerticalAlignment="Center"/></DockPanel></StackPanel>
       <TextBlock Text="No lobby" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,8"/>
       <UniformGrid Name="MpPeople" Columns="2" Margin="0,0,-10,0"/>
-      <DockPanel Margin="0,8,0,0"><Button Name="MpLeave" DockPanel.Dock="Right" Content="Fechar a sala" Height="36" FontSize="13.5" Background="#1C2140"/><TextBlock Name="MpState" FontSize="15" Foreground="#FFDFA8" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0"/></DockPanel>
+      <DockPanel Margin="0,8,0,0"><Button Name="MpLeave" DockPanel.Dock="Right" Content="Fechar o servidor" Height="36" FontSize="13.5" Background="#1C2140"/><TextBlock Name="MpState" FontSize="15" Foreground="#FFDFA8" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0"/></DockPanel>
      </StackPanel></Border>
      <TextBlock Name="MpError" FontSize="13.5" Foreground="#FFB02E" TextWrapping="Wrap" Margin="0,12,0,0"/>
      <StackPanel Name="MpHelp"><TextBlock Text="Como funciona hoje" FontSize="16" FontWeight="SemiBold" Margin="0,10,0,6"/>
-     <TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="Vocês se veem a pé, com nome e marca no mapa. Carros e roupas ainda não aparecem. Save, dinheiro e missões continuam só seus. Todos precisam desta versão."/>
+     <TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="O servidor guarda nome, emprego, dinheiro, mochila, contas e lugar de cada um. O RP de jogar sozinho não muda. Carros, trânsito, clima e missões ainda são de cada PC. O dono precisa estar com o servidor aberto, e todos precisam desta versão."/>
      <TextBlock FontSize="12.5" Foreground="#8A92B2" TextWrapping="Wrap" LineHeight="18" Margin="0,10,0,0" Text="Mande o código só para quem você confia: os PCs falam direto entre si, e quem entra pode ver o seu endereço de internet. Para se acharem, usam serviços públicos (ntfy.sh, Cloudflare e Google), que veem esse endereço, mas não o código nem a conversa. Se o Windows perguntar, permita dimas-sala.exe."/></StackPanel>
     </StackPanel></ScrollViewer>
     <ScrollViewer Name="Citizen" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel Margin="0,0,10,12">
@@ -319,11 +325,14 @@ function Update-MpPage([switch]$Force){
     $w.FindName('MpRoom').Visibility=if($s.on){'Visible'}else{'Collapsed'}
     $w.FindName('MpHelp').Visibility=if($s.on){'Collapsed'}else{'Visible'}
     Update-RpGo $s
+    $w.FindName('MpLook').Text=$mpLooks[(Get-MpLook $PSScriptRoot)]
+    $w.FindName('MpWhere').Text=Get-MpServer $PSScriptRoot;$w.FindName('MpWhere').ToolTip=$w.FindName('MpWhere').Text
+    $w.FindName('MpNewCode').IsEnabled=[IO.File]::Exists("$(Get-MpServer $PSScriptRoot)\cidade.db")
     if(!$s.on){return}
     $w.FindName('MpCodeBox').Visibility=if($s.mode -eq 'criar'){'Visible'}else{'Collapsed'}
     $w.FindName('MpShow').Text=if($s.code){$s.code}else{'Criando...'}
     $w.FindName('MpCopy').IsEnabled=[bool]$s.code
-    $w.FindName('MpLeave').Content=if($s.mode -eq 'criar'){'Fechar a sala'}else{'Sair da sala'}
+    $w.FindName('MpLeave').Content=if($s.mode -eq 'criar'){'Fechar o servidor'}else{'Sair do servidor'}
     $w.FindName('MpState').Text=$s.text
     $box=$w.FindName('MpPeople');$box.Children.Clear()
     foreach($i in 0..3){
@@ -341,9 +350,9 @@ function Update-MpPage([switch]$Force){
 # Dentro de uma sala, o botão grande vira "Estou pronto": ninguém abre o jogo sozinho.
 function Update-RpGo($s){
     $w=$script:rpUi.win
-    $w.FindName('Go').Content=if(!$s.on){'Jogar GTA6 RP   ›'}elseif($script:rpUi.mpReady){'Cancelar pronto'}else{'Estou pronto   ✓'}
+    $w.FindName('Go').Content=if(!$s.on){'Jogar GTA6 RP   ›'}elseif($script:rpUi.mpReady){'Cancelar pronto'}elseif($s.alone){'Entrar sozinho   ›'}else{'Estou pronto   ✓'}
     $w.FindName('Go').IsEnabled=$script:rpUi.ok -and (!$s.on -or $s.canReady -or $script:rpUi.mpReady)
-    if($s.on -and $script:rpUi.ok){$w.FindName('Ready').Text=if($script:rpUi.mpReady){'Você está pronto. O jogo abre sozinho quando todos estiverem.'}elseif($s.canReady){'Quando estiver pronto, clique ao lado.'}else{'O botão libera quando houver mais alguém no lobby.'}}
+    if($s.on -and $script:rpUi.ok){$w.FindName('Ready').Text=if($script:rpUi.mpReady){'Você está pronto. O jogo abre sozinho quando todos estiverem.'}elseif($s.alone){'Quem chegar depois entra na mesma cidade.'}elseif($s.canReady){'Quando estiver pronto, clique ao lado.'}else{'O botão libera quando o seu personagem chegar.'}}
     elseif($script:rpUi.ok){$w.FindName('Ready').Text='Tudo pronto. Os mods ligam sozinhos e saem quando você fecha o jogo.'}
 }
 function Start-MpGame {
@@ -463,6 +472,22 @@ function New-RpWindow {
     })
     $script:rpUi.mpTimer=[Windows.Threading.DispatcherTimer]::new();$script:rpUi.mpTimer.Interval=[timespan]::FromMilliseconds(500);$script:rpUi.mpTimer.Add_Tick({Update-MpPage})
     $script:rpUi.mpGo=(Get-MpStatus $PSScriptRoot).go
+    foreach($b in 'MpPrev','MpNext'){$w.FindName($b).Add_Click({
+        $n=$mpLooks.Count;$i=((Get-MpLook $PSScriptRoot)+$(if($this.Name -eq 'MpNext'){1}else{$n-1}))%$n
+        try{Set-MpLook $PSScriptRoot $i;$w.FindName('MpLook').Text=$mpLooks[$i]}catch{$w.FindName('MpError').Text=$_.Exception.Message}
+    })}
+    $w.FindName('MpFolder').Add_Click({
+        $script:rpUi.win.FindName('MpError').Text=''
+        Add-Type -AssemblyName System.Windows.Forms
+        $d=[Windows.Forms.FolderBrowserDialog]::new();$d.Description='Onde guardar o banco de dados do servidor';$d.SelectedPath=Get-MpServer $PSScriptRoot
+        try{if($d.ShowDialog() -eq 'OK'){Set-MpServer $PSScriptRoot $d.SelectedPath}}catch{$script:rpUi.win.FindName('MpError').Text=$_.Exception.Message}finally{$d.Dispose()}
+        Update-MpPage -Force
+    })
+    $w.FindName('MpNewCode').Add_Click({
+        if([Windows.MessageBox]::Show($script:rpUi.win,'O código atual deixa de valer e seus amigos vão precisar do novo. Os personagens continuam. Trocar?','Dimas Vodka','YesNo') -ne 'Yes'){return}
+        try{Reset-MpCode $PSScriptRoot;$script:rpUi.win.FindName('MpError').Text='Código trocado. Abra o servidor para ver o novo.'}catch{$script:rpUi.win.FindName('MpError').Text=$_.Exception.Message}
+        Update-MpPage -Force
+    })
     $w.FindName('MpCreate').Add_Click({Invoke-MpRoom 'criar'})
     $w.FindName('MpJoin').Add_Click({Invoke-MpRoom 'entrar'})
     $w.FindName('MpLeave').Add_Click({Stop-MpRoom $PSScriptRoot;Update-MpPage -Force})
