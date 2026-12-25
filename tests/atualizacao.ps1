@@ -52,7 +52,7 @@ function Read-Remote([string]`$url,[long]`$start=-1,[long]`$count=0,[long]`$tota
 "@
     $scriptFile="$base\simular.ps1"
     $code=$source.Substring(0,$source.IndexOf('function Read-Remote'))+$transport+"`n"+$source.Substring($source.IndexOf('function Read-Index'))
-    if(!$fromBeta){Copy-Item "$repo\Transacao.ps1" $base}
+    if(!$fromBeta){Copy-Item "$repo\Transacao.ps1","$repo\Conta.ps1" $base}
     [IO.File]::WriteAllText($scriptFile,$code,[Text.UTF8Encoding]::new($true))
     $result=& $scriptFile
     Check ($result.available -and $result.version -eq $version) 'A versão beta não foi identificada'

@@ -1,6 +1,7 @@
 ﻿# Catálogo de dados. Os endereços são fixos e cada pacote é validado antes da instalação.
 function Get-ModBytes([string]$relative,[int]$limit){
     if($relative -cnotmatch '^(indice\.json|[a-z0-9-]+-\d+\.\d+\.\d+\.zip)$'){throw 'Caminho inválido no catálogo.'}
+    if($ghToken){return ,(Read-GhContent $ghToken "Catalogo/$relative" $limit)}
     $url="https://raw.githubusercontent.com/skrtt777/VODKA-Remaster/beta/Catalogo/$relative"
     [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
     $request=[Net.HttpWebRequest]::Create($url)

@@ -95,14 +95,13 @@ function Get-InitialGraphics([string]$name,[string]$base=$PSScriptRoot) {
 function Get-OptionalGraphics([string]$name,[string]$base=$PSScriptRoot) {
     # The optional libraries are not redistributed. Accept only the specific NVIDIA releases checked by this build.
     $pins=@{
-        neural_rendering=@('nvngx_dlssnr.dll','2bc19bc09a7b89dd44f73e2ac0108fcc586e2154bdd0830f242f4f040e28789f')
         ray_reconstruction=@('nvngx_dlssd.dll','b49435ae346f227feafe7bbe937d88277ea0ee7323975ec06488f377fdb46cee')
         frame_warp=@('nvngx_latewarp.dll','4cd075c1602458f731480db39c8c84965fb15c36e77c5ecc3304a6c199a893d2')
     }
-    $ready=@{}
+    $ready=@{neural_rendering=(Test-NrFile $base $name)}
     foreach($k in $pins.Keys){
         $ready[$k]=$false
-        if($name -notmatch 'NVIDIA.*RTX' -or ($k -eq 'neural_rendering' -and $name -notmatch 'RTX\s*50\d\d')){continue}
+        if($name -notmatch 'NVIDIA.*RTX'){continue}
         $file=Join-Path "$base\runtime\dlss" $pins[$k][0]
         if(![IO.File]::Exists($file)){continue}
         try{

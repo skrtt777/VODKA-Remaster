@@ -1,6 +1,7 @@
 ﻿. "$PSScriptRoot\Graficos.ps1"
 . "$PSScriptRoot\CompatRTX.ps1"
 . "$PSScriptRoot\CompatMFG.ps1"
+. "$PSScriptRoot\CompatNR.ps1"
 . "$PSScriptRoot\Recuperacao.ps1"
 . "$PSScriptRoot\Diagnostico.ps1"
 . "$PSScriptRoot\Progresso.ps1"
@@ -159,6 +160,7 @@ function Get-LastSave([int]$id){
     return 'Sem save identificado'
 }
 $script:edits=@{}
+$newOptions='neural_rendering_style','neural_rendering_intensity'
 function Get-RequestedConfig($o){
     $ini=if($script:restoreDefaults){Read-IniMap "$PSScriptRoot\Padrao\settings.ini"}else{Read-IniMap "$runner\data\7952987A\settings.ini"}
     foreach($k in $script:edits.Keys){$ini[$k]=$script:edits[$k]}
@@ -319,6 +321,7 @@ function Set-VideoOptions($settings){
     if($settings.LARP_UPSCALER -eq 'fsr' -and ($values.upscaler_sharpener -eq 'cas' -or (!$values.Contains('upscaler_sharpener') -and $new -match '(?m)^upscaler_sharpener = cas\s*$'))){$values.upscaler_sharpener='rcas'}
     foreach($k in $values.Keys){
         $rule="(?m)^$k[ \t]*=[ \t]*[^\r\n]*"
+        if($k -in $newOptions -and ![regex]::IsMatch($new,$rule)){$new=[regex]::new('(?m)^neural_rendering_scale[ \t]*=[ \t]*[^\r\n]*').Replace($new,('$0'+"`r`n$k = default"),1)}
         if([regex]::Matches($new,$rule).Count -ne 1){throw "Confira $k em settings.ini"}
         $new=[regex]::Replace($new,$rule,"$k = $($values[$k])")
     }

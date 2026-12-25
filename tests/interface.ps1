@@ -149,7 +149,7 @@ $motor.SelectedIndex=0
 SimulateClick 'StoreProfile'
 Check ($ui.profilePaths.Count -eq 1) 'Guardar'
 $p=Read-PortableProfile $ui.profilePaths[0]
-Check ($p.profile.Display -eq 2 -and $p.ini.Count -eq 122 -and $p.profile.CardBudget -eq 2 -and $p.profile.StreamBudget -eq 3 -and $p.profile.FsrPacing -eq 1 -and $p.profile.FsrNativeS -eq 1) 'Perfil portátil'
+Check ($p.profile.Display -eq 2 -and $p.ini.Count -eq 124 -and $p.profile.CardBudget -eq 2 -and $p.profile.StreamBudget -eq 3 -and $p.profile.FsrPacing -eq 1 -and $p.profile.FsrNativeS -eq 1) 'Perfil portátil'
 Invoke-Options $true
 Check ((Read-Preferences).Display -eq 2 -and (Read-Preferences).CardBudget -eq 2 -and (Read-Preferences).StreamBudget -eq 3 -and (Read-Preferences).FsrPacing -eq 1 -and (Read-Preferences).FsrNativeS -eq 1 -and (Read-Preferences).EngineBuild -eq 0) 'Persistência'
 Check ((Read-Preferences).CoreSpread -eq 2 -and $p.profile.CoreSpread -eq 2) 'Guardar a distribuição de núcleos'
@@ -362,6 +362,54 @@ Check ($win.FindName('MeasuredOut').Text -eq '—' -and $win.FindName('SessionNo
 Capture 'segundo-plano'
 Show-SessionOverview $null
 SimulateClick 'GuideTab'
+# Cartão do DLSS 5: ligar, mudar a qualidade e desligar, sem baixar nem gravar.
+if(Get-NrModel $script:graphics.GPU.Name){
+    Check ($win.FindName('NrCard').Visibility -eq 'Visible' -and $win.FindName('NrAction').Content -eq 'Baixar' -and !$win.FindName('NrScale').IsVisible) 'DLSS 5 sem modelo'
+    $script:optionalGraphics.neural_rendering=$true
+    Update-NrCard
+    Check ($win.FindName('NrAction').Content -eq 'Ligar') 'DLSS 5 pronto'
+    SimulateClick 'NrAction'
+    Check ((Get-OptValue 'neural_rendering') -eq 'on' -and (Get-OptValue 'neural_rendering_scale') -eq '50%' -and $win.FindName('NrScale').SelectedIndex -eq 2) 'DLSS 5 ligado'
+    $win.FindName('NrScale').SelectedIndex=1
+    Check ((Get-OptValue 'neural_rendering_scale') -eq '75%') 'Qualidade do DLSS 5'
+    Check ((Get-OptValue 'neural_rendering_style') -eq 'photoreal' -and $win.FindName('NrStyle').SelectedIndex -eq 3 -and $win.FindName('NrPower').SelectedIndex -eq 2) 'Estilo inicial do DLSS 5'
+    $win.FindName('NrStyle').SelectedIndex=1;$win.FindName('NrPower').SelectedIndex=3
+    Check ((Get-OptValue 'neural_rendering_style') -eq 'natural' -and (Get-OptValue 'neural_rendering_intensity') -eq '125%') 'Estilo e força do DLSS 5'
+    $page=$ui.stage;Open-Page 'Hardware';$win.UpdateLayout();$win.FindName('NrCard').BringIntoView();$win.UpdateLayout()
+    Capture 'nr';Open-Page $page
+    SimulateClick 'NrAction'
+    Check ((Get-OptValue 'neural_rendering') -ne 'on' -and $win.FindName('NrScale').Visibility -eq 'Collapsed') 'DLSS 5 desligado'
+    $script:optionalGraphics.neural_rendering=$false
+    Set-NrOption 'neural_rendering' $ui.saved.neural_rendering;Set-NrOption 'neural_rendering_scale' $ui.saved.neural_rendering_scale
+    foreach($k in $newOptions){Set-NrOption $k $ui.saved[$k]}
+    Show-Options;Update-NrCard
+}
+# Conta do GitHub: sem aplicativo o cartão some; com ele, mostra entrar, sair e a janela do código. Sem rede.
+$ghKept=$ghClient
+$script:ghClient='';Update-GhCard
+Check ($win.FindName('GhCard').Visibility -eq 'Collapsed') 'Conta desligada'
+$script:ghClient='Iv23liTesteTeste1234';Update-GhCard
+Check ($win.FindName('GhCard').Visibility -eq 'Visible' -and $win.FindName('GhAction').Content -eq 'Entrar no GitHub') 'Conta para entrar'
+Capture 'conta'
+$gw=New-GhWindow;$gw.Left=-5000;$gw.WindowStartupLocation='Manual';$gw.ShowActivated=$false;$gw.Show()
+$gs=@{code='';login='';access=$false;note='';error='';cancel=$false}
+Update-GhWindow $gw $gs;Check (!$gw.FindName('GhGo').IsEnabled) 'Botão antes do código'
+$gs.code='ABCD-1234';Update-GhWindow $gw $gs
+Check ($gw.FindName('GhGo').IsEnabled -and $gw.FindName('GhCode').Text -eq 'ABCD-1234') 'Código na janela'
+$gw.UpdateLayout()
+$im=[Windows.Media.Imaging.RenderTargetBitmap]::new([int]$gw.Content.ActualWidth+60,[int]$gw.Content.ActualHeight+48,96,96,[Windows.Media.PixelFormats]::Pbgra32)
+$im.Render($gw);$png=[Windows.Media.Imaging.PngBitmapEncoder]::new();$png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($im))
+$stream=[IO.File]::Create("$PSScriptRoot\tela-github.png");try{$png.Save($stream)}finally{$stream.Dispose()}
+$gs.login='testador-1';$gs.note='Aceite o convite.';Update-GhWindow $gw $gs
+Check ($gw.FindName('GhGo').IsEnabled -and $gw.FindName('GhGo').Content -eq 'Abrir o convite' -and $gw.FindName('GhStatus').Text -match 'convite') 'Entrada sem convite'
+$gs.access=$true;Update-GhWindow $gw $gs;Check (!$gw.FindName('GhGo').IsEnabled -and $gw.FindName('GhStatus').Text -match 'Pronto') 'Entrada pronta'
+$gs.login='';$gs.error='O código venceu.';Update-GhWindow $gw $gs;Check ($gw.FindName('GhStatus').Text -eq 'O código venceu.') 'Erro na janela'
+$gw.Close()
+Save-GhAccount $PSScriptRoot ([pscustomobject]@{access_token='x';refresh_token='y';expires_in=28800}) 'testador-1';Update-GhCard
+Check ($win.FindName('GhAction').Content -eq 'Sair' -and $win.FindName('GhLine').Text -match 'testador-1') 'Conta conectada'
+SimulateClick 'GhAction'
+Check (![IO.File]::Exists("$PSScriptRoot\conta.dat") -and $win.FindName('GhAction').Content -eq 'Entrar no GitHub' -and $updateButton.Content -eq 'Verificar atualização') 'Sair da conta'
+$script:ghClient=$ghKept;Update-GhCard
 Check ($ui.stage -eq 'Guide' -and $win.FindName('GuidePreset').Text -match '1080p') 'Guia e recomendação'
 Capture 'guia'
 if($support.Generation -ne 1){

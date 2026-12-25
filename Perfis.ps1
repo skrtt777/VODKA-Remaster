@@ -103,6 +103,7 @@ function Get-ProfileChanges {
     $disk=Read-IniMap "$runner\data\7952987A\settings.ini"
     foreach($k in $catalog.Keys){
         $v=Get-OptValue $k
+        if($k -in $newOptions -and !$disk.ContainsKey($k)){$disk[$k]='default'}
         if($v -cne $disk[$k]){"$($catalog[$k].label)   $($disk[$k]) → $v"}
     }
 }
@@ -289,7 +290,7 @@ Update-ProgressList
 # Fica no fim: abrir a página Perfis usa as funções definidas acima.
 if(!$Teste -and !$inGame){
     $known=Read-IniMap "$runner\data\7952987A\settings.ini"
-    $missingSettings=@($catalog.Keys | Where-Object {!$known.ContainsKey($_)}).Count -gt 0
+    $missingSettings=@($catalog.Keys | Where-Object {$_ -notin $newOptions -and !$known.ContainsKey($_)}).Count -gt 0
     $recovery=Get-ProfileRecoveryNote (Get-RecoveryState) ([bool]$script:profileInvalid) $missingSettings
     if($recovery){
         $win.FindName('ProfileNote').Text=$recovery

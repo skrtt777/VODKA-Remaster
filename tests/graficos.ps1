@@ -1,5 +1,7 @@
 ﻿$ErrorActionPreference='Stop'
 $repo=Split-Path $PSScriptRoot -Parent
+. "$repo\Transacao.ps1"
+. "$repo\CompatNR.ps1"
 . "$repo\Graficos.ps1"
 . "$repo\Diagnostico.ps1"
 function Check($ok,$label){if(!$ok){throw $label}}

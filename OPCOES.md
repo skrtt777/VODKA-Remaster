@@ -2,7 +2,7 @@
 
 [Voltar ao roteiro](ROADMAP.md)
 
-**Verificação estática concluída.** O catálogo avançado tem 122 opções e 819 escolhas, contando o valor `default` de cada opção. A conferência compara os textos aceitos pelo motor com `opcoes.json` e o modelo de fábrica `Padrao/settings.ini`. As outras seis entradas do INI controlam janela, limite de FPS, upscaling, escala, geração de quadros e gerador. A resolução é escolhida separadamente na inicialização.
+**Verificação estática concluída.** O catálogo avançado tem 124 opções e 830 escolhas, contando o valor `default` de cada opção. A conferência compara os textos aceitos pelo motor com `opcoes.json` e o modelo de fábrica `Padrao/settings.ini`. As outras seis entradas do INI controlam janela, limite de FPS, upscaling, escala, geração de quadros e gerador. A resolução é escolhida separadamente na inicialização.
 
 **Validação física pendente nesta matriz.** Nenhuma linha abaixo atesta ganho de desempenho, compatibilidade do driver ou efeito visível no jogo. Para recomendar uma opção, registre o teste com a placa, o perfil e a versão correspondentes.
 

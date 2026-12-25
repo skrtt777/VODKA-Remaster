@@ -31,6 +31,9 @@ try{
         $startGuide=$test.IndexOf("SimulateClick 'GuideTab'")
         $test=$test.Substring(0,$test.IndexOf('Check $script:profileInvalid'))+$test.Substring($startGuide,$test.IndexOf('$beforeSave=')-$startGuide)
     }
+    # O jogo de verdade pode estar aberto neste PC: a cópia de teste não o enxerga.
+    $first=$menu.IndexOf("`n")+1
+    $menu=$menu.Insert($first,"function Get-Process{`$list=@(`$args);if(`$list.Count -and !(@(`$list[0])|Where-Object {`$_ -notin 'vodka','Painel'})){return};Microsoft.PowerShell.Management\Get-Process @args}`n")
     $menu=$menu.Replace($marker,$test+"`n"+$marker)
     [IO.File]::WriteAllText("$base\Menu.ps1",$menu,[Text.UTF8Encoding]::new($true))
     & "$base\Menu.ps1" -Teste

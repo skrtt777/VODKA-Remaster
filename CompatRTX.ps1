@@ -90,6 +90,7 @@ function Read-RtxArchive([string]$path,[hashtable]$state,$pkg=(Get-RtxPackage)){
     $link=[uri]$pkg.url
     $response=$null
     $start=[Diagnostics.Stopwatch]::StartNew()
+    $limit=if($pkg.minutes){$pkg.minutes}else{15}
     for($hop=0;$hop -lt 5;$hop++){
         if($link.Scheme -cne 'https' -or $link.Port -ne 443 -or $link.UserInfo -or
             $link.Host -notin 'github.com','release-assets.githubusercontent.com','objects.githubusercontent.com'){throw 'Origem inesperada no download.'}
@@ -114,7 +115,7 @@ function Read-RtxArchive([string]$path,[hashtable]$state,$pkg=(Get-RtxPackage)){
         try{
             $buf=[byte[]]::new(128KB)
             while(($n=$source.Read($buf,0,$buf.Length)) -gt 0){
-                if($state.cancel -or $start.Elapsed.TotalMinutes -gt 15){throw 'Download interrompido.'}
+                if($state.cancel -or $start.Elapsed.TotalMinutes -gt $limit){throw 'Download interrompido.'}
                 if($dest.Length+$n -gt $pkg.length){throw 'Pacote maior que a versão esperada.'}
                 $dest.Write($buf,0,$n)
                 $state.percent=[int](90*$dest.Length/$pkg.length)

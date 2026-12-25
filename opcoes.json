@@ -175,6 +175,31 @@
    "25%"
   ]
  },
+ "neural_rendering_style": {
+  "label": "Estilo neural",
+  "group": "Tecnologia gráfica",
+  "restart": false,
+  "items": [
+   "default",
+   "standard",
+   "natural",
+   "cinematic",
+   "photoreal"
+  ]
+ },
+ "neural_rendering_intensity": {
+  "label": "Força neural",
+  "group": "Tecnologia gráfica",
+  "restart": false,
+  "items": [
+   "default",
+   "50%",
+   "75%",
+   "100%",
+   "125%",
+   "150%"
+  ]
+ },
  "reflex": {
   "label": "NVIDIA Reflex",
   "group": "Tecnologia gráfica",

@@ -2,6 +2,7 @@
 $ErrorActionPreference='Stop'
 $root=$PSScriptRoot
 . "$root\Transacao.ps1"
+. "$root\Conta.ps1"
 if(!$Progresso){$Progresso=@{total=0;received=0;installing=$false}}
 $repo='skrtt777/VODKA-Remaster'
 [Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12
@@ -35,8 +36,12 @@ function Read-Remote([string]$url,[long]$start=-1,[long]$count=0,[long]$total=0)
     }finally{$response.Dispose()}
 }
 function Read-Index([string]$ref="beta") {
-    $remote=Read-Remote "https://raw.githubusercontent.com/$repo/$ref/atualizacao.json"
-    try{$envelope=[Text.Encoding]::UTF8.GetString($remote.ToArray())|ConvertFrom-Json}finally{$remote.Dispose()}
+    if($ghToken){$text=[Text.Encoding]::UTF8.GetString((Read-GhContent $ghToken 'atualizacao.json'))}
+    else{
+        $remote=Read-Remote "https://raw.githubusercontent.com/$repo/$ref/atualizacao.json"
+        try{$text=[Text.Encoding]::UTF8.GetString($remote.ToArray())}finally{$remote.Dispose()}
+    }
+    $envelope=$text|ConvertFrom-Json
     $data=[Convert]::FromBase64String($envelope.data)
     $sig=[Convert]::FromBase64String($envelope.signature)
     $pub=[Convert]::FromBase64String([IO.File]::ReadAllText("$root\assinatura.pub"))
@@ -50,7 +55,7 @@ function Read-Index([string]$ref="beta") {
     $seen=@{}
     foreach($f in $index.files){
         if($f.path -notmatch '^[A-Za-z0-9_][A-Za-z0-9_./ -]+$' -or $f.path -match '(^|/)\.{1,2}(/|$)|[. ](/|$)|//|^(Backups|Mods|resultados|runtime/(data|cache))/' -or
-            $f.path -in 'jogo.txt','preferencias.json','runtime/bindings.ini','mods-ativos.txt','monitor.txt','velocimetro.txt' -or $seen.ContainsKey($f.path) -or
+            $f.path -in 'conta.dat','jogo.txt','preferencias.json','runtime/bindings.ini','mods-ativos.txt','monitor.txt','velocimetro.txt' -or $seen.ContainsKey($f.path) -or
             $f.sha -notmatch '^[0-9a-f]{64}$' -or $f.length -le 0 -or $f.length -gt 256MB -or $f.size -gt 512MB -or $f.offset -lt 0 -or ($f.offset+$f.length) -gt $index.bytes){throw 'Índice de atualização inválido.'}
         Assert-ManagedPath 'package' $f.path
         $seen[$f.path]=$true
@@ -63,6 +68,7 @@ function Read-Index([string]$ref="beta") {
     if([version]$index.version -ge [version]'1.0.4' -and !$seen['CompatMFG.ps1']){throw 'O pacote não contém o módulo de geração.'}
     if([version]$index.version -ge [version]'1.0.8' -and (!$seen['RP.ps1'] -or !$seen['RPFim.ps1'] -or !$seen['RPUI.ps1'] -or !$seen['Pacotes/rp/lista.json'])){throw 'O pacote não contém o GTA6 RP.'}
     if([version]$index.version -ge [version]'1.0.10' -and (!$seen['Assistente.ps1'] -or !$seen['Resultado.ps1'] -or !$seen['Fim.ps1'])){throw 'O pacote não contém o assistente.'}
+    if([version]$index.version -ge [version]'1.0.11' -and (!$seen['CompatNR.ps1'] -or !$seen['Conta.ps1'] -or !$seen['ContaUI.ps1'])){throw 'O pacote não contém o módulo do DLSS 5.'}
     return $index
 }
 function Get-CurrentVersion {return [version]([IO.File]::ReadAllText("$root\versao.txt").Trim())}
@@ -70,7 +76,15 @@ function Ensure-Idle {
     if(Get-Process vodka,Painel -ErrorAction SilentlyContinue){throw 'Feche o jogo e o painel F4 para atualizar.'}
 }
 $current=Get-CurrentVersion
-$index=Read-Index
+$ghToken=Get-GhToken $root
+try{$index=Read-Index}catch{
+    # Repositório privado e nenhuma conta neste painel: a janela oferece a entrada.
+    $web=$_.Exception.GetBaseException() -as [Net.WebException]
+    if(!$Instalar -and !$ghToken -and (Test-GhReady) -and $web -and $web.Response -and [int]$web.Response.StatusCode -eq 404){
+        return [pscustomobject]@{available=$false;version='';login=$true}
+    }
+    throw
+}
 if([version]$index.version -le $current -or ($Instalar -and $index.version -ne $Instalar)){
     try{
         $fresh=Read-Index 'refs/heads/beta'
@@ -96,9 +110,12 @@ try{
     $Progresso.total=($changes|Measure-Object length -Sum).Sum
     Assert-FreeSpace $root (($changes | Measure-Object size -Sum).Sum)
     $url="https://github.com/$repo/releases/download/v$Instalar-beta/Dimas-Vodka.exe"
+    $linkAge=[Diagnostics.Stopwatch]::StartNew()
+    if($ghToken){$url=Get-GhAssetLink $ghToken "v$Instalar-beta" 'Dimas-Vodka.exe'}
     foreach($f in $changes){
         $path=Join-Path $stage $f.path
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+        if($ghToken -and $linkAge.Elapsed.TotalMinutes -gt 3){$url=Get-GhAssetLink $ghToken "v$Instalar-beta" 'Dimas-Vodka.exe';$linkAge.Restart()}
         $raw=Read-Remote $url $f.offset $f.length $index.bytes
         $inflate=[IO.Compression.DeflateStream]::new($raw,[IO.Compression.CompressionMode]::Decompress)
         $output=[IO.File]::Create($path)

@@ -2,6 +2,13 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.11 RC • canal beta
+
+- **DLSS 5 nas RTX 20, 30, 40 e 50**, opcional e desligado por padrão. Refaz a luz e os detalhes da imagem com IA e **não aumenta os FPS**. Em **Desempenho → Placa e PC**, clique em **Baixar**. Nas RTX 20, 30 e 40 ele usa o openNR, da comunidade, sem assinatura digital. Testado em uma RTX 4090; faltam RTX 20, 30 e 50.
+- **Estilos do DLSS 5**: **Original**, **Natural**, **Cinema** e **Fotorrealista**, com força de 50% a 150%. Mudam na hora, pelo painel ou no F10. Só no motor novo.
+- **GTA6 RP: polícia e socorro.** Chame polícia, ambulância ou bombeiros pelo painel do cidadão (F3) ou pelo 911 do celular. Fuga, prisão e hospital agora têm custo e ficha. Experimental.
+- **Verificar atualização** voltou a funcionar, sem conta do GitHub.
+
 ## 1.0.10 RC • canal beta
 
 - **Primeira vez em um clique.** Ao abrir pela primeira vez, o painel procura o jogo, reconhece a placa, prepara ajustes seguros e pergunta só o que você quer jogar: **GTA6 RP** ou **Campanha**. Para repetir, abra **Ajuda → Preparar tudo para mim**.

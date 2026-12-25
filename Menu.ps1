@@ -326,6 +326,9 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
       <TextBlock Name="GuideGpu" FontSize="13" Margin="0,3,8,0" TextTrimming="CharacterEllipsis" Foreground="#A3AAC8"/>
      </StackPanel>
     </DockPanel>
+    <Border Name="GhCard" Visibility="Collapsed" Margin="0,13,0,0" Padding="18,14" CornerRadius="14" Background="#111428" BorderBrush="#20253F" BorderThickness="1">
+     <DockPanel><Button Name="GhAction" DockPanel.Dock="Right" Content="Entrar no GitHub" FontSize="13" Padding="14,0" Height="35" Margin="12,0,0,0" VerticalAlignment="Center"/><StackPanel VerticalAlignment="Center"><TextBlock Text="Versões de teste" FontSize="15" FontWeight="SemiBold"/><TextBlock Name="GhLine" TextWrapping="Wrap" FontSize="13" Margin="0,2,0,0" LineHeight="19" Foreground="#A3AAC8"/></StackPanel></DockPanel>
+    </Border>
     <Border Margin="0,13,0,0" Padding="18,16" CornerRadius="14" Background="#111428" BorderBrush="#20253F" BorderThickness="1">
      <StackPanel>
       <DockPanel Margin="0,0,0,8">
@@ -744,6 +747,19 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
     <Button Name="PickGraphics" DockPanel.Dock="Right" Content="Ajustar gráficos" Height="32" FontSize="13" Padding="14,0"/>
     <TextBlock FontWeight="Bold" FontSize="20" VerticalAlignment="Center" Text="Recursos da placa"/>
    </DockPanel>
+   <Border BorderBrush="#20253F" BorderThickness="1" Name="NrCard" Visibility="Collapsed" CornerRadius="14" Background="#111428" Padding="18,16" Margin="0,0,0,10">
+    <StackPanel>
+     <DockPanel>
+      <Button Name="NrAction" DockPanel.Dock="Right" Content="Baixar" Height="31" FontSize="13" Padding="12,0"/>
+      <ComboBox Name="NrScale" DockPanel.Dock="Right" Visibility="Collapsed" Width="140" Height="31" FontSize="13" Margin="0,0,8,0" AutomationProperties.Name="Qualidade do DLSS 5"/>
+      <ComboBox Name="NrPower" DockPanel.Dock="Right" Visibility="Collapsed" Width="118" Height="31" FontSize="13" Margin="0,0,8,0" AutomationProperties.Name="Força do DLSS 5"/>
+      <ComboBox Name="NrStyle" DockPanel.Dock="Right" Visibility="Collapsed" Width="190" Height="31" FontSize="13" Margin="0,0,8,0" AutomationProperties.Name="Estilo do DLSS 5"/>
+      <TextBlock Text="DLSS 5 · imagem refeita por IA" VerticalAlignment="Center" FontWeight="SemiBold" FontSize="15"/>
+     </DockPanel>
+     <TextBlock Name="NrStatus" TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,5,0,0" Foreground="#A3AAC8"/>
+     <ProgressBar Name="NrProgress" Visibility="Collapsed" Height="6" Minimum="0" Maximum="100" Margin="0,8,0,0" Foreground="#5AEADE" Background="#21232E"/>
+    </StackPanel>
+   </Border>
    <Border BorderBrush="#20253F" BorderThickness="1" Name="MfgCard" Visibility="Collapsed" CornerRadius="14" Background="#111428" Padding="18,16" Margin="0,0,0,10">
     <StackPanel>
      <DockPanel>
@@ -952,9 +968,9 @@ $win.FindName('GraphicsName').Text=$win.FindName('GuideGpu').Text
 $win.FindName('GraphicsAMD').Text=$support.AMD
 $win.FindName('GraphicsNVIDIA').Text=$support.NVIDIA
 $win.FindName('GraphicsLatency').Text=$support.Latency
-$win.FindName('GraphicsNeural').Text=if($script:optionalGraphics.neural_rendering){'Experimental. Biblioteca verificada. Requer teste no jogo.'}
-    elseif($script:graphics.GPU.Name -notmatch 'RTX\s*50\d\d'){'Indisponível. Requer RTX 50 e biblioteca compatível.'}
-    else{'Indisponível. A biblioteca verificada é opcional e não acompanha a beta.'}
+$win.FindName('GraphicsNeural').Text=if($script:optionalGraphics.neural_rendering){'Pronto e desligado.'}
+    elseif(!(Get-NrModel $script:graphics.GPU.Name)){'Indisponível. Requer GeForce RTX 20 ou mais nova.'}
+    else{'Opcional. Baixe em Recursos da placa.'}
 function Read-MenuOptions {
     $o=Read-Options
     if((!(Test-Path $prefs) -or $script:profileInvalid) -and $initialGraphics){
@@ -1272,10 +1288,13 @@ $win.FindName('Privacy').Add_Click({[void](Show-DiagnosticNotice Consultar $win)
 . "$PSScriptRoot\Personalizar.ps1"
 . "$PSScriptRoot\ModsUI.ps1"
 . "$PSScriptRoot\Perfis.ps1"
+. "$PSScriptRoot\Conta.ps1"
 . "$PSScriptRoot\AtualizacaoUI.ps1"
+. "$PSScriptRoot\ContaUI.ps1"
 . "$PSScriptRoot\Shaders.ps1"
 Initialize-RtxOptions
 Initialize-MfgOptions
+Initialize-NrOptions
 Initialize-ShaderControls
 . "$PSScriptRoot\Controles.ps1"
 . "$PSScriptRoot\RPUI.ps1"
@@ -1332,7 +1351,7 @@ if($Teste){
 
     $win.FindName('SaveDate').Text
     Open-Page 'Advanced'
-    if($catalog.Count -ne 122 -or $options.Children.Count -lt 1){throw 'Catálogo de opções'}
+    if($catalog.Count -ne 124 -or $options.Children.Count -lt 1){throw 'Catálogo de opções'}
     $category.SelectedIndex=1
     if($options.Children.Count -lt 1){throw 'Filtro de reinício'}
     Open-Page 'Pc'

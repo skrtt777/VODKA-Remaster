@@ -2617,6 +2617,68 @@ index 0000000..026d5ab
 +        assert!(trip.km.is_finite());
 +    }
 +}
+diff --git a/crates/larp-game/src/settings.rs b/crates/larp-game/src/settings.rs
+index b4ecab9..2ab24d7 100644
+--- a/crates/larp-game/src/settings.rs
++++ b/crates/larp-game/src/settings.rs
+@@ -55,6 +55,11 @@ pub enum Target {
+     /// The size its model works at, each side as a part of the picture's
+     /// (`larp_gpu::dlss::nr::ask_scale`): 1, 0.75, 0.5 or 0.25.
+     NeuralRenderingScale,
++    /// The look its model gives (`larp_gpu::dlss::nr::ask_look`): 0 default,
++    /// 1 natural, 2 cinematic, 3 photoreal.
++    NeuralRenderingStyle,
++    /// How strongly it edits the picture (`larp_gpu::dlss::nr::ask_intensity`).
++    NeuralRenderingIntensity,
+     /// The pictures frame generation makes to each of the title's frames
+     /// (`larp_gpu::dlssfg`): 0 none, 1 to 3.
+     FrameGeneration,
+@@ -122,7 +127,8 @@ impl Target {
+             Target::Sharpening => Some("0.2"),
+             Target::RayReconstruction => Some("off"),
+             Target::NeuralRendering => Some("off"),
+-            Target::NeuralRenderingScale => Some("100%"),
++            Target::NeuralRenderingScale | Target::NeuralRenderingIntensity => Some("100%"),
++            Target::NeuralRenderingStyle => Some("standard"),
+             Target::Sharpener => Some("rcas"),
+             Target::Reflex => Some("on"),
+             Target::FrameWarp => Some("off"),
+@@ -162,6 +168,8 @@ impl Target {
+             | Target::RayReconstruction
+             | Target::NeuralRendering
+             | Target::NeuralRenderingScale
++            | Target::NeuralRenderingStyle
++            | Target::NeuralRenderingIntensity
+             | Target::FrameGeneration
+             | Target::FrameGenerator
+             | Target::TextureDetail
+@@ -676,6 +684,26 @@ pub const SETTINGS: &[Setting] = &[
+         when: When::Now,
+         env: None,
+     },
++    Setting {
++        key: "neural_rendering_style",
++        page: Page::Picture,
++        label: "Neural Rendering style",
++        about: "The look the model gives the picture. Natural keeps skin and tones closer to the game. Photoreal is this build's own mix.",
++        target: Target::NeuralRenderingStyle,
++        choices: &[c("standard", 0.0), c("natural", 1.0), c("cinematic", 2.0), c("photoreal", 3.0)],
++        when: When::Now,
++        env: None,
++    },
++    Setting {
++        key: "neural_rendering_intensity",
++        page: Page::Picture,
++        label: "Neural Rendering intensity",
++        about: "How strongly the model edits the picture. Above 100% it can add noise and an artificial look.",
++        target: Target::NeuralRenderingIntensity,
++        choices: &[c("50%", 0.5), c("75%", 0.75), c("100%", 1.0), c("125%", 1.25), c("150%", 1.5)],
++        when: When::Now,
++        env: None,
++    },
+     Setting {
+         key: "frame_generation",
+         page: Page::Picture,
 diff --git a/crates/larp-gpu/src/carbody.rs b/crates/larp-gpu/src/carbody.rs
 new file mode 100644
 index 0000000..64e0f10
@@ -2862,6 +2924,125 @@ index 0000000..64e0f10
 +        assert!(read(file[..file.len() - 1].to_vec()).is_none());
 +    }
 +}
+diff --git a/crates/larp-gpu/src/dlss/nr.rs b/crates/larp-gpu/src/dlss/nr.rs
+index ab32b77..438c46e 100644
+--- a/crates/larp-gpu/src/dlss/nr.rs
++++ b/crates/larp-gpu/src/dlss/nr.rs
+@@ -97,6 +97,8 @@ const GIVE_UP_AFTER: u32 = 8;
+ // identify a specific activation, so a late probe cannot undo an F10 edit.
+ const PENDING: u64 = 1;
+ static ASKED_SCALE: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
++static ASKED_LOOK: AtomicU32 = AtomicU32::new(0);
++static ASKED_INTENSITY: AtomicU32 = AtomicU32::new(1.0_f32.to_bits());
+ static EPOCH: AtomicU64 = AtomicU64::new(0);
+ static NEEDS_CLEANUP: AtomicBool = AtomicBool::new(false);
+ static GIVEN_UP: OnceLock<String> = OnceLock::new();
+@@ -305,6 +307,26 @@ fn nearest_scale(v: f32) -> f32 {
+     best
+ }
+ 
++/// The model's look: one of [`LOOKS`] by index, the default for any other.
++pub fn ask_look(look: Option<f64>) {
++    let index = look.filter(|v| v.is_finite()).map_or(0, |v| v as usize);
++    ASKED_LOOK.store(if index < LOOKS.len() { index as u32 } else { 0 }, Relaxed);
++}
++
++pub fn look() -> u32 {
++    ASKED_LOOK.load(Relaxed)
++}
++
++/// How strongly the model edits the picture, from 0.25 to 1.5.
++pub fn ask_intensity(intensity: Option<f64>) {
++    let value = intensity.filter(|v| v.is_finite()).map_or(1.0, |v| v as f32);
++    ASKED_INTENSITY.store(value.clamp(0.25, 1.5).to_bits(), Relaxed);
++}
++
++pub fn intensity() -> f32 {
++    f32::from_bits(ASKED_INTENSITY.load(Relaxed))
++}
++
+ pub fn scale() -> f32 {
+     f32::from_bits(ASKED_SCALE.load(Relaxed))
+ }
+@@ -372,6 +394,11 @@ impl Tuning {
+         auto_mask: true,
+     };
+ 
++    fn asked() -> Tuning {
++        let look = LOOKS.get(look() as usize).unwrap_or(&Tuning::DEFAULT);
++        Tuning { intensity: look.intensity * intensity(), ..*look }
++    }
++
+     /// Read by the model when the feature is made, and given again at
+     /// every evaluation.
+     fn set(&self, map: &Map) {
+@@ -384,6 +411,24 @@ impl Tuning {
+     }
+ }
+ 
++/// The looks offered, in the order of `neural_rendering_style`: default,
++/// natural, cinematic and photoreal. The style numbers are the model's.
++const LOOKS: [Tuning; 4] = [
++    Tuning::DEFAULT,
++    Tuning { style: 1, ..Tuning::DEFAULT },
++    Tuning { style: 2, ..Tuning::DEFAULT },
++    PHOTOREAL,
++];
++/// Chosen on this title's faces: natural light, more surface detail and a
++/// little local contrast. A tone of 1 turns skin orange.
++const PHOTOREAL: Tuning = Tuning {
++    style: 1,
++    local_structure: 1.5,
++    local_tone: 0.5,
++    skin_structure: 1.0,
++    ..Tuning::DEFAULT
++};
++
+ fn feature_creation_error(result: u32) -> String {
+     format!("NR {result:#x}. Check driver and Get Runtimes")
+ }
+@@ -602,6 +647,8 @@ struct Made {
+     size: [u32; 2],
+     work: [u32; 2],
+     picture: Picture,
++    /// The preset and the style, which the model takes when it is made.
++    model: (u32, u32),
+ }
+ 
+ /// Our compute passes (`nr/shader.hlsl`): the root signature, the
+@@ -1469,12 +1516,13 @@ fn evaluate(
+             Err(why) => return give_up(why),
+         }
+     }
+-    let tuning = Tuning::DEFAULT;
++    let tuning = Tuning::asked();
+     let work = work_size(size, applied);
+     let made = Made {
+         size,
+         work,
+         picture: kind,
++        model: (tuning.preset, tuning.style),
+     };
+     if s.made_for != Some(made) {
+         // Another picture or working size: the feature and the textures
+@@ -1756,6 +1804,17 @@ fn frame_region(frame: &Frame, vectors: bool) -> [u32; 2] {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn looks_scale_with_the_asked_intensity() {
++        ask_look(Some(3.0));
++        ask_intensity(Some(9.0));
++        assert_eq!(Tuning::asked(), Tuning { intensity: 1.5, ..PHOTOREAL });
++        ask_look(Some(99.0));
++        ask_intensity(None);
++        assert_eq!(Tuning::asked(), Tuning::DEFAULT);
++        assert_eq!([0, 1, 2, 3].map(|i| LOOKS[i].style), [0, 1, 2, 1]);
++    }
++
+     #[test]
+     fn only_the_exact_direct_override_is_accepted() {
+         assert!(DIRECT_PAUSE.len() <= 74);
 diff --git a/crates/larp-gpu/src/heapfeed.rs b/crates/larp-gpu/src/heapfeed.rs
 index 306c866..79566fb 100644
 --- a/crates/larp-gpu/src/heapfeed.rs
@@ -4903,6 +5084,84 @@ index 2d1abbb..ced086f 100644
      let _ = std::panic::catch_unwind(|| {
          let cfg = mnk::native_action_settings().unwrap_or_default();
          let frame = FRAME_COUNT.fetch_add(1, Ordering::Relaxed);
+diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
+index 9cc8c3b..093a4d0 100644
+--- a/crates/larp-hle/src/settings.rs
++++ b/crates/larp-hle/src/settings.rs
+@@ -331,6 +331,8 @@ fn env(s: &Setting) -> Option<(String, f64)> {
+         Target::FirstPersonFov
+         | Target::NeuralRendering
+         | Target::NeuralRenderingScale
++        | Target::NeuralRenderingStyle
++        | Target::NeuralRenderingIntensity
+         | Target::RainFix
+         | Target::StickSensitivity(_)
+         | Target::StickCurve(_)
+@@ -392,6 +394,8 @@ fn ours(def: &Setting, value: Option<f64>) {
+         Target::RayReconstruction => larp_gpu::rr::ask(value.map(|v| v != 0.0)),
+         Target::NeuralRendering => larp_gpu::dlss::nr::ask(value.map(|v| v != 0.0)),
+         Target::NeuralRenderingScale => larp_gpu::dlss::nr::ask_scale(value),
++        Target::NeuralRenderingStyle => larp_gpu::dlss::nr::ask_look(value),
++        Target::NeuralRenderingIntensity => larp_gpu::dlss::nr::ask_intensity(value),
+         Target::FrameGenerator => larp_gpu::dlssfg::ask_generator(value.map(|v| v as u32)),
+         Target::TextureDetail => larp_gpu::cardmem::ask_texture_drop(value.unwrap_or(0.0) as u32),
+         Target::FirstPerson => crate::firstperson::set(value == Some(1.0)),
+@@ -450,7 +454,10 @@ fn ours_status(def: &Setting) -> String {
+         Target::Upscaler | Target::UpscalerScale => larp_gpu::dlss::status(),
+         Target::Sharpening | Target::Sharpener => larp_gpu::sharpen::status(),
+         Target::RayReconstruction => larp_gpu::rr::status(),
+-        Target::NeuralRendering | Target::NeuralRenderingScale => larp_gpu::dlss::nr::status(),
++        Target::NeuralRendering
++        | Target::NeuralRenderingScale
++        | Target::NeuralRenderingStyle
++        | Target::NeuralRenderingIntensity => larp_gpu::dlss::nr::status(),
+         Target::FrameGenerator => larp_gpu::dlssfg::status(),
+         Target::TextureDetail => larp_gpu::cardmem::texture_drop_status(),
+         Target::DisplayMode => larp_gpu::display_mode_status(),
+@@ -886,6 +893,8 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
+             | Target::RayReconstruction
+             | Target::NeuralRendering
+             | Target::NeuralRenderingScale
++            | Target::NeuralRenderingStyle
++            | Target::NeuralRenderingIntensity
+             | Target::FrameGeneration
+             | Target::FrameGenerator
+             | Target::TextureDetail
+@@ -932,6 +941,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
+             | Target::RayReconstruction
+             | Target::NeuralRendering
+             | Target::NeuralRenderingScale
++            | Target::NeuralRenderingStyle
++            | Target::NeuralRenderingIntensity
+             | Target::FrameGeneration
+             | Target::FrameGenerator
+             | Target::TextureDetail
+diff --git a/crates/larp-hle/src/settings/menu/catalog.rs b/crates/larp-hle/src/settings/menu/catalog.rs
+index a886d9c..55e8cf8 100644
+--- a/crates/larp-hle/src/settings/menu/catalog.rs
++++ b/crates/larp-hle/src/settings/menu/catalog.rs
+@@ -235,6 +235,12 @@ options! {
+         "neural_rendering_scale" => row("Neural Rendering resolution",
+             "Lower values reduce GPU work and soften fine detail. Your display resolution stays the same.")
+             .slider().when(|v| v("neural_rendering") > 0.0),
++        "neural_rendering_style" => row("Neural Rendering style",
++            "Natural keeps skin and tones closer to the game. Photoreal is this build's own mix.")
++            .when(|v| v("neural_rendering") > 0.0),
++        "neural_rendering_intensity" => row("Neural Rendering intensity",
++            "How strongly the picture is edited. Above 100% it can add noise and look artificial.")
++            .slider().when(|v| v("neural_rendering") > 0.0),
+     }
+     SCREEN("Screen") {
+         "display_mode" => row("Display mode", "Alt+Enter switches between them while you play."),
+@@ -617,6 +623,8 @@ mod tests {
+             ("scaling_mode", "upscaler", false),
+             ("frame_generator", "frame_generation", true),
+             ("neural_rendering_scale", "neural_rendering", true),
++            ("neural_rendering_style", "neural_rendering", true),
++            ("neural_rendering_intensity", "neural_rendering", true),
+             ("gamma", "hdr", false),
+             ("hdr_peak_brightness", "hdr", true),
+             ("hdr_brightness", "hdr", true),
 diff --git a/crates/larp-hle/src/settings/menu/remaster.rs b/crates/larp-hle/src/settings/menu/remaster.rs
 index d7379fd..4f37d7c 100644
 --- a/crates/larp-hle/src/settings/menu/remaster.rs
@@ -4954,6 +5213,52 @@ index d7379fd..4f37d7c 100644
                      }
                      if READY.load(Ordering::Acquire) {
                          continue;
+diff --git a/crates/larp-hle/src/settings/menu/tests.rs b/crates/larp-hle/src/settings/menu/tests.rs
+index 4bbc8d1..8ab2be0 100644
+--- a/crates/larp-hle/src/settings/menu/tests.rs
++++ b/crates/larp-hle/src/settings/menu/tests.rs
+@@ -504,14 +504,16 @@ fn neural_rendering_round_trips_launcher_and_f10_choices() {
+ 
+     let mut s = open_menu();
+     s.path = std::env::temp_dir().join(format!("larp-nr-menu-{}.ini", std::process::id()));
+-    let launcher = "[picture]\nneural_rendering = off\nneural_rendering_scale = 75%\n; keep\n";
++    let launcher = "[picture]\nneural_rendering = off\nneural_rendering_scale = 75%\nneural_rendering_style = natural\nneural_rendering_intensity = 75%\n; keep\n";
+     std::fs::write(&s.path, launcher).unwrap();
+     s.file = file::File::parse(launcher);
+     s.opts = options(&s.path, &s.file);
+     let find = |target| s.opts.iter().position(|o| o.def.target == target).unwrap();
+     let on = find(OptionTarget::NeuralRendering);
+     let scale = find(OptionTarget::NeuralRenderingScale);
+-    for index in [on, scale] {
++    let look = find(OptionTarget::NeuralRenderingStyle);
++    let intensity = find(OptionTarget::NeuralRenderingIntensity);
++    for index in [on, scale, look, intensity] {
+         let opt = &s.opts[index];
+ 
+         assert_eq!(opt.when(false), When::Now);
+@@ -519,8 +521,12 @@ fn neural_rendering_round_trips_launcher_and_f10_choices() {
+     }
+     assert!(!nr::asked());
+     assert_eq!(nr::scale(), 0.75);
++    assert_eq!((nr::look(), nr::intensity()), (1, 0.75));
+     change(&mut s, on, Some(1));
+     change(&mut s, scale, Some(2));
++    change(&mut s, look, Some(3));
++    change(&mut s, intensity, Some(4));
++    assert_eq!((nr::look(), nr::intensity()), (3, 1.5));
+     assert!(nr::asked());
+     assert_eq!(nr::scale(), 0.5);
+     let saved = std::fs::read_to_string(&s.path).unwrap();
+@@ -530,6 +536,9 @@ fn neural_rendering_round_trips_launcher_and_f10_choices() {
+     assert_eq!(reread[scale].written(), Some(0.5));
+     change(&mut s, on, None);
+     change(&mut s, scale, None);
++    change(&mut s, look, None);
++    change(&mut s, intensity, None);
++    assert_eq!((nr::look(), nr::intensity()), (0, 1.0));
+     assert!(!nr::asked());
+     assert_eq!(nr::scale(), 1.0);
+     std::fs::remove_file(s.path).unwrap();
 diff --git a/crates/larp-hle/src/spawner.rs b/crates/larp-hle/src/spawner.rs
 new file mode 100644
 index 0000000..8d1f791

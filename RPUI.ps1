@@ -41,15 +41,18 @@ $rpCitizen=@(
     @(0xE719,'Pedir comida','Paga o preço mais $ 5 de taxa. O pedido chega em menos de 1 minuto.'),
     @(0xE821,'Trabalho','Vire Entregador e bata o ponto. Entrega rápida rende gorjeta.'),
     @(0xE8C7,'Contas','Chegam a cada 45 minutos. Pague em até 20 minutos ou leve 10% de multa.'),
-    @(0xE804,'Veículo','Tanque, motor e lataria. Também liga o pisca-alerta e pede um galão.')
+    @(0xE804,'Veículo','Tanque, motor e lataria. Também liga o pisca-alerta e pede um galão.'),
+    @(0xE717,'Emergência','Chame polícia, ambulância ou bombeiros. O 911 também está nos contatos do celular.')
 )
 $rpStreet=@(
     @(0xEC4A,'Velocímetro completo','Velocidade, marcha, giro, gasolina e saúde do motor aparecem sozinhos ao dirigir.'),
     @(0xE7BA,'Avisos','A tela avisa com 15% de gasolina ou com o motor em 65%.'),
     @(0xE72A,'Setas e pisca-alerta','A seta desliga depois da curva. O alerta fica até você apertar M de novo.'),
     @(0xE945,'Gasolina de verdade','O tanque esvazia. Vá a um posto ou peça um galão por $ 60, que enche 30%.'),
-    @(0xE916,'0 a 100 e hodômetro','Segure o freio de mão, acelere e solte: o cronômetro começa. O hodômetro mostra a autonomia.'),
-    @(0xEB51,'Fome e sede','A sede acaba em 35 minutos e a fome em 50. Sem comer nem beber, a saúde cai.')
+    @(0xE916,'0 a 100 e hodômetro','Segure o freio de mão, acelere e solte. O hodômetro mostra a autonomia.'),
+    @(0xEB51,'Fome e sede','A sede acaba em 35 minutos e a fome em 50. Sem comer nem beber, a saúde cai.'),
+    @(0xE730,'Polícia e ficha','Fugir: $ 60 por estrela. Prisão: fiança e ficha. Limpar a ficha: $ 500.'),
+    @(0xE95E,'Ambulância e hospital','Ambulância: $ 90. Hospital, se desmaiar: $ 180. Tudo vai para Contas.')
 )
 $rpMaker=@(
     @('F5','Abre e fecha'),@('↑ ↓ ← →','Escolhem categoria e modelo'),@('Letras','Buscam pelo nome ou ID'),@('Enter','Cria na sua frente'),

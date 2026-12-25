@@ -1,4 +1,4 @@
-Dimas Vodka 1.0.10 RC • Canal beta • Windows x64
+Dimas Vodka 1.0.11 RC • Canal beta • Windows x64
 
 Para olhar para cima ao mover o mouse para cima, deixe Inverter eixo vertical do mouse desmarcado em Ajustes. Durante a partida, use F4 → Câmera → Inverter eixo vertical → Não e aplique.
 

@@ -247,6 +247,8 @@ function Start-ModTask([string]$kind,[string]$createdFile=''){
             . "$base\Transacao.ps1"
             . "$base\Pacotes.ps1"
             . "$base\Catalogo.ps1"
+            . "$base\Conta.ps1"
+            $ghToken=if($zipPath){''}else{Get-GhToken $base}
             if($op -eq 'query'){Read-SignedMods (Get-ModBytes 'indice.json' 512KB) "$base\assinatura.pub"}
             else{Install-DataPackages $base $version $chosen $zipPath -ActivateUpdates:($op -eq 'downloads')}
         }).AddArgument($PSScriptRoot).AddArgument($appVersion).AddArgument($kind).AddArgument($selected).AddArgument($local)

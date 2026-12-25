@@ -8,7 +8,7 @@ $category.ItemsSource=@('Todos','Exigem reinício','Imagem','Mundo','Tecnologia 
 $category.SelectedIndex=0
 $search=$win.FindName('Search')
 $options=$win.FindName('Options')
-$translations=@{'default'='Padrão';'on'='Ativado';'off'='Desativado';'low'='Baixo';'medium'='Médio';'high'='Alto';'ultra'='Ultra';'full'='Completo';'1 level down'='1 nível abaixo';'2 levels down'='2 níveis abaixo';'near priority'='Priorizar texturas próximas';'auto'='Automático';'linear'='Linear';'quadratic'='Quadrático';'bottom-right'='Inferior direito';'top-right'='Superior direito';'top-left'='Superior esquerdo';'bottom-left'='Inferior esquerdo'}
+$translations=@{'standard'='Original do DLSS 5';'natural'='Natural';'cinematic'='Cinematográfico';'photoreal'='Fotorrealista';'default'='Padrão';'on'='Ativado';'off'='Desativado';'low'='Baixo';'medium'='Médio';'high'='Alto';'ultra'='Ultra';'full'='Completo';'1 level down'='1 nível abaixo';'2 levels down'='2 níveis abaixo';'near priority'='Priorizar texturas próximas';'auto'='Automático';'linear'='Linear';'quadratic'='Quadrático';'bottom-right'='Inferior direito';'top-right'='Superior direito';'top-left'='Superior esquerdo';'bottom-left'='Inferior esquerdo'}
 function Read-Advanced {
     $ui.saved=@{}
     $ini=if($script:restoreDefaults){"$PSScriptRoot\Padrao\settings.ini"}else{"$runner\data\7952987A\settings.ini"}
@@ -17,6 +17,8 @@ function Read-Advanced {
             if($line -match '^(\w+)\s*=\s*(.+)$'){$ui.saved[$Matches[1]]=$Matches[2].Trim()}
         }
     }
+    # Opções novas não existem nos ajustes salvos por versões anteriores.
+    if($ui.saved.Count){foreach($k in $newOptions){if(!$ui.saved.ContainsKey($k)){$ui.saved[$k]='default'}}}
     $script:edits.Clear()
     foreach($k in 'first_person_fov','gamma','lens_flares_screen_res_div_exponent'){
         if($ui.saved[$k] -in '70 to 120','0 to 30','0 to 4'){$script:edits[$k]='default'}
@@ -50,8 +52,9 @@ function Get-OptionHint($k){
         if($def.restart){'No F4, entra em vigor ao reiniciar o jogo.'}
         if($k -in 'desired_fps','graphics_quality_preset','texture_quality','sharpen_intensity'){'Sem efeito identificado no motor. Mantido para compatibilidade.'}
         elseif($def.group -eq 'Experimentais' -or $k -in 'frame_warp','depth_of_field','vignette','aim_vignette','dark_edges','heat_haze'){'Experimental. O resultado depende da cena e do motor.'}
-        if($k -eq 'neural_rendering'){'DLSS 5 experimental. Requer RTX 50, ampliador e biblioteca NVIDIA compatível. Consulte Desempenho.'}
-        if($k -eq 'neural_rendering_scale'){'Só afeta a renderização neural ativa.'}
+        if($k -eq 'neural_rendering'){'DLSS 5 experimental: a IA refaz a luz e os detalhes. Baixe e ligue em Desempenho, em Recursos da placa. Precisa de DLSS, DLAA, FSR ou XeSS.'}
+        if($k -like 'neural_rendering_?*'){'Só afeta o DLSS 5 ligado.'}
+        if($k -in $newOptions){'Vale no motor novo e no GTA6 RP. O motor antigo usa sempre o estilo original.'}
         if($k -eq 'frame_warp_reach'){'Requer Frame Warp ativo.'}
         if($k -eq 'reflex'){'Latência NVIDIA. Desligado quando o AMD Anti-Lag 2 está em uso.'}
         if($k -eq 'gamma'){'Ajuste de brilho em SDR.'}
@@ -684,7 +687,7 @@ $win.FindName('HomeSmooth').ToolTip='Prepara 1080p com geração de quadros 2×.
 $win.FindName('HomeSafe').ToolTip='Janela, 30 FPS, sem mods e com o motor antigo.'
 $win.FindName('HomeAdjust').Add_Click({Open-Page 'General'})
 $win.FindName('HomeTab').Add_Click({Open-Page 'Home'})
-$win.FindName('EngineBuild').Add_SelectionChanged({Update-Home;Request-Forecast})
+$win.FindName('EngineBuild').Add_SelectionChanged({Update-Home;Update-NrCard;Request-Forecast})
 Open-Page 'Home'
 Update-Home
 foreach($name in $pages.Keys){if($name -ne 'Home'){$win.FindName($name+'Tab').Add_Click({Open-Page ($this.Name -replace 'Tab$','')})}}

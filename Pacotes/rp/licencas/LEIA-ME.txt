@@ -1,0 +1,2 @@
+VISE 0.9.10 (vise_core.dll, xinput1_4.dll, vise-luau.asi, profiles e scripts/lib) acompanha este pacote sob a licença MIT em VISE.txt.
+ui_kit_draw, ui_kit_extras e ui_kit_pause foram adaptados pelo Dimas Vodka.

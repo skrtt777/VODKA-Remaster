@@ -1,6 +1,6 @@
-# Dimas Vodka 1.0.10 RC
+# Dimas Vodka 1.0.11 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.10-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.11-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e o painel, baixe o EXE acima e execute. Ele atualiza a mesma pasta e preserva seus saves e ajustes.
 
@@ -42,6 +42,7 @@ O terceiro cartão de **Início** abre o jogo como uma vida em Leonida, para um 
 1. Em **Início**, escolha **GTA6 RP** e clique em **Jogar GTA6 RP**.
 2. Na cidade, aperte **F3** e faça seu documento.
 3. Em **Trabalho**, escolha Entregador e bata o ponto.
+4. Em **Emergência**, chame polícia, ambulância ou bombeiros. O 911 do celular abre a mesma tela.
 
 **Como jogar e testar teclas** abre uma janela com o guia, o teste do teclado e do controle Xbox e as cópias do progresso.
 
@@ -262,6 +263,17 @@ Em **Desempenho → Última partida → Detalhes**, compare o pedido e o fator m
 
 ![Pedido de 4× aguardando confirmação](docs/multi.png)
 
+### DLSS 5 nas RTX 20, 30, 40 e 50
+
+O DLSS 5 usa IA para refazer a luz e os detalhes da imagem. **Ele não aumenta os FPS.** Fica desligado até você escolher. A NVIDIA só oferece suporte às RTX 50. Nas RTX 20, 30 e 40, ele usa o [openNR](https://github.com/clshortfuse/openNR), uma versão modificada pela comunidade e sem assinatura digital.
+
+1. Abra **Desempenho → Placa e PC**. Em **DLSS 5**, clique em **Baixar**, leia o aviso e confirme. São 710 MB, e só o modelo de cerca de 270 MB fica no PC.
+2. Jogue com DLSS, DLAA, FSR ou XeSS na imagem. O DLSS 5 precisa de um deles.
+3. Se o jogo ficar pesado, diminua a qualidade no mesmo cartão: 75%, 50% ou 25%.
+4. Escolha o estilo: **Original**, **Natural**, **Cinema** ou **Fotorrealista**, a mistura feita para este jogo. A força vai de 50% a 150%; acima de 100% a imagem pode ficar artificial. No jogo, aperte **F10** e abra **Graphics**: as mesmas opções ficam no fim da lista, em **Experimental**. O motor antigo usa só o estilo original.
+
+O driver da NVIDIA precisa ser o 610.88 ou mais novo. Com o Universal MFG em 3× ou 4×, o jogo pausa o DLSS 5, porque os dois juntos podem travar a placa.
+
 ### Universal MFG nas RTX 20, 30 e 40
 
 O [Universal MFG Unlocker 1.7.3](https://github.com/dashdogy/MFG-Unlocker) é um componente de terceiros, opcional e experimental. Ele cria mais quadros entre os quadros reais. **Os FPS reais não aumentam** e a resposta aos comandos continua ligada a eles.
@@ -274,7 +286,7 @@ O [Universal MFG Unlocker 1.7.3](https://github.com/dashdogy/MFG-Unlocker) é um
 
 **Tem uma RTX 3060? Ajude a testar:**
 
-1. Atualize para a 1.0.10 e abra **Desempenho → Placa e PC**. Em **Universal MFG**, clique em **Ver opção**, leia o aviso e confirme. São 5 MB.
+1. Atualize para a 1.0.11 e abra **Desempenho → Placa e PC**. Em **Universal MFG**, clique em **Ver opção**, leia o aviso e confirme. São 5 MB.
 2. Clique em **Ajuda → Testar RTX 2×** e em **Jogar campanha**. Jogue uns 3 minutos com a janela do jogo na frente e feche.
 3. Em **Desempenho → Última partida**, clique em **Exportar resumo** e guarde o arquivo.
 4. Em **Ajustes → NVIDIA · DLSS**, escolha **Testar DLSS · 3×**. Repita o mesmo percurso e exporte outro resumo.
@@ -304,7 +316,7 @@ Exemplos com uma RTX 3060 simulada. Os números das telas são ilustrativos. O t
 
 </details>
 
-**Quadros gerados dependem da GPU, do driver e da ativação durante a partida.** O painel mostra a estimativa separada dos FPS renderizados. O histórico só usa amostras compatíveis. A saída do motor pode diferir do que apareceu no monitor. O modo de renderização neural DLSS 5 é experimental e depende de RTX 50 e biblioteca verificada, ausente no pacote. Confira a [matriz de validação](VALIDACAO.md).
+**Quadros gerados dependem da GPU, do driver e da ativação durante a partida.** O painel mostra a estimativa separada dos FPS renderizados. O histórico só usa amostras compatíveis. A saída do motor pode diferir do que apareceu no monitor. O DLSS 5 é experimental, fica desligado por padrão e não vem no pacote. Confira a [matriz de validação](VALIDACAO.md).
 
 ### Se o jogo demorar ou der travadas
 
@@ -355,7 +367,7 @@ A beta recebe as suas próprias atualizações. O [canal principal](https://gith
 
 Os dois mods incluídos acompanham o painel. Para conferir novas versões do catálogo, abra **Mods → Ver novidades** e escolha quais instalar. Para jogar sem internet use os recursos já instalados.
 
-[Histórico](CHANGELOG.md) · [Roadmap até a 1.0](ROADMAP.md) · [122 opções](OPCOES.md) · [Testes e limitações](VALIDACAO.md) · [FPS medidos](RESULTADOS.md) · [Desenvolvimento e licenças](DESENVOLVIMENTO.md)
+[Histórico](CHANGELOG.md) · [Roadmap até a 1.0](ROADMAP.md) · [124 opções](OPCOES.md) · [Testes e limitações](VALIDACAO.md) · [FPS medidos](RESULTADOS.md) · [Desenvolvimento e licenças](DESENVOLVIMENTO.md)
 
 ## Conferir partidas longas
 

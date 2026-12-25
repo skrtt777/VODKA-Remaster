@@ -171,7 +171,7 @@ A tabela abaixo mantém as referências da 0.9.0. As seções seguintes detalham
 | Área | Resultado da verificação |
 |---|---|
 | Painel | Abertura em Windows x64 com vídeo reproduzido até o fim, ausente, corrompido e movimento pausado. Navegação nas seis abas em escalas diferentes e início sem rede. |
-| Catálogo de opções | 122 opções, 819 escolhas, 24 com reinício e 81 no grupo experimental. A análise estática ainda não encontrou leitor para `desired_fps`, `graphics_quality_preset`, `texture_quality` e `sharpen_intensity`. O painel sinaliza esses casos. |
+| Catálogo de opções | 124 opções, 830 escolhas, 24 com reinício e 81 no grupo experimental. A análise estática ainda não encontrou leitor para `desired_fps`, `graphics_quality_preset`, `texture_quality` e `sharpen_intensity`. O painel sinaliza esses casos. |
 | Abertura do F4 | Doze ciclos com processos descartáveis em cada canal. A conexão a outro diretório foi recusada. A verificação usa o mesmo caminho do motor em que o painel está instalado. |
 | Controles | Mapeamento de touchpad, gatilhos e alternativa XInput testados com perfis. SDL3 3.4.20 carregado pelo motor na máquina de referência. Ainda falta testar um controle físico com reconexão. |
 | Perfis e recuperação | Testes de arquivo travado, concorrência, gravação interrompida, preferência inválida, restauração, falta de espaço e reinício. As cópias de saves foram testadas em cinco pontos de interrupção da troca, com verificação de conteúdo e retorno à versão anterior. |
@@ -252,7 +252,7 @@ Os tempos acima foram observados durante o desenvolvimento com outras tarefas no
 
 O painel inclui bibliotecas para AMD FSR e NVIDIA DLSS. A [AMD descreve o FSR Upscaling 4.1.2](https://gpuopen.com/learn/amd-fsr-sdk-2-4-rx-6000-ryzen-apus/) para a série RX 7000. O alvo de geração na RX 7600 é FSR 3.1, sujeito à escolha efetiva do provedor. A versão da biblioteca distribuída pode diferir da versão do recurso usado. FSR em uma GeForce verifica o caminho de software e deixa o teste físico da Radeon pendente.
 
-A [NVIDIA descreve o DLSS 5](https://developer.nvidia.com/blog/whats-new-for-game-developers-dlss-5-with-3d-guided-neural-rendering-nvidia-ace-updates-and-new-rtx-kit-capabilities/) para a família RTX 50. Renderização neural, Ray Reconstruction e Frame Warp dependem de componentes opcionais ausentes. Anti-Lag 2 requer validação em uma Radeon. O painel trata esses estados separadamente.
+A [NVIDIA descreve o DLSS 5](https://developer.nvidia.com/blog/whats-new-for-game-developers-dlss-5-with-3d-guided-neural-rendering-nvidia-ace-updates-and-new-rtx-kit-capabilities/) para a família RTX 50. Na 1.0.11, uma RTX 4090 rodou o DLSS 5 com o openNR em 1440p e DLAA, com os quatro estilos, sem erro novo da placa. Não testamos RTX 20, 30 e 50. Ray Reconstruction e Frame Warp dependem de componentes opcionais ausentes. Anti-Lag 2 requer validação em uma Radeon. O painel trata esses estados separadamente.
 
 ### Conferência dos dois mods no F4
 
