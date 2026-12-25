@@ -10,7 +10,7 @@
 - **Como foi a partida?** Depois de jogar, o painel pergunta se funcionou bem e cria um arquivo de teste na Área de Trabalho. Ele não leva nome, pastas nem saves, e nada é enviado sozinho. **Ler resumos** abre esse arquivo.
 - Se o jogo falhar, a mesma janela oferece **Tentar de novo com ajustes seguros**.
 - Corrigido: durante uma atualização, as páginas novas do painel não ficavam bloqueadas.
-- **Fiat Uno 1994** no lugar do Akane, no GTA6 RP. Modelo de LucasPresoto, com autorização do autor para este teste.
+- **Fiat Uno 1994** no lugar do Akane, no GTA6 RP. Modelo de LucasPresoto, com autorização do autor.
 
 ## 1.0.9 RC • canal beta
 

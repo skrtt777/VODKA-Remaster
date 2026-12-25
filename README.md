@@ -18,7 +18,7 @@ Abra o programa e escolha **GTA6 RP** ou **Campanha**. Ele acha o jogo, reconhec
 
 Ao fechar o jogo, responda se funcionou bem. O programa cria um arquivo na Área de Trabalho para você enviar. Ele não leva nome, pastas nem saves.
 
-**O repositório é privado.** Baixe o EXE com a sua conta do GitHub. **Verificar atualização** não funciona sem acesso público: para atualizar, execute o EXE novo.
+Para atualizar, use **Verificar atualização** dentro do programa ou execute o EXE novo.
 
 ### Motor novo ou motor antigo
 
@@ -49,7 +49,7 @@ O RP tem save próprio. Na primeira vez ele copia a sua campanha; depois, um mod
 
 O RP usa o [VISE 0.9.10](Pacotes/rp/licencas/VISE.txt), sob licença MIT.
 
-O **Fiat Uno 1994** aparece na rua no lugar do Akane, só no GTA6 RP. Modelo de LucasPresoto, usado com autorização do autor para este teste. Não repasse.
+O **Fiat Uno 1994** aparece na rua no lugar do Akane, só no GTA6 RP. Modelo de LucasPresoto, usado com autorização do autor.
 
 ### Mods no HUD do jogo (experimental)
 
