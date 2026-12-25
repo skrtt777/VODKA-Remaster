@@ -42,7 +42,7 @@ function Get-PreparationProgress([string]$text,[string]$log,[bool]$done,[int]$co
     }
     $good=[int]$Matches[1];$total=[int]$Matches[2]
     if(!$total -or !$good -or $good -gt $total){
-        $status.kind='failed';$status.message='Nenhum shader utilizável confirmado. Confira a pasta do jogo em Meu PC.'
+        $status.kind='failed';$status.message='Nenhum shader utilizável confirmado. Confira a pasta do jogo em Desempenho.'
     }elseif($good -ne $total -or $log -match 'pipeline checks (failed|deferred|unsupported)|shader cache errors|replacement refused'){
         $status.kind='partial'
         $status.percent=[math]::Min(99,[int][math]::Floor(100.0*$good/$total))
@@ -94,7 +94,7 @@ function Get-PreparationProgress([string]$text,[string]$log,[bool]$done,[int]$co
 }
 function Get-PreparationArguments([string]$path,[string]$model,[string]$mode,[int]$jobs){
     if($model -cnotin 'series-s','series-x' -or $mode -cnotin 'fast','balanced','full' -or $jobs -lt 1 -or $jobs -gt 8){throw 'Opção de preparação inválida.'}
-    if([IO.Path]::GetFileName($path) -ine 'game_scarlett_master.exe' -or ![IO.File]::Exists($path)){throw 'Localize a campanha em Meu PC.'}
+    if([IO.Path]::GetFileName($path) -ine 'game_scarlett_master.exe' -or ![IO.File]::Exists($path)){throw 'Localize a campanha em Desempenho.'}
     $folder=[IO.Path]::GetDirectoryName([IO.Path]::GetFullPath($path))
     return 'prepare-shaders "'+$folder+'" --console '+$model+' --prepare-mode '+$mode+' --jobs '+$jobs
 }

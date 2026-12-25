@@ -61,6 +61,8 @@ function Read-Index([string]$ref="beta") {
     if([version]$index.version -ge [version]'0.9.1' -and !$seen['Estabilidade.ps1']){throw 'O pacote não contém o verificador de partidas.'}
     if([version]$index.version -ge [version]'1.0.3' -and !$seen['motores/novo.exe']){throw 'O pacote não contém o motor novo.'}
     if([version]$index.version -ge [version]'1.0.4' -and !$seen['CompatMFG.ps1']){throw 'O pacote não contém o módulo de geração.'}
+    if([version]$index.version -ge [version]'1.0.8' -and (!$seen['RP.ps1'] -or !$seen['RPFim.ps1'] -or !$seen['RPUI.ps1'] -or !$seen['Pacotes/rp/lista.json'])){throw 'O pacote não contém o GTA6 RP.'}
+    if([version]$index.version -ge [version]'1.0.10' -and (!$seen['Assistente.ps1'] -or !$seen['Resultado.ps1'] -or !$seen['Fim.ps1'])){throw 'O pacote não contém o assistente.'}
     return $index
 }
 function Get-CurrentVersion {return [version]([IO.File]::ReadAllText("$root\versao.txt").Trim())}

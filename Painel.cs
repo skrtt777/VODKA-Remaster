@@ -976,7 +976,7 @@ sealed class Painel : Form {
     if(k=="nvFG"&&TrialDlss()){
        string route=NvidiaShortcut();
        if(route=="fsr")return "Imagem DLSS + FSR 2×. Aplique e reinicie o jogo.";
-       return route=="default"?"Tenta DLSS-G e depois FSR. Veja o gerador em Meu PC.":"DLSS-G experimental. Sem suporte, a geração fica desligada.";
+       return route=="default"?"Tenta DLSS-G e depois FSR. Veja o gerador em Desempenho.":"DLSS-G experimental. Sem suporte, a geração fica desligada.";
     }
     if(k=="speed")return "Aplicar salva o mostrador de condução.";
     if(HasNoConsumer(k))return "Experimental · sem efeito identificado no motor.";

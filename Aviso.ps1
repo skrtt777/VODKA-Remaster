@@ -16,7 +16,7 @@ function New-DiagnosticNotice([ValidateSet('Instalar','Abrir','Consultar')][stri
     [xml]$view=@'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     Title="Dimas Vodka Beta • Diagnóstico e privacidade" Width="576" Height="652" WindowStartupLocation="CenterScreen"
-    ResizeMode="NoResize" Background="#100D1C" Foreground="#F5F2FF" FontFamily="Segoe UI" UseLayoutRounding="True">
+    ResizeMode="NoResize" Background="#0F1224" Foreground="#F5F2FF" FontFamily="Segoe UI" UseLayoutRounding="True">
  <Window.Resources>
   <Style x:Key="Label" TargetType="TextBlock">
    <Setter Property="FontWeight" Value="SemiBold"/><Setter Property="FontSize" Value="16"/>
@@ -45,7 +45,7 @@ function New-DiagnosticNotice([ValidateSet('Instalar','Abrir','Consultar')][stri
    </Setter>
   </Style>
  </Window.Resources>
- <Grid Background="#100D1C">
+ <Grid Background="#0F1224">
   <Grid.RowDefinitions><RowDefinition Height="4"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
   <Border>
    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#FF478B" Offset="0"/><GradientStop Color="#945CFF" Offset=".6"/><GradientStop Color="#46E5DB" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -58,21 +58,21 @@ function New-DiagnosticNotice([ValidateSet('Instalar','Abrir','Consultar')][stri
     <TextBlock Style="{StaticResource Label}" Text="O que fica neste PC"/>
     <TextBlock Style="{StaticResource Body}" Name="LocalData" Text="O painel consulta seu hardware para sugerir ajustes. Registra placa, driver, opções, FPS, uso de CPU e memória e erros. Os arquivos podem incluir caminhos e seu nome de usuário do Windows."/>
     <TextBlock Style="{StaticResource Body}" Name="TraceOption" Margin="0,6,0,0"><Run Text="Os perfis de teste ativam a gravação dos tempos de quadro. Você pode desativá-la em "/><Run FontWeight="SemiBold" Foreground="#FFFFFE" Text="Ajustes → Registrar tempos de quadro"/><Run Text="."/></TextBlock>
-    <TextBlock Name="DriverInfo" Style="{StaticResource Body}" Margin="0,6,0,0"><Run Text="Na NVIDIA, o motor pode ajustar a memória de shaders no perfil deste programa no driver. Para impedir novas alterações, use "/><Run FontWeight="SemiBold" Foreground="#FFFFFE" Text="Meu PC → Recursos da placa"/><Run Text="."/></TextBlock>
+    <TextBlock Name="DriverInfo" Style="{StaticResource Body}" Margin="0,6,0,0"><Run Text="Na NVIDIA, o motor pode ajustar a memória de shaders no perfil deste programa no driver. Para impedir novas alterações, use "/><Run FontWeight="SemiBold" Foreground="#FFFFFE" Text="Desempenho → Placa e PC"/><Run Text="."/></TextBlock>
     <TextBlock Style="{StaticResource Label}" Text="Quando o painel usa a internet"/>
     <TextBlock Style="{StaticResource Body}" Name="Network" Text="Ao abrir, o painel consulta o GitHub para verificar atualizações. O catálogo de mods e o componente RTX opcional também usam o GitHub. Essas conexões revelam seu endereço IP ao serviço."/>
-    <Border Background="#192633" CornerRadius="8" Padding="13,10" Margin="0,14,0,0">
+    <Border Background="#111428" CornerRadius="8" Padding="13,10" Margin="0,14,0,0">
      <StackPanel>
       <TextBlock Name="NoUpload" Foreground="#73EAE1" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" Text="O painel não envia diagnósticos automaticamente."/>
-      <TextBlock Name="Sharing" Style="{StaticResource Body}" Margin="0,3,0,0"><Run Text="Em "/><Run FontWeight="SemiBold" Text="Meu PC → Exportar resumo"/><Run Text=", você salva um arquivo local. Revise o conteúdo e compartilhe só se quiser."/></TextBlock>
+      <TextBlock Name="Sharing" Style="{StaticResource Body}" Margin="0,3,0,0"><Run Text="Em "/><Run FontWeight="SemiBold" Text="Desempenho → Exportar resumo"/><Run Text=", você salva um arquivo local. Revise o conteúdo e compartilhe só se quiser."/></TextBlock>
      </StackPanel>
     </Border>
     <TextBlock Name="Where" Style="{StaticResource Body}" Margin="0,13,0,0" Text="Na pasta da instalação, os registros ficam em resultados, jogo.log, saida.log e painel.log. Exportar o resumo não apaga esses arquivos. Mods e componentes externos podem ter práticas próprias."/>
    </StackPanel>
   </ScrollViewer>
-  <Border Grid.Row="2" BorderBrush="#32283F" BorderThickness="0,1,0,0" Background="#181326" Padding="24,13">
+  <Border Grid.Row="2" BorderBrush="#1C2140" BorderThickness="0,1,0,0" Background="#111428" Padding="24,13">
    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-    <Button Name="Back" IsCancel="True" Foreground="#F5F2FF" Background="#31283F" Margin="0,0,10,0"/>
+    <Button Name="Back" IsCancel="True" Foreground="#F5F2FF" Background="#1C2140" Margin="0,0,10,0"/>
     <Button Name="Forward" IsDefault="True" Foreground="#0E1E28" Background="#6CE7DE"/>
    </StackPanel>
   </Border>
@@ -92,7 +92,7 @@ function New-DiagnosticNotice([ValidateSet('Instalar','Abrir','Consultar')][stri
         $forward.Content='Instalar ou atualizar'
     }elseif($mode -eq 'Abrir'){
         $context.Text+='    /    ANTES DE ABRIR'
-        $purpose.Text='Este aviso também vale para quem já usava o painel. Você pode consultá-lo de novo em Meu PC → Privacidade.'
+        $purpose.Text='Este aviso também vale para quem já usava o painel. Você pode consultá-lo de novo em Desempenho → Privacidade.'
         $back.Content='Sair'
         $forward.Content='Abrir painel'
     }else{

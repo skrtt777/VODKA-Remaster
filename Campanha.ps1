@@ -4,6 +4,7 @@
 . "$PSScriptRoot\Recuperacao.ps1"
 . "$PSScriptRoot\Diagnostico.ps1"
 . "$PSScriptRoot\Progresso.ps1"
+. "$PSScriptRoot\RP.ps1"
 $script:scenario='custom'
 $script:skipNativeMods=$false
 function Set-NativeModSelection($settings,[string]$base,[string]$runtimeDir,[string]$session,[bool]$skip){
@@ -40,7 +41,8 @@ function Set-NativeModSelection($settings,[string]$base,[string]$runtimeDir,[str
 
 $script:mode=1
 $script:record=$false
-# 0 = motor novo (gravação direta), 1 = motor antigo (o mesmo arquivo da 1.0.2).
+# 0 = motor novo (gravação direta), 1 = motor antigo (o mesmo arquivo da 1.0.2),
+# 2 = GTA6 RP: motor novo com o VISE, o mod do RP e todos os extras do HUD.
 $engineFiles=@('motores\novo.exe','motores\remaster.exe')
 function Get-DefaultEngine([string]$gpu){
     if($gpu -match '\bNVIDIA\b|GeForce'){return 0}
@@ -105,8 +107,8 @@ $fg=@('2x','off','keep','2x','3x','4x','2x')
 $windowModes=@('default','borderless','windowed')
 $cardMiB=@(0,6144,7168,8192,10240,12288,16384,20480)
 $streamMiB=@(0,2048,3072,4096,5120,6144)
-$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=$dlss.Count;Generation=$fg.Count;Display=3;CardBudget=$cardMiB.Count;StreamBudget=$streamMiB.Count;PadBackend=2;PadTouch=4;PadTriggers=2;PipelineMode=4;FsrVersion=3;FsrPacing=2;FsrNativeS=2;CoreSpread=3;EngineBuild=2}
-$optionalSelectors=@('CoreSpread','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers')
+$fields=[ordered]@{Resolution=$res.Count;Frames=6;Scale=$dlss.Count;Generation=$fg.Count;Display=3;CardBudget=$cardMiB.Count;StreamBudget=$streamMiB.Count;PadBackend=2;PadTouch=4;PadTriggers=2;PipelineMode=4;FsrVersion=3;FsrPacing=2;FsrNativeS=2;CoreSpread=3;HudMeter=2;HudWarnings=2;HudTrip=2;HudRevs=2;HudSprint=2;HudHost=2;EngineBuild=3}
+$optionalSelectors=@('HudMeter','HudWarnings','HudTrip','HudRevs','HudSprint','HudHost','CoreSpread','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers')
 function Read-Options {
     $result=[ordered]@{Campaign=0;ConsoleModel='series-s'}
     $script:profileInvalid=$false
@@ -169,7 +171,7 @@ function Confirm-RequestedGraphics($o){
     foreach($k in 'neural_rendering','frame_warp','ray_reconstruction'){
         if($ini[$k] -eq 'on' -and !$script:optionalGraphics[$k]){
             $feature=switch($k){'neural_rendering'{'DLSS 5'}'frame_warp'{'Frame Warp'}'ray_reconstruction'{'Reconstrução de raios'}}
-            throw "Desative $feature em Avançado ou escolha Perfis → Modo seguro. Esta opção exige placa compatível e biblioteca verificada."
+            throw "Desative $feature em Ajustes → Tudo ou escolha Ajustes → Perfis → Modo seguro. Esta opção exige placa compatível e biblioteca verificada."
         }
     }
     if($ini.neural_rendering -eq 'on' -and $o.Scale -eq 4){throw 'A renderização neural exige um ampliador de imagem.'}
@@ -191,10 +193,17 @@ function Write-SessionMetadata($o){
         antilag=[bool]$o.AntiLag
         scenario=$script:scenario
         motor=$(if($o.EngineBuild -eq 1){'antigo'}else{'novo'})
+        rp=($o.EngineBuild -eq 2)
         mfg=[bool](Get-MfgLaunch $PSScriptRoot $script:graphics.GPU.Name (Read-IniMap "$script:runFile.ini"))
         pipelineMode=[int]$o.PipelineMode
         fsrPacing=[int]$o.FsrPacing
         nucleos=$(if($o.EngineBuild -eq 1){0}else{[int]$o.CoreSpread})
+        velocimetroHud=$(if($o.EngineBuild -eq 1){0}elseif($o.EngineBuild -eq 2){1}else{[int]$o.HudMeter})
+        avisosHud=$(if($o.EngineBuild -eq 1){0}elseif($o.EngineBuild -eq 2){1}else{[int]$o.HudWarnings})
+        viagemHud=$(if($o.EngineBuild -eq 1){0}elseif($o.EngineBuild -eq 2){1}else{[int]$o.HudTrip})
+        giroHud=$(if($o.EngineBuild -eq 1){0}elseif($o.EngineBuild -eq 2){1}else{[int]$o.HudRevs})
+        cronometroHud=$(if($o.EngineBuild -eq 1){0}elseif($o.EngineBuild -eq 2){1}else{[int]$o.HudSprint})
+        telaHud=[int]$o.HudHost
         fsrNativeS=[int]($o.FsrNativeS -eq 1 -and $o.ConsoleModel -ceq 'series-s')
         fsrVersion=$(if($o.Scale -in 6,7,8,9,12,13){[int]$o.FsrVersion}else{0})
         cardMiB=$cardMiB[[int]$o.CardBudget]
@@ -224,23 +233,31 @@ function Get-LaunchSettings($o,[switch]$BeforeInstall){
         if(!(Test-Path -LiteralPath $item)){throw "Não encontrei $item"}
     }
     foreach($name in 'vise_core.dll','xinput1_4.dll','sixm.dll','sixm_host.dll'){
-        if([IO.File]::Exists("$runner\$name")){throw "Verifique o arquivo extra $name na pasta do VODKA."}
+        if([IO.File]::Exists("$runner\$name") -and !(Test-RpDll $PSScriptRoot $name)){throw "Verifique o arquivo extra $name na pasta do VODKA."}
     }
     $enable=$o.Scale -ne 4
     if($null -ne $o.FsrVersion -and ($o.FsrVersion -isnot [int] -or $o.FsrVersion -notin 0,1,2)){throw 'Versão de imagem FSR inválida.'}
     if($null -ne $o.FsrPacing -and ($o.FsrPacing -isnot [int] -or $o.FsrPacing -notin 0,1)){throw 'Cadência da geração FSR inválida.'}
     if($null -ne $o.FsrNativeS -and ($o.FsrNativeS -isnot [int] -or $o.FsrNativeS -notin 0,1)){throw 'Preferência de FSR nativo no Series S inválida.'}
     if($null -ne $o.CoreSpread -and ($o.CoreSpread -isnot [int] -or $o.CoreSpread -notin 0,1,2)){throw 'Distribuição de núcleos inválida.'}
+    foreach($k in 'HudMeter','HudWarnings','HudTrip','HudRevs','HudSprint','HudHost'){if($null -ne $o.$k -and ($o.$k -isnot [int] -or $o.$k -notin 0,1)){throw 'Opção de HUD inválida.'}}
     # The FSR presenter reads these only when it is used. Keep them valid
     # for an in-game provider switch or automatic fallback from DLSS.
     $fsrTiming=if($o.FsrPacing -eq 1){'1'}else{'0'}
     $fsrImage=$o.Scale -in 6,7,8,9,12,13
     $directWrites=if($o.EngineBuild -eq 1){'0'}else{'1'}
+    $roleplay=$o.EngineBuild -eq 2
     $launch=[ordered]@{
         LARP_NO_MODS='1'
         LARP_HEAP_DIRECT_FREE=$directWrites
         LARP_HEAP_DIRECT_NOWAIT=$directWrites
         LARP_SPREAD=$(if($o.EngineBuild -eq 1){'0'}else{@('0','2','1')[[int]$o.CoreSpread]})
+        LARP_HUD_METER=$(if($roleplay -or ($o.EngineBuild -ne 1 -and $o.HudMeter -eq 1)){'1'}else{'0'})
+        LARP_HUD_TRIP=$(if($roleplay -or ($o.EngineBuild -ne 1 -and $o.HudTrip -eq 1)){'1'}else{'0'})
+        LARP_HUD_REVS=$(if($roleplay -or ($o.EngineBuild -ne 1 -and $o.HudRevs -eq 1)){'1'}else{'0'})
+        LARP_HUD_SPRINT=$(if($roleplay -or ($o.EngineBuild -ne 1 -and $o.HudSprint -eq 1)){'1'}else{'0'})
+        LARP_HUD_WARNINGS=$(if($roleplay -or ($o.EngineBuild -ne 1 -and $o.HudWarnings -eq 1)){'1'}else{'0'})
+        LARP_HUD_METER_HOST=$(if($o.HudHost -eq 1){'1'}else{'auto'})
         LARP_LAZY_PIPELINES=$(if($o.PipelineMode -in 1,2){'1'}else{'0'})
         LARP_LAZY_DRAWN_REPLAY=$(if($o.PipelineMode -eq 2){'1'}else{'0'})
         REMASTER_FSR_NATIVE_S=$(if($o.FsrNativeS -eq 1 -and $o.ConsoleModel -ceq 'series-s'){'1'}else{'0'})
@@ -319,6 +336,15 @@ function Get-RunArguments($o){
     }
     return $arguments
 }
+# Janela de fim de partida. Uma falha aqui nunca impede o jogo.
+function Start-SessionReport([string]$base,[string]$id,[int]$process=0,$rp=$null){
+    if(!$id -or ![IO.File]::Exists("$base\Fim.ps1")){return}
+    if($null -eq $rp){try{$rp=([IO.File]::ReadAllText("$base\resultados\$id.prefs")|ConvertFrom-Json).EngineBuild -eq 2}catch{$rp=$false}}
+    $list='-NoProfile -STA -ExecutionPolicy RemoteSigned -File "'+"$base\Fim.ps1"+'" -Sessao '+$id
+    if($process){$list+=" -Partida $process"}
+    if($rp){$list+=' -Rp'}
+    try{Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -WindowStyle Hidden -WorkingDirectory $base -ArgumentList $list}catch{}
+}
 function Start-Campaign($o){
     Confirm-RequestedGraphics $o
     Confirm-GraphicsReady $script:graphics
@@ -327,6 +353,10 @@ function Start-Campaign($o){
     if($o.Scale -in 0,1,2,3,10,11 -and !(Test-Path "$runner\dlss\nvngx_dlss.dll")){throw 'DLSS não está instalado. Selecione AMD FSR em Tecnologia gráfica.'}
     if($o.Generation -in 0,4,5,6 -and !(Test-Path "$runner\streamline\nvngx_dlssg.dll")){throw 'DLSS Frame Generation ausente. Desligue a geração ou escolha AMD FSR.'}
     if([IO.File]::Exists((Get-LocalPath $PSScriptRoot 'Backups/Progresso/.troca'))){throw 'Reabra o painel para concluir a recuperação dos saves.'}
+    # Uma partida do RP interrompida pode ter deixado o VISE no runtime.
+    Close-RpProgress $PSScriptRoot
+    Remove-RpRuntime $PSScriptRoot
+    $roleplay=$o.EngineBuild -eq 2
     $settings=Get-LaunchSettings $o -BeforeInstall
     if($settings.LARP_IN_WORLD_PIPELINE_WORKERS -eq 'auto'){$settings.Remove('LARP_IN_WORLD_PIPELINE_WORKERS')}
 
@@ -341,12 +371,21 @@ function Start-Campaign($o){
     Save-LocalProfile $o $settings
     Select-Engine $o
     Set-NativeModSelection $settings $PSScriptRoot $runner $script:runFile $script:skipNativeMods
-    if($o.Campaign -eq 0){[void](Protect-Campaign $PSScriptRoot ($settings.LARP_NO_MODS -eq '0'))}
+    if($o.Campaign -eq 0 -and !$roleplay){[void](Protect-Campaign $PSScriptRoot ($settings.LARP_NO_MODS -eq '0'))}
     [IO.File]::Copy("$runner\data\7952987A\settings.ini","$script:runFile.ini")
     foreach($n in 'LARP_FRAME_GENERATION','LARP_FRAME_GENERATOR','LARP_DISPLAY_MODE','LARP_UPSCALER_SCALE','LARP_UPSCALER','LARP_FRAME_RATE'){
         if($n -eq 'LARP_FRAME_RATE' -and $settings[$n] -eq '1000'){continue}
         $settings.Remove($n)
         [Environment]::SetEnvironmentVariable($n,$null,'Process')
+    }
+    if($roleplay){
+        Open-RpProgress $PSScriptRoot
+        $settings.LARP_DATA_DIR=(Get-RpFolders $PSScriptRoot).game
+    }
+    foreach($name in $rpEnvNames){[Environment]::SetEnvironmentVariable($name,$null,'Process')}
+    if($roleplay){
+        $extra=Get-RpEnvironment $PSScriptRoot
+        foreach($name in $extra.Keys){[Environment]::SetEnvironmentVariable($name,[string]$extra[$name],'Process')}
     }
     foreach($name in 'LARP_REFLEX','LARP_MODS_DIR','LARP_MODS','VISE_MENU_OVERLAY','VISE_COMPACT_MENU','SIXM_LAUNCH_JOIN'){
         [Environment]::SetEnvironmentVariable($name,$null,'Process')
@@ -376,13 +415,22 @@ function Start-Campaign($o){
             $value=if($rtx){$rtx[$name]}
             [Environment]::SetEnvironmentVariable($name,$value,'Process')
         }
+        if($roleplay){Install-RpRuntime $PSScriptRoot}
         $p=Start-Process -FilePath $exe -WorkingDirectory $runner -ArgumentList $runArguments -RedirectStandardOutput "$PSScriptRoot\saida.log" -RedirectStandardError "$PSScriptRoot\jogo.log" -PassThru
+    }catch{
+        $failure=$_
+        if($roleplay){try{Remove-RpRuntime $PSScriptRoot}catch{}}
+        throw $failure
     }finally{
         foreach($name in $savedEnv.Keys){[Environment]::SetEnvironmentVariable($name,$savedEnv[$name],'Process')}
         [Environment]::SetEnvironmentVariable("REMASTER_PLAY_TICK",$null,"Process")
     }
-    if([IO.File]::Exists("$PSScriptRoot\Painel.exe")){
-        Start-Process -FilePath "$PSScriptRoot\Painel.exe" -WorkingDirectory $PSScriptRoot -ArgumentList "$($p.Id) $($o.Campaign) $([IO.Path]::GetFileName($script:runFile))" -WindowStyle Hidden
+    if($roleplay){
+        Start-Process -FilePath (Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell\v1.0\powershell.exe') -WindowStyle Hidden -WorkingDirectory $PSScriptRoot -ArgumentList ('-NoProfile -ExecutionPolicy RemoteSigned -File "'+"$PSScriptRoot\RPFim.ps1"+'" -Partida '+$p.Id)
     }
+    if([IO.File]::Exists("$PSScriptRoot\Painel.exe")){
+        Start-Process -FilePath "$PSScriptRoot\Painel.exe" -WorkingDirectory $PSScriptRoot -ArgumentList "$($p.Id) $(if($roleplay){1}else{$o.Campaign}) $([IO.Path]::GetFileName($script:runFile))" -WindowStyle Hidden
+    }
+    Start-SessionReport $PSScriptRoot ([IO.Path]::GetFileName($script:runFile)) $p.Id $roleplay
     return $p.Id
 }

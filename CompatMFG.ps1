@@ -46,7 +46,7 @@ function Get-MfgLaunch([string]$base,[string]$gpu,$cfg){
     $multiple=$cfg.frame_generation -cin '3x','4x' -and $cfg.frame_generator -ceq 'dlss' -and (Test-DimasMultiTrial $gpu)
     if(!$single -and !$multiple){return}
     if(Test-MfgFile $base){return @{LARP_MFG_UNLOCKER=(Get-MfgPath $base)}}
-    Write-Warning 'Universal MFG ignorado. Confira o componente em Meu PC.'
+    Write-Warning 'Universal MFG ignorado. Confira o componente em Desempenho.'
 }
 # O menu do componente abriria sobre o jogo na primeira partida. Backspace continua abrindo.
 function Set-MfgMenuSeen([string]$runner){

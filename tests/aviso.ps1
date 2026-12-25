@@ -22,7 +22,7 @@ try{
         $dialog.WindowStartupLocation='Manual'
         $dialog.Left=-30000;$dialog.Top=-30000
         Check ($dialog.FindName('LocalData').Text -match 'FPS' -and (@($dialog.FindName('TraceOption').Inlines|ForEach-Object Text) -join '') -match 'Registrar tempos' -and $dialog.FindName('Network').Text -match 'GitHub' -and $dialog.FindName('NoUpload').Text -match 'não envia' -and (@($dialog.FindName('Sharing').Inlines|ForEach-Object Text) -join '') -match 'Exportar resumo') 'Informações de diagnóstico incompletas'
-        Check ((@($dialog.FindName('DriverInfo').Inlines|ForEach-Object Text) -join '') -match 'NVIDIA.*driver.*Recursos da placa') 'Falta o aviso sobre o perfil local do driver'
+        Check ((@($dialog.FindName('DriverInfo').Inlines|ForEach-Object Text) -join '') -match 'NVIDIA.*driver.*Placa e PC') 'Falta o aviso sobre o perfil local do driver'
         Check ($dialog.FindName('Back').IsCancel -and ($dialog.FindName('Back').Visibility -eq 'Collapsed') -eq ($mode -eq 'Consultar')) 'Cancelar'
         Check ($dialog.FindName('Forward').Content -eq @{Instalar='Instalar ou atualizar';Abrir='Abrir painel';Consultar='Fechar'}[$mode]) 'Botão principal'
         $dialog.Add_ContentRendered({

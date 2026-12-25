@@ -58,7 +58,7 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
         }
         foreach($k in $fields.Keys){
             if($k -eq 'EngineBuild'){
-                $choice[$k]=if($kind -eq 'safe'){1}elseif("$($o.$k)" -match '^[01]$'){[int]$o.$k}else{[int]$win.FindName($k).SelectedIndex}
+                $choice[$k]=if($kind -eq 'safe'){1}elseif("$($o.$k)" -match '^[012]$'){[int]$o.$k}else{[int]$win.FindName($k).SelectedIndex}
                 continue
             }
             if($k -in $optionalSelectors -and $null -eq $o.$k){$choice[$k]=0;continue}
@@ -68,7 +68,7 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
         $choice.ConsoleModel=$o.ConsoleModel
         Set-ConsoleChoice $choice
         Sync-Brand
-        foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','CoreSpread','EngineBuild'){$win.FindName($k).SelectedIndex=$choice[$k]}
+        foreach($k in 'Resolution','Display','Frames','CardBudget','StreamBudget','PadBackend','PadTouch','PadTriggers','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','CoreSpread','HudMeter','HudWarnings','HudTrip','HudRevs','HudSprint','HudHost','EngineBuild'){$win.FindName($k).SelectedIndex=$choice[$k]}
         $engine.SelectedIndex=if($o.Engine -in 1,2,3){[int]$o.Engine-1}else{0}
         $win.FindName('Record').IsChecked=[bool]$o.Record
         $win.FindName('SkipMods').IsChecked=$true
@@ -83,13 +83,13 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
         Open-Page 'General'
         Update-OutputHint
         Request-Forecast
-        $win.FindName('ProfileNote').Text='Perfil preparado. Salve ou jogue para aplicar. Recarregar descarta a escolha.'
+        $win.FindName('ProfileNote').Text='Perfil preparado. Salve ou jogue para aplicar. Descartar desfaz a escolha.'
     }finally{$ui.settingProfile=$false}
 }
 function Get-ProfileChanges {
     $o=Get-FormProfile
     $old=Read-MenuOptions
-    $fieldsText=@{EngineBuild='Motor';CoreSpread='Núcleos do processador';FsrNativeS='FSR nativo no Series S';FsrPacing='Cadência da geração FSR';FsrVersion='Versão da imagem FSR';PipelineMode='Carregamento';PadBackend='Controles';PadTriggers='Gatilhos';PadTouch='Touchpad';CardBudget='Limite de VRAM';StreamBudget='Texturas e geometria';Frames='Limite';Resolution='Resolução';Scale='Imagem';Generation='Geração';Display='Janela'}
+    $fieldsText=@{EngineBuild='Motor';CoreSpread='Núcleos do processador';HudMeter='Velocímetro no HUD';HudWarnings='Avisos no HUD';HudTrip='Hodômetro no HUD';HudRevs='Marcha e giro no HUD';HudSprint='0 a 100 no HUD';HudHost='Tela do HUD';FsrNativeS='FSR nativo no Series S';FsrPacing='Cadência da geração FSR';FsrVersion='Versão da imagem FSR';PipelineMode='Carregamento';PadBackend='Controles';PadTriggers='Gatilhos';PadTouch='Touchpad';CardBudget='Limite de VRAM';StreamBudget='Texturas e geometria';Frames='Limite';Resolution='Resolução';Scale='Imagem';Generation='Geração';Display='Janela'}
     if($o.ConsoleModel -ne $old.ConsoleModel){"Console   $($old.ConsoleModel) → $($o.ConsoleModel)"}
     foreach($k in $fields.Keys){
         if($o.$k -ne $old.$k){"$($fieldsText[$k])   $($labels[$k][$old.$k]) → $($labels[$k][$o.$k])"}
@@ -117,7 +117,7 @@ function Show-Review {
     $popup.Height=[math]::Min(410,$win.ActualHeight)
     $box=[Windows.Controls.TextBox]::new()
     $box.IsReadOnly=$true
-    $box.Background='#161020'
+    $box.Background='#0F1224'
     $box.Foreground='#D8F8FC'
     $box.BorderThickness=0
     $box.FontSize=15

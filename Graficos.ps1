@@ -209,7 +209,7 @@ function Get-GraphicsSupport([string]$gpu,[string]$base=$PSScriptRoot){
         else{'DLSS e DLAA. A geração DLSS depende da GPU e do driver.'}
     if($multiTrial){$dlssLabel+=' Testes 3× e 4× sujeitos ao limite do driver.'}
     $latency=if($rx){'AMD Anti-Lag 2 em Ajustes. Experimental. Desliga o Reflex.'}
-        elseif($rtx){'NVIDIA Reflex em Avançado. Pesquise por Reflex.'}
+        elseif($rtx){'NVIDIA Reflex em Ajustes → Tudo. Pesquise por Reflex.'}
         else{'Compatibilidade a confirmar pelo driver.'}
     $generation=if($autoFG){6}elseif($dlssFG -or $trial){0}elseif($fsrFG){3}else{1}
     $tip=switch($generation){
@@ -225,8 +225,8 @@ function Get-GraphicsSupport([string]$gpu,[string]$base=$PSScriptRoot){
         1 {'Deixe a geração desligada. Confira a placa e os componentes em Recursos da placa.'}
     }
     if($generation -eq 3){$tip+=' A AMD recomenda cerca de 60 FPS de base ou mais.'}
-    if($generation -eq 6){$tip+=' Confira o gerador em Meu PC.'}
-    elseif($generation -ne 1){$tip+=' Mantenha o jogo em primeiro plano. Compare os FPS em Meu PC.'}
+    if($generation -eq 6){$tip+=' Confira o gerador em Desempenho.'}
+    elseif($generation -ne 1){$tip+=' Mantenha o jogo em primeiro plano. Compare os FPS em Desempenho.'}
     [pscustomobject]@{
         OlderRtx=$older;TrialFG=$trial;AutoFG=$autoFG;FSR=$fsr;FSRFG=$fsrFG;DLSS=$dlss;DLSSFG=$dlssFG;Multi=$multi;MultiTrial=$multiTrial;AntiLag=$rx
         Generation=$generation;Hint=$tip;AMD=$fsrLabel;NVIDIA=$dlssLabel;Latency=$latency
@@ -244,7 +244,7 @@ function Get-SessionPlan([string]$kind,[string]$gpu,[string]$base=$PSScriptRoot)
         'citydetail' {}
         'fg' {
             $o.Generation=(Get-GraphicsSupport $gpu $base).Generation
-            if($o.Generation -eq 1){throw 'Geração indisponível. Confira os componentes em Meu PC → Recursos da placa.'}
+            if($o.Generation -eq 1){throw 'Geração indisponível. Confira os componentes em Desempenho → Placa e PC.'}
         }
         default {throw 'Teste desconhecido.'}
     }
@@ -276,7 +276,7 @@ function Get-NativeFramePlan($card,[string]$base=$PSScriptRoot,[switch]$FullCity
         }
         $aa='FSR AA'
     }else{
-        return [pscustomobject]@{profile=$null;ini=@{};note='Confira a placa e os componentes em Meu PC.'}
+        return [pscustomobject]@{profile=$null;ini=@{};note='Confira a placa e os componentes em Desempenho.'}
     }
     $size=if($o.Resolution -eq 1){'1440p'}else{'1080p'}
     $console=if($o.ConsoleModel -eq 'series-x'){'Series X'}else{'Series S'}

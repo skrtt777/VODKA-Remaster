@@ -1,5 +1,5 @@
 ﻿# Exercita uma janela WPF fora da área de trabalho, sem rede ou gravações na instalação.
-param([ValidateSet('video','sem-video','pausado','corrompido','interrompida')][string]$Caso='video')
+param([ValidateSet('video','sem-video','pausado','corrompido','interrompida','assistente')][string]$Caso='video')
 $ErrorActionPreference='Stop'
 $repo=Split-Path $PSScriptRoot -Parent
 $base=Join-Path ([IO.Path]::GetTempPath()) ('DV-Start-'+[guid]::NewGuid().ToString('N'))
@@ -17,6 +17,13 @@ try{
     . "$base\Aviso.ps1"
     Save-DiagnosticNotice $base
     if(!(Test-DiagnosticNotice $base)){throw 'Marcador de teste não gravado'}
+    # Só o caso próprio vê o assistente da primeira vez. Ele fecha sozinho para o teste seguir.
+    if($Caso -eq 'assistente'){
+        $wizard=[IO.File]::ReadAllText("$base\Assistente.ps1")
+        $show='[void]$w.ShowDialog()'
+        if(!$wizard.Contains($show)){throw 'Abertura do assistente alterada.'}
+        [IO.File]::WriteAllText("$base\Assistente.ps1",$wizard.Replace($show,'$w.Add_ContentRendered({[IO.File]::WriteAllText("$PSScriptRoot\visto.txt",$script:setup.win.Title);$script:setup.win.Close()});'+$show),[Text.UTF8Encoding]::new($true))
+    }else{[IO.File]::WriteAllText("$base\.dimas-assistente",'teste')}
     if($Caso -in 'video','pausado'){Copy-Item "$repo\NightDrive.mp4" $base}
     if($Caso -eq 'pausado'){[IO.File]::WriteAllText("$base\sem-animacao.txt",'1')}
     if($Caso -eq 'corrompido'){[IO.File]::WriteAllText("$base\NightDrive.mp4",'fixture')}
@@ -34,6 +41,10 @@ try{
     $exercise=[IO.File]::ReadAllText("$repo\tests\janela.ps1")
     [IO.File]::WriteAllText("$base\Menu.ps1",$menu.Replace($key,$exercise),[Text.UTF8Encoding]::new($true))
     & "$base\Menu.ps1"
+    if($Caso -eq 'assistente'){
+        if(![IO.File]::Exists("$base\visto.txt") -or ![IO.File]::Exists("$base\.dimas-assistente")){throw 'O assistente não abriu na primeira vez.'}
+        'Assistente aberto uma vez e marcado'
+    }elseif([IO.File]::Exists("$base\visto.txt")){throw 'O assistente abriu para quem já o viu.'}
 }finally{
     if([IO.Directory]::Exists($base) -and [IO.Path]::GetDirectoryName($base) -eq [IO.Path]::GetTempPath().TrimEnd('\') -and [IO.Path]::GetFileName($base) -match '^DV-Start-[0-9a-f]{32}$'){Remove-Item -LiteralPath $base -Recurse -Force}
 }

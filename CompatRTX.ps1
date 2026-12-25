@@ -84,7 +84,7 @@ function Get-RtxLaunch([string]$base,[string]$gpu,$cfg,[string]$driver=''){
         }
     }catch{}
     # Falha isolada. Deixar a API normal escolher o gerador suportado.
-    Write-Warning 'Componente RTX ignorado. Confira a integridade em Meu PC.'
+    Write-Warning 'Componente RTX ignorado. Confira a integridade em Desempenho.'
 }
 function Read-RtxArchive([string]$path,[hashtable]$state,$pkg=(Get-RtxPackage)){
     $link=[uri]$pkg.url
@@ -233,7 +233,7 @@ function Get-RtxNotice([bool]$download){
         $(if($download){'O painel vai baixar 146 MB do GitHub de sdli1995. O GitHub recebe seu IP. O painel confere o pacote, as quatro DLLs e os avisos de licença por SHA-256.'}else{'O painel vai conferir e reativar os arquivos que estão neste PC.'})
         'O DLSSG for SM86 0.4.3-bugfix2 executa código dentro do jogo. A DLL da NVIDIA tem assinatura válida. As outras três usam certificados próprios sem confiança reconhecida pelo Windows. Conferir os arquivos não garante segurança.'
         'Use só na campanha local. Pode haver falhas e defeitos na imagem. O painel pede ao componente que não grave registros, mas o autor pode adotar práticas próprias.'
-        'Use imagem DLSS e NVIDIA primeiro ou Só DLSS 2×. Na RTX 30, os testes DLSS 3× e 4× também usam este componente se ativado. O driver pode recusar ou limitar o pedido. Para jogar sem o componente, desative-o em Meu PC, escolha FSR ou use Modo seguro.'
+        'Use imagem DLSS e NVIDIA primeiro ou Só DLSS 2×. Na RTX 30, os testes DLSS 3× e 4× também usam este componente se ativado. O driver pode recusar ou limitar o pedido. Para jogar sem o componente, desative-o em Desempenho, escolha FSR ou use Modo seguro.'
         'Deseja continuar?'
     )
     return $lines -join ([Environment]::NewLine+[Environment]::NewLine)

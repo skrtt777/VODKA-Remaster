@@ -727,6 +727,21 @@ function Get-SessionScenario($meta,$ini,[bool]$changed) {
     if($meta.scenario -cin 'base','quality','fg','safe','custom','recommended','city','citydetail','cityfg','native','sim3060','sim3060fg','night','road'){return $meta.scenario}
     return '—'
 }
+# O que aconteceu com os mods pedidos no HUD, segundo o registro do motor.
+function Get-HudMeterReport([string]$log){
+    $seen='sem-hud'
+    $stream=[IO.File]::Open($log,'Open','Read','ReadWrite,Delete')
+    $reader=[IO.StreamReader]::new($stream)
+    try{
+        while($null -ne ($s=$reader.ReadLine())){
+            if($s.IndexOf('HUD meter: ',[StringComparison]::Ordinal) -lt 0){continue}
+            if($s.Contains("running inside the title's HUD")){return 'funcionou'}
+            if($s.Contains('gauge added')){$seen='adicionado'}
+            elseif($seen -ne 'adicionado' -and $s.Contains('does not take the gauge')){$seen='recusado'}
+        }
+    }finally{$reader.Dispose()}
+    return $seen
+}
 function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashtable]$state=@{}) {
     if(!$id){$id=Get-SessionId $base}
     if(!$id -or $id -cnotmatch '^\d{8}-\d{6}-\d{3}-modo[0-3]$'){return}
@@ -810,6 +825,7 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
         mods=$(if($meta.mods -is [bool]){$meta.mods}else{$null})
         motor=if($meta.motor -cin 'novo','antigo'){$meta.motor}else{$null}
         universalMFG=$(if($meta.mfg -is [bool]){$meta.mfg}else{$null})
+        modsNoHud=$(if($meta.velocimetroHud -eq 1 -or $meta.avisosHud -eq 1 -or $meta.viagemHud -eq 1 -or $meta.giroHud -eq 1 -or $meta.cronometroHud -eq 1){[ordered]@{velocimetro=$meta.velocimetroHud -eq 1;avisos=$meta.avisosHud -eq 1;hodometro=$meta.viagemHud -eq 1;marchaGiro=$meta.giroHud -eq 1;cronometro=$meta.cronometroHud -eq 1;tela=$(if($meta.telaHud -eq 1){'alternativa'}else{'automática'});resultado=Get-HudMeterReport $log}}else{$null})
         carregamento=$(if($meta.pipelineMode -eq 1){'sob demanda'}elseif($meta.pipelineMode -eq 2){'sob demanda com histórico'}elseif($meta.pipelineMode -eq 3){'seletivo'}else{'padrão'})
         limiteVramMiB=if($meta.cardMiB -is [int] -and $meta.cardMiB -in 0,6144,7168,8192,10240,12288,16384,20480){$meta.cardMiB}else{$null}
         metaCarregamentoMiB=if($meta.streamMiB -is [int] -and $meta.streamMiB -in 0,2048,3072,4096,5120,6144){$meta.streamMiB}else{$null}
@@ -1025,6 +1041,9 @@ function Format-SessionSummary($summary) {
         if($summary.cenaIndefinida){"Estado da campanha indisponível   ·   $($summary.cenaIndefinida) amostras excluídas"}
         if($summary.motor){"Motor escolhido   ·   $($summary.motor)"}
         if($summary.universalMFG){'Componente de geração   ·   Universal MFG 1.7.3'}
+        if($summary.modsNoHud){
+            "Mods no HUD, tela $($summary.modsNoHud.tela)   ·   $(@{funcionou='O HUD do jogo os executou. Confira se apareceram na tela.';adicionado='Entregues ao jogo, mas o HUD não chegou a executá-los.';recusado='O HUD do jogo não aceitou a alteração.';'sem-hud'='O HUD esperado não foi carregado nesta partida.'}[$summary.modsNoHud.resultado])"
+        }
         if($summary.carregamento -ne 'padrão'){"Carregamento experimental   ·   $($summary.carregamento)"}
         if($summary.limiteVramMiB -or $summary.metaCarregamentoMiB){
             $vram=if($summary.limiteVramMiB){"$($summary.limiteVramMiB) MiB"}else{'auto'}
@@ -1204,7 +1223,7 @@ function Get-RecentSessions([string]$homeDir,$gpu){
         Confirm-SessionExit "$folder\$id" $meta $state
         if($f.Name -eq 'jogo.log'){$summary=Get-SessionSummary $homeDir $id -windows $rows -state $state}
         $complete=$state.exit -in 'concluida','prazo'
-        if(!$complete -or $state.profileChanged){continue}
+        if(!$complete -or $state.profileChanged -or $meta.rp){continue}
         if($meta.scenario -cin 'base','quality','fg' -and !$tests.Contains($meta.scenario)){
             $result=Get-TestResult $meta $cfg $rows $complete $defaults
             if($result){$tests[$meta.scenario]=$result}

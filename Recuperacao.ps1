@@ -87,7 +87,7 @@ function Save-LocalProfile($o,$settings){
             $files+=@(Stage-ModSelection $stage)
         }
         if($script:settingsStamp -and $script:settingsStamp -ne (Get-SettingsStamp)){
-            throw 'As opções foram alteradas em outra janela ou no F4. Clique em Recarregar e revise seus ajustes.'
+            throw 'As opções foram alteradas em outra janela ou no F4. Clique em Descartar e revise seus ajustes.'
         }
         Start-LocalWrite $PSScriptRoot $stage 'settings' $files
         $script:settingsStamp=Get-SettingsStamp

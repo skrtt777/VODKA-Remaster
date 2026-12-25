@@ -129,7 +129,7 @@ function Show-ModRows {
             $selected=$p.data[$id]
             $m=if($selected){$selected}else{$variants[0]}
             $card=[Windows.Controls.Border]::new()
-            $card.CornerRadius=9;$card.Background='#211A30';$card.Margin='0,0,0,9';$card.Padding='15,10'
+            $card.CornerRadius=9;$card.Background='#111428';$card.Margin='0,0,0,9';$card.Padding='15,10'
             $stack=[Windows.Controls.StackPanel]::new()
             $line=[Windows.Controls.DockPanel]::new()
             $versions=[Windows.Controls.ComboBox]::new()
@@ -155,7 +155,7 @@ function Show-ModRows {
             $enabled.ToolTip="$($m.Id)   ·   $($m.Hash)"
             $remove=[Windows.Controls.Button]::new()
             $remove.Content='×';$remove.Width=26;$remove.Height=26;$remove.Padding=0
-            $remove.FontSize=17;$remove.Margin='8,0,0,0';$remove.Background='#3C2940';$remove.Foreground='#FFACD5'
+            $remove.FontSize=17;$remove.Margin='8,0,0,0';$remove.Background='#1C2140';$remove.Foreground='#FFACD5'
             $remove.ToolTip='Remover esta versão'
             $remove.Tag=@{id=$id;combo=$versions}
             $remove.Add_Click({
@@ -215,7 +215,7 @@ function Show-ModCatalog {
 $modPoll=[Windows.Threading.DispatcherTimer]::new()
 $modPoll.Interval=[timespan]::FromMilliseconds(200)
 function Lock-ModUI([bool]$on) {
-    $win.FindName('Mods').IsEnabled=!$on
+    foreach($name in 'Mods','Hud'){$win.FindName($name).IsEnabled=!$on}
     foreach($id in 'Reset','Save','Play','UpdateButton'){
         $win.FindName($id).IsEnabled=!$on -and ((!$inGame -and !$script:prep) -or $id -notin 'Save','Play') -and !($id -eq 'UpdateButton' -and $updateState.busy)
     }

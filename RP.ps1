@@ -1,0 +1,236 @@
+﻿# GTA6 RP: põe o VISE e o mod do RP no runtime só durante a partida.
+# O progresso do RP fica em pastas próprias. O save da campanha é apenas lido, uma vez,
+# para o RP começar de onde o jogador está.
+$rpParts='Pacotes/rp'
+$rpDllNames='vise_core.dll','xinput1_4.dll'
+$rpEnvNames='LARP_DEVKIT','LARP_DEVKIT_NAMES','LARP_CAR_BODY','LARP_CAR_LIGHTS'
+function Read-RpList([string]$base){
+    $file=Get-LocalPath $base "$rpParts/lista.json"
+    if(![IO.File]::Exists($file)){throw 'As peças do GTA6 RP não estão na pasta. Reinstale a beta.'}
+    $doc=[IO.File]::ReadAllText($file)|ConvertFrom-Json -ErrorAction Stop
+    $list=[ordered]@{}
+    foreach($p in $doc.PSObject.Properties){
+        if($p.Name -notmatch '^(xinput1_4\.dll|vise_core\.dll|vise\.ini|(profiles|plugins|scripts)/[a-z0-9_./-]+)$' -or $p.Value -notmatch '^[A-Fa-f0-9]{64}$'){throw 'Lista de peças do GTA6 RP inválida.'}
+        [void](Get-LocalPath "$base\runtime" $p.Name)
+        $list[$p.Name]=$p.Value.ToUpperInvariant()
+    }
+    foreach($n in $rpDllNames+'plugins/vise-luau.asi','plugins/dimas-mouse.asi','scripts/dimas_rp.luau'){if(!$list[$n]){throw "Falta $n no GTA6 RP."}}
+    return $list
+}
+# Só as DLLs do próprio pacote são toleradas no runtime.
+function Test-RpDll([string]$base,[string]$name){
+    if($name -notin $rpDllNames){return $false}
+    try{return (Get-LocalHash "$base\runtime\$name") -eq (Read-RpList $base)[$name]}catch{return $false}
+}
+function Copy-RpFolder([string]$from,[string]$to){
+    # Copia para uma pasta nova, confere e só então troca de nome.
+    if([IO.Directory]::Exists($to)){throw 'O destino da cópia do RP já existe.'}
+    $tmp=$to+'.novo'
+    if([IO.Directory]::Exists($tmp)){[IO.Directory]::Delete($tmp,$true)}
+    [void][IO.Directory]::CreateDirectory($tmp)
+    $root=[IO.Path]::GetFullPath($from).TrimEnd('\')
+    foreach($item in Get-ChildItem -LiteralPath $root -Recurse -Force){
+        if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Há um redirecionamento no progresso. Confira a pasta antes de continuar.'}
+        $target=$tmp+$item.FullName.Substring($root.Length)
+        if($item.PSIsContainer){[void][IO.Directory]::CreateDirectory($target);continue}
+        [IO.File]::Copy($item.FullName,$target)
+        $f=[IO.File]::Open($target,'Open','ReadWrite');try{$f.Flush($true)}finally{$f.Dispose()}
+        if((Get-LocalHash $item.FullName) -ne (Get-LocalHash $target)){throw 'A cópia do progresso do RP não conferiu.'}
+    }
+    [IO.Directory]::Move($tmp,$to)
+}
+function Get-RpDigest([string]$folder){
+    if(![IO.Directory]::Exists($folder)){return ''}
+    $root=[IO.Path]::GetFullPath($folder).TrimEnd('\')
+    return (@(Get-ChildItem -LiteralPath $root -Recurse -Force -File|ForEach-Object{$_.FullName.Substring($root.Length)+'='+(Get-LocalHash $_.FullName)}|Sort-Object) -join "`n")
+}
+# Uma queda do PC pode deixar o arquivo com o tamanho certo e só zeros no fim.
+function Test-RpSave([string]$folder){
+    if(![IO.Directory]::Exists($folder)){return $false}
+    $found=$false
+    foreach($m in Get-ChildItem -LiteralPath $folder -Recurse -Force -File -Filter manifest){
+        if($m.FullName -match '\\SARC0015[^\\]*\\v\d+\\manifest$'){$found=$true}
+        foreach($name in 'manifest','blobs','0','1'){
+            $f=[IO.FileInfo]::new((Join-Path $m.DirectoryName $name))
+            if(!$f.Exists -or !$f.Length){return $false}
+            $s=$f.OpenRead()
+            try{$n=[int][Math]::Min(4096,$f.Length);[void]$s.Seek(-$n,'End');$b=[byte[]]::new($n);[void]$s.Read($b,0,$n)}finally{$s.Dispose()}
+            if(!($b -ne 0)){return $false}
+        }
+    }
+    return $found
+}
+function Get-RpFolders([string]$base){
+    return @{
+        game=(Get-LocalPath $base 'Campanha-alternativa')
+        title=(Get-LocalPath $base 'Campanha-alternativa/7952987A')
+        saves=(Get-LocalPath $base 'Campanha-alternativa/7952987A/saves')
+        data=(Get-LocalPath $base 'RP/dados')
+        copies=(Get-LocalPath $base 'RP/copias')
+        extras=(Get-LocalPath $base 'RP/extras')
+        session=(Get-LocalPath $base 'RP/sessao.txt')
+    }
+}
+function Get-RpCopies([string]$base){
+    $dir=(Get-RpFolders $base).copies
+    if(![IO.Directory]::Exists($dir)){return @()}
+    return @(Get-ChildItem -LiteralPath $dir -Directory|Where-Object Name -match '^\d{8}-\d{6}-\d{3}$'|Sort-Object Name -Descending)
+}
+# Guarda save e dados do personagem juntos. Mantém as dez cópias mais novas.
+function Backup-RpProgress([string]$base){
+    $p=Get-RpFolders $base
+    if(!(Test-RpSave $p.saves)){return $false}
+    $last=@(Get-RpCopies $base)[0]
+    if($last -and (Get-RpDigest "$($last.FullName)\saves") -ceq (Get-RpDigest $p.saves) -and (Get-RpDigest "$($last.FullName)\dados") -ceq (Get-RpDigest $p.data)){return $false}
+    $size=(Get-ChildItem -LiteralPath $p.saves -Recurse -Force -File|Measure-Object Length -Sum).Sum
+    Assert-FreeSpace $base $size
+    $target=Join-Path $p.copies (Get-Date -Format yyyyMMdd-HHmmss-fff)
+    $work=$target+'.montando'
+    [void][IO.Directory]::CreateDirectory($work)
+    Copy-RpFolder $p.saves "$work\saves"
+    if([IO.Directory]::Exists($p.data)){Copy-RpFolder $p.data "$work\dados"}
+    [IO.Directory]::Move($work,$target)
+    foreach($old in @(Get-RpCopies $base|Select-Object -Skip 10)){Remove-Item -LiteralPath $old.FullName -Recurse -Force}
+    return $true
+}
+function Restore-RpProgress([string]$base,[string]$name){
+    if($name -notmatch '^\d{8}-\d{6}-\d{3}$'){throw 'Cópia do RP inválida.'}
+    if(Get-Process vodka -ErrorAction SilentlyContinue){throw 'Feche o jogo antes de voltar uma cópia do RP.'}
+    $p=Get-RpFolders $base
+    $copy=Get-LocalPath $base "RP/copias/$name"
+    if(!(Test-RpSave "$copy\saves")){throw 'Esta cópia do RP está incompleta. Escolha outra.'}
+    $stamp=Get-Date -Format yyyyMMdd-HHmmss-fff
+    # A cópia nova fica pronta ao lado antes de sair a atual, que é guardada e não apagada.
+    Copy-RpFolder "$copy\saves" "$($p.saves).volta-$stamp"
+    if([IO.Directory]::Exists("$copy\dados")){Copy-RpFolder "$copy\dados" "$($p.data).volta-$stamp"}
+    foreach($pair in @($p.saves,'saves'),@($p.data,'dados')){
+        if(![IO.Directory]::Exists("$($pair[0]).volta-$stamp")){continue}
+        if([IO.Directory]::Exists($pair[0])){
+            [void][IO.Directory]::CreateDirectory("$base\RP\trocados\$stamp")
+            [IO.Directory]::Move($pair[0],"$base\RP\trocados\$stamp\$($pair[1])")
+        }
+        [IO.Directory]::Move("$($pair[0]).volta-$stamp",$pair[0])
+    }
+}
+# Prepara o progresso próprio. Na primeira vez, parte da campanha do jogador.
+function Open-RpProgress([string]$base){
+    $p=Get-RpFolders $base
+    foreach($d in $p.title,$p.data,$p.copies,$p.extras){[void][IO.Directory]::CreateDirectory($d)}
+    $live=Get-LocalPath $base 'runtime/data/7952987A'
+    if(![IO.Directory]::Exists($p.saves)){
+        if([IO.Directory]::Exists("$live\storage") -and ![IO.Directory]::Exists("$($p.title)\storage")){Copy-RpFolder "$live\storage" "$($p.title)\storage"}
+        if([IO.Directory]::Exists("$live\saves")){Copy-RpFolder "$live\saves" $p.saves}else{[void][IO.Directory]::CreateDirectory($p.saves)}
+    }elseif(@(Get-RpCopies $base).Count -and !(Test-RpSave $p.saves)){
+        $good=@(Get-RpCopies $base|Where-Object{Test-RpSave "$($_.FullName)\saves"})[0]
+        if(!$good){throw 'O save do RP está com defeito e não há cópia boa. Nada foi trocado.'}
+        Restore-RpProgress $base $good.Name
+    }
+    [void](Backup-RpProgress $base)
+    [IO.File]::Copy("$live\settings.ini","$($p.title)\settings.ini",$true)
+    Write-LocalText $p.session (Get-LocalHash "$live\settings.ini")
+}
+# Ajustes feitos no F4 ou F10 durante o RP voltam para o painel, se ele não mudou nesse meio-tempo.
+function Close-RpProgress([string]$base){
+    $p=Get-RpFolders $base
+    if(![IO.File]::Exists($p.session)){return}
+    $before=[IO.File]::ReadAllText($p.session).Trim()
+    $live=Get-LocalPath $base 'runtime/data/7952987A/settings.ini'
+    $used="$($p.title)\settings.ini"
+    if([IO.File]::Exists($used) -and (Get-LocalHash $live) -eq $before -and (Get-LocalHash $used) -ne $before){Write-LocalText $live ([IO.File]::ReadAllText($used))}
+    [IO.File]::Delete($p.session)
+}
+function Save-RpScriptData([string]$base){
+    $from="$base\runtime\scripts\.data"
+    if(![IO.Directory]::Exists($from)){return}
+    $to=(Get-RpFolders $base).data
+    [void][IO.Directory]::CreateDirectory($to)
+    foreach($f in Get-ChildItem -LiteralPath $from -File -Force){
+        # Arquivo vazio ou zerado por uma queda não substitui o anterior.
+        $bytes=[IO.File]::ReadAllBytes($f.FullName)
+        if(!$bytes.Length -or !($bytes -ne 0)){continue}
+        [IO.File]::Copy($f.FullName,"$to\$($f.Name)",$true)
+        if((Get-LocalHash $f.FullName) -ne (Get-LocalHash "$to\$($f.Name)")){throw 'Os dados do personagem não foram guardados.'}
+    }
+}
+function Install-RpRuntime([string]$base){
+    $list=Read-RpList $base
+    foreach($n in $rpDllNames){
+        if([IO.File]::Exists("$base\runtime\$n") -and !(Test-RpDll $base $n)){throw "Verifique o arquivo extra $n na pasta do VODKA."}
+    }
+    foreach($n in $list.Keys){
+        if((Get-LocalHash (Get-LocalPath $base "$rpParts/runtime/$n")) -ne $list[$n]){throw "Peça do GTA6 RP ausente ou alterada: $n. Reinstale a beta."}
+    }
+    # Um plugin que não veio no pacote seria carregado junto.
+    foreach($d in 'plugins','scripts'){
+        if([IO.Directory]::Exists("$base\runtime\$d")){
+            foreach($f in Get-ChildItem -LiteralPath "$base\runtime\$d" -File -Force|Where-Object Extension -in '.asi','.dll','.luau'){
+                if(!$list["$d/$($f.Name)"]){throw "Retire $($f.Name) de runtime\$d antes de abrir o GTA6 RP."}
+            }
+        }
+    }
+    foreach($n in $list.Keys){
+        $target=Get-LocalPath "$base\runtime" $n
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+        if((Get-LocalHash $target) -ne $list[$n]){[IO.File]::Copy((Get-LocalPath $base "$rpParts/runtime/$n"),$target,$true)}
+        if((Get-LocalHash $target) -ne $list[$n]){throw "Não consegui preparar $n."}
+    }
+    $data=(Get-RpFolders $base).data
+    if([IO.Directory]::Exists($data)){
+        [void][IO.Directory]::CreateDirectory("$base\runtime\scripts\.data")
+        foreach($f in Get-ChildItem -LiteralPath $data -File -Force){[IO.File]::Copy($f.FullName,"$base\runtime\scripts\.data\$($f.Name)",$true)}
+    }
+}
+# Retira apenas os arquivos da lista. O que não veio no pacote fica onde está.
+function Remove-RpRuntime([string]$base){
+    if(![IO.File]::Exists("$base\$rpParts\lista.json")){return}
+    $run="$base\runtime"
+    if(![IO.File]::Exists("$run\vise_core.dll") -and ![IO.File]::Exists("$run\xinput1_4.dll") -and ![IO.Directory]::Exists("$run\scripts")){return}
+    $list=Read-RpList $base
+    foreach($n in $rpDllNames){if([IO.File]::Exists("$run\$n") -and !(Test-RpDll $base $n)){return}}
+    Save-RpScriptData $base
+    # As DLLs saem primeiro: sem elas, o jogo normal já abre limpo.
+    foreach($n in $list.Keys){
+        $target=Get-LocalPath $run $n
+        if([IO.File]::Exists($target)){[IO.File]::Delete($target)}
+    }
+    if([IO.File]::Exists("$run\vise.log")){[IO.File]::Copy("$run\vise.log","$base\RP\vise.log",$true);[IO.File]::Delete("$run\vise.log")}
+    if([IO.Directory]::Exists("$run\scripts\.data")){[IO.Directory]::Delete("$run\scripts\.data",$true)}
+    foreach($d in 'profiles','plugins','scripts'){
+        if(![IO.Directory]::Exists("$run\$d")){continue}
+        $all=@(Get-ChildItem -LiteralPath "$run\$d" -Recurse -Directory -Force|ForEach-Object FullName)+"$run\$d"
+        foreach($x in $all|Sort-Object Length -Descending){if(![IO.Directory]::EnumerateFileSystemEntries($x).GetEnumerator().MoveNext()){[IO.Directory]::Delete($x)}}
+    }
+}
+function Get-RpCar([string]$base){
+    foreach($dir in (Get-RpFolders $base).extras,"$base\Pacotes\uno"){if([IO.File]::Exists("$dir\corpo-uno.bin")){return $dir}}
+}
+function Get-RpEnvironment([string]$base){
+    $x=(Get-RpFolders $base).extras
+    $set=[ordered]@{LARP_DEVKIT='1';LARP_DEVKIT_NAMES="$x\nomes-modelos.txt"}
+    # O modelo do Uno é uma peça opcional: só acompanha o instalador dos testadores.
+    $car=Get-RpCar $base
+    if($car){
+        $set.LARP_CAR_BODY="$car\corpo-uno.bin"
+        if([IO.File]::Exists("$car\luzes-uno.bin")){$set.LARP_CAR_LIGHTS="$car\luzes-uno.bin"}
+    }
+    return $set
+}
+# O que a janela do RP mostra antes de jogar.
+function Get-RpStatus([string]$base){
+    $p=Get-RpFolders $base
+    $s=[ordered]@{engine=[IO.File]::Exists("$base\motores\novo.exe");parts=$false;partsNote='';own=$false;ownDate=$null;campaign=$false;name='';uno=[bool](Get-RpCar $base);names=[IO.File]::Exists("$($p.extras)\nomes-modelos.txt");copies=@(Get-RpCopies $base).Count}
+    try{
+        $list=Read-RpList $base
+        foreach($n in $list.Keys){if(![IO.File]::Exists((Get-LocalPath $base "$rpParts/runtime/$n"))){throw "Falta $n. Reinstale a beta."}}
+        $s.parts=$true
+    }catch{$s.partsNote=$_.Exception.Message}
+    $s.campaign=Test-RpSave "$base\runtime\data\7952987A\saves"
+    $s.own=Test-RpSave $p.saves
+    if($s.own){$s.ownDate=(Get-ChildItem -LiteralPath $p.saves -Recurse -Force -File|Sort-Object LastWriteTime -Descending|Select-Object -First 1).LastWriteTime}
+    try{
+        $doc=[IO.File]::ReadAllText("$($p.data)\dimas_rp.json")|ConvertFrom-Json
+        $name=[string]$doc.cidadao.nome
+        if($name.Length -in 1..60){$s.name=$name}
+    }catch{}
+    return [pscustomobject]$s
+}

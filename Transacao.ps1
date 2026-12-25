@@ -34,7 +34,7 @@ function Lock-Local([string]$base,[string]$purpose='settings'){
     if($purpose -notin 'settings','update','boot'){throw 'Trava desconhecida.'}
     $path=Get-LocalPath $base ".dimas-$purpose.lock"
     try{return [IO.File]::Open($path,'OpenOrCreate','ReadWrite','None')}
-    catch{throw 'Outra janela está gravando alterações. Aguarde e clique em Recarregar.'}
+    catch{throw 'Outra janela está gravando alterações. Aguarde e clique em Descartar.'}
 }
 function Assert-ManagedPath([string]$kind,[string]$path){
     if($path -notmatch '^[a-z0-9_][a-z0-9_. /-]*$'){throw 'Destino inválido.'}

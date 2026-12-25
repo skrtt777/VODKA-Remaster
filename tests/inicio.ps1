@@ -42,6 +42,37 @@ try{
         Check ((Get-LaunchSettings $o -BeforeInstall).LARP_SPREAD -ceq $case[2]) "Núcleos $($case[1]) no motor $($case[0])"
     }
     $o.EngineBuild=$savedBuild;$o.CoreSpread=0
+    Check ((Get-LaunchSettings $o -BeforeInstall).LARP_HUD_METER -ceq '0') 'Preferências anteriores mantêm o velocímetro do HUD desligado'
+    foreach($k in 'HudMeter','HudWarnings','HudTrip','HudRevs','HudSprint','HudHost'){
+        foreach($bad in -1,2,'1',$true){
+            $denied=$false
+            $o.$k=$bad
+            try{[void](Get-LaunchSettings $o -BeforeInstall)}catch{$denied=$true}
+            Check $denied "Recusar $k inválido"
+        }
+        $o.$k=0
+    }
+    # motor, velocímetro, avisos, tela -> variáveis
+    foreach($case in @(0,0,0,0,'0','0','auto'),@(0,1,0,0,'1','0','auto'),@(0,0,1,0,'0','1','auto'),@(0,1,1,1,'1','1','1'),@(1,1,1,0,'0','0','auto')){
+        $o.EngineBuild=$case[0];$o.HudMeter=$case[1];$o.HudWarnings=$case[2];$o.HudHost=$case[3];$l=Get-LaunchSettings $o -BeforeInstall
+        Check ($l.LARP_HUD_METER -ceq $case[4] -and $l.LARP_HUD_WARNINGS -ceq $case[5] -and $l.LARP_HUD_METER_HOST -ceq $case[6]) "HUD $($case[0..3])"
+    }
+    foreach($case in @(0,1,'1'),@(0,0,'0'),@(1,1,'0')){
+        $o.EngineBuild=$case[0];$o.HudTrip=$case[1]
+        Check ((Get-LaunchSettings $o -BeforeInstall).LARP_HUD_TRIP -ceq $case[2]) "Hodômetro $case"
+    }
+    $o.HudTrip=0
+    foreach($case in @(0,1,'1'),@(0,0,'0'),@(1,1,'0')){
+        $o.EngineBuild=$case[0];$o.HudRevs=$case[1]
+        Check ((Get-LaunchSettings $o -BeforeInstall).LARP_HUD_REVS -ceq $case[2]) "Marcha e giro $case"
+    }
+    $o.HudRevs=0
+    foreach($case in @(0,1,'1'),@(0,0,'0'),@(1,1,'0')){
+        $o.EngineBuild=$case[0];$o.HudSprint=$case[1]
+        Check ((Get-LaunchSettings $o -BeforeInstall).LARP_HUD_SPRINT -ceq $case[2]) "Cronômetro $case"
+    }
+    $o.HudSprint=0
+    $o.EngineBuild=$savedBuild;$o.HudMeter=0;$o.HudWarnings=0;$o.HudHost=0
     $o.FsrNativeS=1
     $o.Scale=9
     $testAA=Get-LaunchSettings $o -BeforeInstall

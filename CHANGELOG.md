@@ -2,6 +2,43 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.10 RC • canal beta
+
+- **Primeira vez em um clique.** Ao abrir pela primeira vez, o painel procura o jogo, reconhece a placa, prepara ajustes seguros e pergunta só o que você quer jogar: **GTA6 RP** ou **Campanha**. Para repetir, abra **Ajuda → Preparar tudo para mim**.
+- **O RP ensina a jogar.** Na primeira vez, o próprio jogo mostra quatro passos na tela: documento, emprego, ponto e salvar.
+- **Mods → Painel do carro** ganhou **Ligar tudo** e **Desligar tudo**.
+- **Como foi a partida?** Depois de jogar, o painel pergunta se funcionou bem e cria um arquivo de teste na Área de Trabalho. Ele não leva nome, pastas nem saves, e nada é enviado sozinho. **Ler resumos** abre esse arquivo.
+- Se o jogo falhar, a mesma janela oferece **Tentar de novo com ajustes seguros**.
+- Corrigido: durante uma atualização, as páginas novas do painel não ficavam bloqueadas.
+- **Fiat Uno 1994** no lugar do Akane, no GTA6 RP. Modelo de LucasPresoto, com autorização do autor para este teste.
+
+## 1.0.9 RC • canal beta
+
+- **Painel refeito.** O menu lateral tem seis áreas e a **Ajuda**: **Jogar**, **GTA6 RP**, **Mods**, **Ajustes**, **Progresso** e **Desempenho**. Cada área mostra só o seu assunto.
+- **Jogar** virou a tela inicial: escolha o que jogar, a qualidade e clique em um botão. A cena Night Drive abre a tela e o botão **Animação** pausa os efeitos.
+- A previsão de FPS, o resumo da partida e o botão de jogar ficam no rodapé de todas as telas.
+- As opções longas de **Perfis** foram separadas em **Sistema**, **Controles** e **Progresso**. **Meu PC** agora é **Desempenho** e **Avançado** é **Ajustes → Tudo**. Nenhuma opção saiu.
+- **GTA6 RP**: corrigida a falha que impedia o painel do cidadão (F3) de carregar pelo Dimas Vodka.
+
+## 1.0.8 RC • canal beta
+
+- **GTA6 RP**, terceira escolha em **Início**, experimental. Documento, emprego de entregador, fome, sede, mochila, pedidos de comida, contas, gasolina, setas e pisca-alerta, em telas do próprio jogo. Liga sozinho o motor novo e todos os mods do HUD.
+- **Janela do GTA6 RP**, com guia, teste das teclas e do controle Xbox, verificação das peças e volta a uma cópia do progresso.
+- **Save separado para o RP.** Na primeira vez ele parte de uma cópia da campanha. O painel guarda as dez cópias mais novas do save e dos dados do cidadão.
+- **Criador (F5)**, só no GTA6 RP: carros, pessoas e objetos do jogo, com busca, ID e favoritos.
+- O motor novo foi recompilado com o criador, que fica desligado fora do RP. O motor antigo não mudou.
+
+## 1.0.7 RC • canal beta
+
+- **Velocímetro no HUD do jogo**, em **Mods**, experimental e desligado por padrão. Mostra velocidade, gasolina e saúde do motor em veículos, desenhado pelo próprio jogo. Só no motor novo. Testado em jogo em uma RTX 4090; faltam outras placas.
+- **Avisos de combustível e motor**, em **Mods**, também no HUD do jogo e desligados por padrão. Aparecem com 15% de combustível ou 65% de motor, com ou sem o velocímetro.
+- **Hodômetro e autonomia**, em **Mods**, também no HUD do jogo e desligados por padrão. A autonomia aprende o consumo de cada veículo.
+- **Marcha e conta-giros**, em **Mods**, com os valores reais do veículo. Também desligados por padrão.
+- **Cronômetro de 0 a 100 km/h e velocidade máxima**, em **Mods**. Também desligado por padrão.
+- **Painel com visual de jogo de corrida**: um mostrador grande embaixo, à direita, com marcha no centro, luzes de rotação e arcos de gasolina e motor. Os cartões de viagem e de 0 a 100 ficam ao lado.
+- O resumo da partida informa se o HUD do jogo aceitou e executou os mods.
+- O motor novo foi recompilado com essa opção. Com ela desligada, o HUD do jogo não é alterado. O motor antigo não mudou.
+
 ## 1.0.6 RC • canal beta
 
 - **Corrigido:** o painel não abria depois de uma partida interrompida, por exemplo ao fechar a janela do console ou após uma queda do jogo. Ele fechava sem mostrar erro. Agora abre em **Perfis** com o aviso de recuperação. O defeito existia desde a 0.9.0.

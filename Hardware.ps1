@@ -10,7 +10,7 @@ $ram=[math]::Round(($mem|Measure-Object Capacity -Sum).Sum/1GB,1)
 if(!$ram){$ram=[math]::Round($os.TotalVisibleMemorySize/1MB,1)}
 . "$PSScriptRoot\Graficos.ps1"
 . "$PSScriptRoot\Diagnostico.ps1"
-# A mesma seleção alimenta o guia, os perfis, o histórico e a aba Meu PC.
+# A mesma seleção alimenta o guia, os perfis, o histórico e a aba Desempenho.
 $graphics=if($null -ne $DetectedGraphics){$DetectedGraphics}else{Get-GraphicsInfo $homeDir}
 $gpu=$graphics.GPU
 $cards=$graphics.Cards

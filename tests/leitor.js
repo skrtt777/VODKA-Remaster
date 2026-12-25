@@ -120,4 +120,12 @@ assert.throws(()=>read('{"schema":2,"\\u0073chema":1}',"json"),/repete uma chave
 assert.throws(()=>read("arquivo particular","txt"),/TXT/);
 assert.throws(()=>read("[".repeat(40)+"]".repeat(40),"json"));
 assert.equal(decode({...report,pcAtual:{processador:"Intel <img src=x>"}})[0].details.some(d=>d[0]==="Processador"),false);
+const tester={schema:1,tipo:"Dimas-Vodka-teste-1",versao:"1.0.10",modo:"GTA6 RP",encerrou:"abertura",resposta:"problema",problemas:["Fechou ou travou"],comentario:"Tela\u202e preta <b>",minutos:1.4,motor:["ERROR a"],rp:[],partida:null};
+const told=decode(tester)[0];
+assert.match(told.profile,/GTA6 RP.*Teve problema/);
+assert.match(told.warnings.join(" "),/Fechou ou travou.*Tela preta <b>.*não abriu/);
+assert.equal(told.details[0][1],"ERROR a");
+assert.equal(decode({...tester,resposta:"bem",encerrou:"normal",partida:report})[0].base,33.5);
+assert.throws(()=>decode({...tester,modo:"outro"}));
+assert.throws(()=>decode({...tester,schema:2}));
 console.log("Leitor local OK · desempenho, histórico 01–03, simulação, estabilidade, TXT, privacidade e rejeições");

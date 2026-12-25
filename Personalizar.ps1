@@ -50,7 +50,7 @@ function Get-OptionHint($k){
         if($def.restart){'No F4, entra em vigor ao reiniciar o jogo.'}
         if($k -in 'desired_fps','graphics_quality_preset','texture_quality','sharpen_intensity'){'Sem efeito identificado no motor. Mantido para compatibilidade.'}
         elseif($def.group -eq 'Experimentais' -or $k -in 'frame_warp','depth_of_field','vignette','aim_vignette','dark_edges','heat_haze'){'Experimental. O resultado depende da cena e do motor.'}
-        if($k -eq 'neural_rendering'){'DLSS 5 experimental. Requer RTX 50, ampliador e biblioteca NVIDIA compatível. Consulte Meu PC.'}
+        if($k -eq 'neural_rendering'){'DLSS 5 experimental. Requer RTX 50, ampliador e biblioteca NVIDIA compatível. Consulte Desempenho.'}
         if($k -eq 'neural_rendering_scale'){'Só afeta a renderização neural ativa.'}
         if($k -eq 'frame_warp_reach'){'Requer Frame Warp ativo.'}
         if($k -eq 'reflex'){'Latência NVIDIA. Desligado quando o AMD Anti-Lag 2 está em uso.'}
@@ -149,7 +149,7 @@ function Show-Options {
                 $val=$catalog[$key].items[$this.SelectedIndex]
                 if(($script:optionalGraphics.ContainsKey($key) -and !$script:optionalGraphics[$key] -and $val -eq 'on') -or ($key -eq 'reflex' -and $val -in 'on','boost' -and ($win.FindName('AntiLag').IsChecked -or $script:graphics.GPU.Name -notmatch 'NVIDIA'))){
                     $this.SelectedIndex=[array]::IndexOf($catalog[$key].items,'off')
-                    $win.FindName('Results').Text='Recurso incompatível. Consulte Meu PC.'
+                    $win.FindName('Results').Text='Recurso incompatível. Consulte Desempenho.'
                     return
                 }
                 if($val -ceq $ui.saved[$key]){
@@ -174,15 +174,23 @@ function Show-Options {
 function Update-Count {
     $win.FindName('Results').Text="$($options.Children.Count) opções   ·   $($script:edits.Count) alterações avançadas pendentes"
 }
-$pageHints=@{
-    Home='Três passos: motor, qualidade e jogar'
-    General='Resolução, imagem, limite de FPS e mouse'
-    Profiles='Testes prontos e seus ajustes guardados'
-    Advanced='Todas as opções do motor'
-    Mods='Instale, ative e confira modificações'
-    Pc='Resultados medidos e recursos da placa'
-    Guide='Da primeira partida à geração de quadros'
+# Cada página pertence a uma área do menu lateral.
+$pages=[ordered]@{
+    Home=@('HomeTab','Jogar','')
+    Mods=@('ModsNav','Mods','Instale, ative e confira modificações')
+    Hud=@('ModsNav','Mods','Velocímetro e avisos desenhados pelo próprio jogo')
+    General=@('SettingsNav','Ajustes','Imagem, resolução e limite de FPS')
+    Profiles=@('SettingsNav','Ajustes','Combinações prontas e as suas')
+    Tuning=@('SettingsNav','Ajustes','Processador, memória e shaders')
+    Pads=@('SettingsNav','Ajustes','Mouse e controle')
+    Advanced=@('SettingsNav','Ajustes','Todas as opções do motor')
+    Saves=@('SavesTab','Progresso','Cópias do seu progresso, só neste PC')
+    Pc=@('PerfNav','Desempenho','O que foi medido na última vez que você jogou')
+    Tests=@('PerfNav','Desempenho','Compare perfis e confira a estabilidade')
+    Hardware=@('PerfNav','Desempenho','O que a sua placa oferece')
+    Guide=@('GuideTab','Ajuda','Da primeira partida à geração de quadros')
 }
+$pageAreas=@{HomeTab=$null;ModsNav='SubMods';SettingsNav='SubSettings';SavesTab=$null;PerfNav='SubPerf';GuideTab=$null}
 # Entrada curta da página. Com animações pausadas, a troca é imediata.
 function Show-Page($view){
     $time=[Windows.Duration]::new([timespan]::FromMilliseconds(190))
@@ -197,20 +205,30 @@ function Show-Page($view){
 }
 function Open-Page($page){
     $ui.stage=$page
-    foreach($tab in 'Home','General','Profiles','Advanced','Mods','Pc','Guide'){
-        $active=$page -eq $tab
-        $win.FindName($tab).Visibility=if($active){'Visible'}else{'Collapsed'}
-        $btn=$win.FindName($tab+'Tab')
-        $btn.Background=if($active){'#40F5148C'}else{'Transparent'}
-        $btn.BorderBrush=if($active){'#FF3D9E'}else{'Transparent'}
-        $btn.Foreground=if($active){'#FFFFFF'}else{'#9A90B8'}
+    $area=$pages[$page][0]
+    foreach($name in $pages.Keys){
+        $win.FindName($name).Visibility=if($name -eq $page){'Visible'}else{'Collapsed'}
+        $btn=$win.FindName($name+'Tab')
+        $btn.Background=if($name -eq $page){'#262C52'}else{'Transparent'}
+        $btn.Foreground=if($name -eq $page){'#FFFFFF'}else{'#A3AAC8'}
     }
-    $win.FindName('PageTitle').Text=$win.FindName($page+'Tab').Content
-    $win.FindName('PageHint').Text=$pageHints[$page]
-    $win.FindName('PageFade').Visibility=if($page -in 'Guide','Profiles','Pc'){'Visible'}else{'Collapsed'}
+    foreach($name in $pageAreas.Keys){
+        $btn=$win.FindName($name);$active=$name -eq $area
+        $btn.Background=if($active){'#1B2040'}else{'Transparent'}
+        $btn.BorderBrush=if($active){'#FF2E8B'}else{'Transparent'}
+        $btn.Foreground=if($active){'#FFFFFF'}else{'#A3AAC8'}
+        if($pageAreas[$name]){$win.FindName($pageAreas[$name]).Visibility=if($active){'Visible'}else{'Collapsed'}}
+    }
+    $isHome=$page -eq 'Home'
+    $win.FindName('PageHead').Visibility=if($isHome){'Collapsed'}else{'Visible'}
+    $win.FindName('PageTitle').Text=$pages[$page][1]
+    $win.FindName('PageHint').Text=$pages[$page][2]
+    foreach($name in 'Reset','Save'){$win.FindName($name).Visibility=if($isHome){'Collapsed'}else{'Visible'}}
+    $win.FindName('PageFade').Visibility=if($win.FindName($page) -is [Windows.Controls.ScrollViewer]){'Visible'}else{'Collapsed'}
     if($motionState.Active){Show-Page $win.FindName($page)}
     if($page -eq 'Advanced'){Show-Options}
-    if($page -eq 'Profiles'){Update-ProfileList;Update-ProgressList}
+    if($page -eq 'Profiles'){Update-ProfileList}
+    if($page -eq 'Saves'){Update-ProgressList}
 }
 function Update-Forecast {
     if(!$ui.pc){return}
@@ -265,12 +283,12 @@ function Update-Forecast {
         $prediction.generated='A confirmar'
         $prediction.genLabel='Teste DLSS'
         $prediction.note='Teste experimental. O driver pode limitar a 2× ou desligar a geração.'
-        $prediction.why='O pedido de múltiplos quadros depende da placa e do driver. Veja a saída medida em Meu PC → Última partida. Se a imagem falhar, volte a 2× ou Desligada.'
+        $prediction.why='O pedido de múltiplos quadros depende da placa e do driver. Veja a saída medida em Desempenho → Última partida. Se a imagem falhar, volte a 2× ou Desligada.'
     }
     elseif($cfg.frame_generation -eq '2x' -and $cfg.frame_generator -in 'default','dlss' -and (Test-OlderGeForce $ui.pc.GPU)){
         $prediction.generated='A confirmar'
         $prediction.genLabel='Gerador'
-        $prediction.note=if($cfg.frame_generator -eq 'default'){'Tenta DLSS-G e depois FSR. Confira o gerador em Meu PC.'}else{'DLSS-G experimental. Sem suporte, o jogo segue sem geração.'}
+        $prediction.note=if($cfg.frame_generator -eq 'default'){'Tenta DLSS-G e depois FSR. Confira o gerador em Desempenho.'}else{'DLSS-G experimental. Sem suporte, o jogo segue sem geração.'}
         $prediction.why=$prediction.note
     }
     if(!$reason -and $script:scenario -in 'sim3060','sim3060fg'){
@@ -318,7 +336,7 @@ function Get-VideoAdvice($session){
     if($session.console -eq 'series-x'){return 'Experimente Series S na próxima partida.'}
     if($session.resolucao -match '^([0-9]+)x([0-9]+)$' -and ([int]$Matches[2] -gt 1080)){return 'Teste a resolução 1920 × 1080.'}
     if($session.solicitado.texture_detail -eq 'near priority'){return 'Se houver pausas ao se deslocar, teste Detalhe das texturas em 2 níveis abaixo.'}
-    if($session.solicitado.texture_detail -in 'full','1 level down','default'){return 'Reduza Detalhe das texturas em Avançado → Mundo e reinicie.'}
+    if($session.solicitado.texture_detail -in 'full','1 level down','default'){return 'Reduza Detalhe das texturas em Ajustes → Tudo → Mundo e reinicie.'}
     if($session.janelasComGeracao){return 'Compare a mesma cena sem geração de quadros.'}
     return 'Feche outros aplicativos que usam a placa e repita o teste.'
 }
@@ -560,7 +578,7 @@ function Complete-StabilityReview {
         $data=$script:reviewJob.job.EndInvoke($script:reviewJob.work)
         if($data.Count -ne 1 -or $data[0].tipo -ne 'Dimas-Vodka-estabilidade-1'){throw 'Sem resultados'}
         Show-StabilityReview $data[0]
-    }catch{$win.FindName('RunNote').Text='Confira se a placa e o driver aparecem em Meu PC. Feche o jogo antes de tentar novamente.'}
+    }catch{$win.FindName('RunNote').Text='Confira se a placa e o driver aparecem em Desempenho. Feche o jogo antes de tentar novamente.'}
     finally{
         $script:reviewJob.job.Dispose()
         $script:reviewJob=$null
@@ -631,18 +649,25 @@ $script:homeCards=[ordered]@{HomeBalanced='recommended';HomeSharp='nativefull';H
 function Update-Home {
     $pick=$win.FindName('EngineBuild').SelectedIndex
     $gpu=[string]$script:graphics.GPU.Name
-    $win.FindName('EngineNote').Text=if($pick -eq 1){'Você pode voltar ao motor novo quando quiser. Seus saves são os mesmos.'}
-        elseif($gpu -match 'RTX 4090' -and $gpu -notmatch 'Laptop'){'RTX 4090, 1440p nativo: média de 45 para 48 FPS e pontos baixos de 30 para 37.'}
+    if(!$inGame){$win.FindName('Play').Content=if($pick -eq 2){'Jogar GTA6 RP   ›'}else{'Jogar campanha   ›'}}
+    $win.FindName('HeroTitle').Text=if($pick -eq 2){'GTA6 RP'}else{'Campanha'}
+    $win.FindName('SaveDate').Visibility=if($pick -eq 2){'Collapsed'}else{'Visible'}
+    $win.FindName('EngineNote').Text=if($pick -eq 2){'Liga todos os mods do RP. O save é separado: sua campanha não muda.'}
+        elseif($pick -eq 1){'Você pode voltar ao motor novo quando quiser. Seus saves são os mesmos.'}
+        elseif($gpu -match 'RTX 4090' -and $gpu -notmatch 'Laptop'){'O motor novo rende mais na sua RTX 4090: de 45 para 48 FPS em média, em 1440p nativo.'}
         elseif($gpu -match 'NVIDIA|GeForce'){'Medido só na RTX 4090. Na sua placa, compare os dois motores.'}
         else{'Ainda não testado nesta placa. Se algo falhar, volte ao motor antigo.'}
     $clean={param($id) $v=[string]$win.FindName($id).SelectedItem;($v -replace '\s+·\s+',' ').Trim()}
     $size=([string]$win.FindName('Resolution').SelectedItem -split '\s+·\s+')[0]
     $extra=if($mapping.Generation[$win.FindName('Generation').SelectedIndex] -eq 1){'sem quadros extras'}else{'com quadros extras'}
-    $win.FindName('HomeSummary').Text="$size   ·   $(& $clean 'Scale')   ·   $(& $clean 'Frames')   ·   $extra"
+    $win.FindName('HomeSummary').Text="$size   ·   $(& $clean 'Scale')"
+    $win.FindName('HomeLimits').Text="$(& $clean 'Frames')   ·   $extra"
+    $mods=$pick -ne 2 -and !$win.FindName('SkipMods').IsChecked
+    if($mods){$win.FindName('HomeLimits').Text+='   ·   com mods'}
     foreach($name in $script:homeCards.Keys){
         $on=$script:scenario -ceq $script:homeCards[$name]
-        $win.FindName($name).BorderBrush=if($on){'#46E8EB'}else{'#3A3050'}
-        $win.FindName($name).Background=if($on){'#10303B'}else{'#171224'}
+        $win.FindName($name).BorderBrush=if($on){'#5CE1F2'}else{'#20253F'}
+        $win.FindName($name).Background=if($on){'#12263A'}else{'#111428'}
     }
 }
 foreach($name in $script:homeCards.Keys){
@@ -662,25 +687,20 @@ $win.FindName('HomeTab').Add_Click({Open-Page 'Home'})
 $win.FindName('EngineBuild').Add_SelectionChanged({Update-Home;Request-Forecast})
 Open-Page 'Home'
 Update-Home
-$win.FindName('GeneralTab').Add_Click({Open-Page 'General'})
-$win.FindName('GuideTab').Add_Click({Open-Page 'Guide'})
+foreach($name in $pages.Keys){if($name -ne 'Home'){$win.FindName($name+'Tab').Add_Click({Open-Page ($this.Name -replace 'Tab$','')})}}
+$win.FindName('ModsNav').Add_Click({Open-Page 'Mods'})
+$win.FindName('SettingsNav').Add_Click({Open-Page 'General'})
+$win.FindName('PerfNav').Add_Click({Open-Page 'Pc'})
 $win.FindName('GuideGeneral').Add_Click({Open-Page 'General'})
 $win.FindName('GuideTests').Add_Click({Open-Page 'Profiles';$win.FindName('Profiles').ScrollToTop()})
 $win.FindName('GuideGraphics').Add_Click({
-    Open-Page 'Pc'
-    $pc=$win.FindName('Pc')
-    $pc.UpdateLayout()
-    $y=$win.FindName('GraphicsTitle').TranslatePoint([Windows.Point]::new(0,0),$pc.Content).Y
-    $pc.ScrollToVerticalOffset([math]::Max(0.0,$y))
+    Open-Page 'Hardware'
+    $win.FindName('Hardware').ScrollToTop()
     [void]$win.FindName('PickGraphics').Focus()
 })
 $win.FindName('PickGraphics').Add_Click({Open-Page 'General';[void]$win.FindName('Brand').Focus()})
-$win.FindName('GuidePC').Add_Click({Open-Page 'Pc';$win.FindName('Pc').ScrollToTop()})
-$win.FindName('AdvancedTab').Add_Click({Open-Page 'Advanced'})
-$win.FindName('ProfilesTab').Add_Click({Open-Page 'Profiles'})
-$win.FindName('ModsTab').Add_Click({Open-Page 'Mods'})
+$win.FindName('GuidePC').Add_Click({Open-Page 'Hardware';$win.FindName('Hardware').ScrollToTop()})
 $win.FindName('GoTests').Add_Click({Open-Page 'Profiles'})
-$win.FindName('PcTab').Add_Click({Open-Page 'Pc'})
 $category.Add_SelectionChanged({Show-Options})
 $filterDelay=[Windows.Threading.DispatcherTimer]::new()
 $filterDelay.Interval=[timespan]::FromMilliseconds(145)
@@ -688,7 +708,7 @@ $filterDelay.Add_Tick({$filterDelay.Stop();if($ui.stage -eq 'Advanced'){Show-Opt
 $search.Add_TextChanged({$filterDelay.Stop();$filterDelay.Start()})
 $win.Add_Closed({$filterDelay.Stop()})
 $win.FindName('Reset').Add_Click({Read-Advanced;Read-Extras;Open-Page $ui.stage;Request-Forecast})
-foreach($id in 'Resolution','Frames','Scale','Generation','Engine','Display','Brand','CardBudget','StreamBudget','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','CoreSpread'){$win.FindName($id).Add_SelectionChanged({Request-Forecast})}
+foreach($id in 'Resolution','Frames','Scale','Generation','Engine','Display','Brand','CardBudget','StreamBudget','PipelineMode','FsrVersion','FsrPacing','FsrNativeS','CoreSpread','HudMeter','HudWarnings','HudTrip','HudRevs','HudSprint','HudHost'){$win.FindName($id).Add_SelectionChanged({Request-Forecast})}
 foreach($id in 'SeriesS','SeriesX','SkipMods','Record','AntiLag'){$win.FindName($id).Add_Click({Request-Forecast})}
 if($inGame){$win.FindName('Save').IsEnabled=$false}
 if($Teste){

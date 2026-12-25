@@ -27,8 +27,8 @@ $timerTest.Add_Tick({
         if($testStatus.step -lt 7){
             $page=@('Advanced','Profiles','Mods','Pc','Guide','General','Home')[$testStatus.step]
             $sizes=@(0.51,0.60,0.75,0.9,0.55,1.0,0.7)
-            $win.Width=1176*$sizes[$testStatus.step]
-            $win.Height=679*$sizes[$testStatus.step]
+            $win.Width=1296*$sizes[$testStatus.step]
+            $win.Height=759*$sizes[$testStatus.step]
             Open-Page $page
             $win.UpdateLayout()
             if($ui.stage -ne $page -or !$win.FindName($page).IsVisible -or $win.FindName($page).ActualWidth -lt 300){throw "Aba $page"}

@@ -1,4 +1,4 @@
-Dimas Vodka 1.0.6 RC • Canal beta • Windows x64
+Dimas Vodka 1.0.10 RC • Canal beta • Windows x64
 
 Para olhar para cima ao mover o mouse para cima, deixe Inverter eixo vertical do mouse desmarcado em Ajustes. Durante a partida, use F4 → Câmera → Inverter eixo vertical → Não e aplique.
 
@@ -6,45 +6,45 @@ Antes de instalar, leia o aviso de coleta de dados de diagnóstico.
 O painel grava dados de hardware, ajustes, desempenho e erros neste PC.
 Atualizações, mods e os componentes RTX opcionais usam o GitHub, que recebe o IP da conexão.
 O painel não envia os diagnósticos automaticamente.
-Em Meu PC → Privacidade você pode ler o aviso de novo.
+Em Desempenho → Privacidade você pode ler o aviso de novo.
 Para compartilhar, confira Ver prévia e use Exportar resumo. Marcar a caixa de hardware só inclui informações no arquivo. Envie o JSON em particular se quiser.
-Para abrir os arquivos recebidos, clique em Meu PC → Ler resumos. A página funciona sem internet. Arraste os arquivos JSON da beta ou os TXT do Resumo.cmd da 0.5.9 para ela.
+Para abrir os arquivos recebidos, clique em Desempenho → Ler resumos. A página funciona sem internet. Arraste os arquivos JSON da beta ou os TXT do Resumo.cmd da 0.5.9 para ela.
 
 1. Feche o jogo. Abra Dimas-Vodka.exe, leia o aviso e clique em Instalar ou atualizar.
-2. Se precisar localizar a campanha, selecione game_scarlett_master.exe na pasta Game\game da sua cópia compatível. Se mudar de pasta, use Meu PC → Localizar jogo.
+2. Se precisar localizar a campanha, selecione game_scarlett_master.exe na pasta Game\game da sua cópia compatível. Se mudar de pasta, use Desempenho → Placa e PC → Localizar jogo.
 3. Se a instalação anterior for encontrada, você pode copiar os saves. A beta usa uma pasta própria. Os novos saves não são enviados à versão anterior.
-4. Na área de trabalho, abra Dimas Vodka Beta. Em Início, escolha Motor novo ou Motor antigo. Se o novo falhar, volte ao antigo. Clique em Guia → Cidade com FG 2× → Jogar campanha. Se o botão de cidade não aparecer, escolha Usar recomendado.
+4. Na área de trabalho, abra Dimas Vodka Beta. Em Jogar, escolha Motor novo ou Motor antigo. Se o novo falhar, volte ao antigo. Clique em Ajuda → Cidade com FG 2× → Jogar campanha. Se o botão de cidade não aparecer, escolha Usar recomendado.
 5. Aguarde os shaders. Pode haver mais de uma etapa. Na tela do jogador, use Enter ou A no controle com os comandos padrão.
 6. Quando puder andar, aperte F4 ou F10. Abra AMD ou NVIDIA e selecione Geração de quadros. Depois de alguns segundos, veja os quadros reais e gerados. ANTERIOR mostra a última leitura completa com o horário. Um traço indica que falta uma medição.
 7. Para trocar um ajuste, use + ou – e clique em Aplicar. Volte ao jogo com Esc. As opções com seta circular passam a valer na próxima abertura.
 
-Para testar 60 FPS sem geração, abra Guia → Testar nativo e clique em Jogar campanha. O perfil Cidade a 100% usa texturas completas, distância, pedestres e trânsito a 100%. A RTX 4090 de mesa usa Series X com DLAA a 1440p. A RX 7600 usa FSR Native AA a 1080p em Series S, em teste. Depois de jogar, confira em Meu PC → Detalhes a resolução medida e quantos trechos chegaram à meta. Se faltar memória ou quiser repetir o teste da versão anterior, use Perfis → Testar leve. Guarde cada resumo antes de começar outra partida.
+Para testar 60 FPS sem geração, abra Ajuda → Testar nativo e clique em Jogar campanha. O perfil Cidade a 100% usa texturas completas, distância, pedestres e trânsito a 100%. A RTX 4090 de mesa usa Series X com DLAA a 1440p. A RX 7600 usa FSR Native AA a 1080p em Series S, em teste. Depois de jogar, confira em Desempenho → Detalhes a resolução medida e quantos trechos chegaram à meta. Se faltar memória ou quiser repetir o teste da versão anterior, use Perfis → Testar leve. Guarde cada resumo antes de começar outra partida.
 
 Para simular o orçamento da RTX 3060 de 12 GB em uma RTX, abra Perfis → Simular RTX 3060. Comece com DLAA sem geração. Repita com DLSS + FSR 2×. O teste usa 1080p e o menor orçamento entre 12 GiB e o disponível no Windows. A velocidade continua sendo a da placa instalada. Use Recomendado para voltar ao orçamento automático.
 
 No controle, Menu + View abre o painel, LB e RB trocam de aba, X aplica e B volta. Ctrl + F10 abre o menu avançado do motor.
 
-Usa uma RTX 20 ou 30? Compare Perfis → 02 Teste de qualidade com Guia → Testar RTX 2×. Em cada teste, clique em Jogar campanha. O motor tenta a geração da NVIDIA e pode usar FSR 2× se necessário. Veja o resultado em Meu PC → Última partida → Detalhes. Para escolher só DLSS ou só FSR, use Ajustes → NVIDIA · DLSS → Geração de quadros. Se mudar no F4, aplique e reinicie.
+Usa uma RTX 20 ou 30? Compare Ajustes → Perfis → Teste de qualidade com Ajuda → Testar RTX 2×. Em cada teste, clique em Jogar campanha. O motor tenta a geração da NVIDIA e pode usar FSR 2× se necessário. Veja o resultado em Desempenho → Última partida → Detalhes. Para escolher só DLSS ou só FSR, use Ajustes → NVIDIA · DLSS → Geração de quadros. Se mudar no F4, aplique e reinicie.
 
-A geração DLSS nas RTX 20 e 30 é experimental. Em Guia → Recursos da placa → Ver opção, você pode ler sobre o componente opcional de terceiros para a campanha local. Sem ele, normalmente o modo automático usa FSR. Para desligar o componente, use Meu PC → Recursos da placa → Desativar. Na Radeon, mantenha FSR.
+A geração DLSS nas RTX 20 e 30 é experimental. Em Desempenho → Placa e PC → Ver opção, você pode ler sobre o componente opcional de terceiros para a campanha local. Sem ele, normalmente o modo automático usa FSR. Para desligar o componente, use Desempenho → Placa e PC → Desativar. Na Radeon, mantenha FSR.
 
-Na primeira abertura, aguarde a contagem avançar. Se quiser preparar os shaders antes de jogar, use Perfis → Preparar shaders → Equilibrada. A busca pode reutilizar arquivos grandes sem shaders que continuam iguais. Marque Reler todos os arquivos para refazer a busca. Use Repetir verificações no driver apenas para diagnóstico. As duas opções podem aumentar o tempo de espera.
+Na primeira abertura, aguarde a contagem avançar. Se quiser preparar os shaders antes de jogar, use Ajustes → Sistema → Preparar shaders → Equilibrada. A busca pode reutilizar arquivos grandes sem shaders que continuam iguais. Marque Reler todos os arquivos para refazer a busca. Use Repetir verificações no driver apenas para diagnóstico. As duas opções podem aumentar o tempo de espera.
 
-Comece com o carregamento Padrão em Perfis. Se demorar muito, teste Seletivo. Abra Meu PC → Última partida → Detalhes e compare o tempo em Abertura. Se o jogo engasgar em áreas novas, volte ao Padrão.
+Comece com o carregamento Padrão em Perfis. Se demorar muito, teste Seletivo. Abra Desempenho → Última partida → Detalhes e compare o tempo em Abertura. Se o jogo engasgar em áreas novas, volte ao Padrão.
 
-Em Meu PC → Última partida, Carga alta mostra os FPS de base nos trechos com mais chamadas de desenho. Pior trecho é a menor média de cerca de cinco segundos. O 1% low usa os quadros mais lentos e precisa da gravação dos tempos de quadro.
+Em Desempenho → Última partida, Carga alta mostra os FPS de base nos trechos com mais chamadas de desenho. Pior trecho é a menor média de cerca de cinco segundos. O 1% low usa os quadros mais lentos e precisa da gravação dos tempos de quadro.
 
 O perfil Cidade com FG 2× prepara o FSR na RX 7600 e o DLSS na RTX 4090. O resultado depende da cena e do computador. Para comparar sem geração na RX 7600, abra Perfis → Cidade leve e clique em Jogar campanha. Com o jogo fechado, compare Cidade detalhada no mesmo percurso. Ambos começam em 1080p, com geração desativada e registro local de tempos de quadro ligado. Para comparar com geração, selecione o mesmo perfil e marque AMD FSR 2× em Ajustes antes de jogar. A versão da imagem FSR pode ficar em Automática.
 
-Novo na 1.0.4: nas RTX 20, 30 e 40, Meu PC → Recursos da placa → Universal MFG → Ver opção baixa um componente de terceiros, opcional e experimental. Nas RTX 30 e 40 ele permite testar DLSS 3× e 4×. Nas RTX 20, o painel oferece só 2×. Ele cria quadros extras e não aumenta os FPS reais. Só foi testado na RTX 4090. Se algo falhar, clique em Desativar.
+Novo na 1.0.4: nas RTX 20, 30 e 40, Desempenho → Placa e PC → Universal MFG → Ver opção baixa um componente de terceiros, opcional e experimental. Nas RTX 30 e 40 ele permite testar DLSS 3× e 4×. Nas RTX 20, o painel oferece só 2×. Ele cria quadros extras e não aumenta os FPS reais. Só foi testado na RTX 4090. Se algo falhar, clique em Desativar.
 
-Nas RTX 30 e 40, use 2× como primeira comparação. Os pedidos manuais Testar DLSS 3× e 4× são experimentais e exigem imagem DLSS. O motor respeita o limite informado pelo Streamline. Confira o pedido e a medição em Meu PC → Última partida → Detalhes. Se houver falhas, volte a 2× ou Desligada.
+Nas RTX 30 e 40, use 2× como primeira comparação. Os pedidos manuais Testar DLSS 3× e 4× são experimentais e exigem imagem DLSS. O motor respeita o limite informado pelo Streamline. Confira o pedido e a medição em Desempenho → Última partida → Detalhes. Se houver falhas, volte a 2× ou Desligada.
 
-Em Perfis → Cadência da geração FSR 2×, Recuperar quadros é experimental. Se sentir atraso, volte a Padrão antes de iniciar outra partida. A opção só afeta a geração do FSR.
+Em Ajustes → Sistema → Cadência da geração FSR 2×, Recuperar quadros é experimental. Se sentir atraso, volte a Padrão antes de iniciar outra partida. A opção só afeta a geração do FSR.
 
-Para testar a RX 7600 ou GeForce RTX, faça o mesmo trajeto nas três opções de teste em Perfis. Mantenha a janela em primeiro plano, feche o F4 e saia normalmente após cada teste. Em Meu PC, confira se os três testes aparecem e clique em Exportar resumo. Nenhum relatório é enviado automaticamente. Os FPS com geração são uma estimativa até existir histórico compatível.
+Para testar a RX 7600 ou GeForce RTX, faça o mesmo trajeto nas três opções de teste em Perfis. Mantenha a janela em primeiro plano, feche o F4 e saia normalmente após cada teste. Em Desempenho, confira se os três testes aparecem e clique em Exportar resumo. Nenhum relatório é enviado automaticamente. Os FPS com geração são uma estimativa até existir histórico compatível.
 
-Para um teste mais longo, ative o registro de quadros. Em Meu PC, role até Estabilidade e clique em Conferir agora. O painel mostra quantas partidas abriram e fecharam normalmente e o tempo válido da maior sessão de cada tipo. Para compartilhar, clique em Exportar validação. Basta enviar o JSON. Saves e logs ficam no computador.
+Para um teste mais longo, ative o registro de quadros. Em Desempenho, role até Estabilidade e clique em Conferir agora. O painel mostra quantas partidas abriram e fecharam normalmente e o tempo válido da maior sessão de cada tipo. Para compartilhar, clique em Exportar validação. Basta enviar o JSON. Saves e logs ficam no computador.
 
 Em Perfis, confira Guardar uma cópia antes de jogar. A cópia automática é local, só ocorre quando o progresso mudou e fica em Backups\Progresso. Para voltar a uma data anterior, selecione a cópia e escolha Restaurar. A troca preserva o estado atual para você poder desfazê-la.
 

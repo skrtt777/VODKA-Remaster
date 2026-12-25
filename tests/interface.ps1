@@ -3,7 +3,7 @@ if(!$Teste -or [IO.Path]::GetFileName($PSScriptRoot) -notmatch '^DV-WPF-[0-9a-f]
 function Check($ok,$label){if(!$ok){throw $label}}
 function Capture([string]$name){
     $win.UpdateLayout()
-    $im=[Windows.Media.Imaging.RenderTargetBitmap]::new(1160,640,96,96,[Windows.Media.PixelFormats]::Pbgra32)
+    $im=[Windows.Media.Imaging.RenderTargetBitmap]::new(1280,720,96,96,[Windows.Media.PixelFormats]::Pbgra32)
     $im.Render($win.Content)
     $png=[Windows.Media.Imaging.PngBitmapEncoder]::new()
     $png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($im))
@@ -25,7 +25,7 @@ Check ((Read-GamePath) -eq "$PSScriptRoot\game_scarlett_master.exe") 'Localizar 
 Check ($ui.stage -eq 'Home' -and $win.FindName('Home').Visibility -eq 'Visible' -and $win.FindName('General').Visibility -eq 'Collapsed') 'Abrir em Início'
 $motor=$win.FindName('EngineBuild')
 $expected=Get-DefaultEngine $script:graphics.GPU.Name
-Check ($motor.Items.Count -eq 2 -and $motor.SelectedIndex -eq $expected) 'Motor inicial conforme a placa'
+Check ($motor.Items.Count -eq 3 -and $motor.SelectedIndex -eq $expected) 'Motor inicial conforme a placa'
 Check ((Get-DefaultEngine 'NVIDIA GeForce RTX 4090') -eq 0 -and (Get-DefaultEngine 'AMD Radeon RX 7600') -eq 1 -and (Get-DefaultEngine '') -eq 1) 'Motor inicial por fabricante'
 $motor.SelectedIndex=0
 Update-Home
@@ -48,14 +48,53 @@ Check ($ui.stage -eq 'Home' -and $script:scenario -eq 'recommended' -and (Get-Fo
 $motor.SelectedIndex=0
 SimulateClick 'HomeSafe'
 Check ($ui.stage -eq 'Home' -and (Get-FormProfile).EngineBuild -eq 1 -and (Get-FormProfile).Frames -eq 3) 'Modo seguro usa o motor antigo'
+# GTA6 RP: terceira opção, variáveis e janela própria.
+$motor.SelectedIndex=2
+Check ([string]$win.FindName('Play').Content -match 'RP' -or $inGame) 'Botão Jogar do RP'
+$rpForm=Get-FormProfile
+$cfg=Get-LaunchSettings $rpForm -BeforeInstall
+foreach($k in 'LARP_HEAP_DIRECT_FREE','LARP_HUD_METER','LARP_HUD_WARNINGS','LARP_HUD_TRIP','LARP_HUD_REVS','LARP_HUD_SPRINT'){Check ($cfg[$k] -ceq '1') "RP liga $k"}
+Check ($rpForm.EngineBuild -eq 2 -and $rpForm.HudMeter -eq 0) 'O RP não muda as escolhas de Mods'
+Capture 'rp-inicio'
+$w=New-RpWindow
+$w.ShowInTaskbar=$false;$w.ShowActivated=$false;$w.Opacity=0;$w.WindowStartupLocation='Manual';$w.Left=-4000;$w.Show()
+foreach($id in $rpPages.Keys){
+    Open-RpPage $id
+    if($id -eq 'Hotkeys'){
+        Check (Invoke-RpKey 0x72 $true) 'Tecla F3'
+        [void](Invoke-RpKey 0x72 $false);[void](Invoke-RpKey 0x25 $true);[void](Invoke-RpKey 0x25 $false)
+        Check (!(Invoke-RpKey 0x5A $true) -and !(Invoke-RpKey 0x09 $true)) 'Tecla sem função'
+        Update-RpPad 0x1000;Check $script:rpUi.hit['p4096'] 'Botão A';Update-RpPad 0
+        [void](Invoke-RpKey 0xBC $true)
+        Check ($w.FindName('Score').Text -eq '3 de 15') "Contagem $($w.FindName('Score').Text)"
+    }else{Check (!(Invoke-RpKey 0x72 $true)) 'Teste só na página Teclas'}
+    $w.UpdateLayout()
+    $im=[Windows.Media.Imaging.RenderTargetBitmap]::new(1040,660,96,96,[Windows.Media.PixelFormats]::Pbgra32)
+    $im.Render($w.Content);$png=[Windows.Media.Imaging.PngBitmapEncoder]::new();$png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($im))
+    $f=[IO.File]::Create("$PSScriptRoot\tela-rp-$id.png");try{$png.Save($f)}finally{$f.Dispose()}
+}
+$w.Close()
+$motor.SelectedIndex=0
 [IO.File]::Delete($exe)
+# Toda página abre, mostra só a si mesma e acende uma única área do menu.
+foreach($name in $pages.Keys){
+    SimulateClick ($name+'Tab');$win.UpdateLayout()
+    $shown=@($pages.Keys|Where-Object{$win.FindName($_).IsVisible});$lit=@($pageAreas.Keys|Where-Object{[string]$win.FindName($_).BorderBrush -ne '#00FFFFFF'})
+    Check ($ui.stage -eq $name -and $shown.Count -eq 1 -and $shown[0] -eq $name -and $lit.Count -eq 1 -and $lit[0] -eq $pages[$name][0]) "Navegar até $name"
+    Capture "p-$name"
+}
+foreach($pair in @('ModsNav','Mods'),@('SettingsNav','General'),@('PerfNav','Pc')){SimulateClick $pair[0];Check ($ui.stage -eq $pair[1]) "Área $($pair[1])"}
 SimulateClick 'ProfilesTab'
 Capture 'perfis'
+SimulateClick 'ModsTab'
+Capture 'mods'
+SimulateClick 'ProfilesTab'
 $win.FindName('Profiles').ScrollToEnd()
 Capture 'controles'
+Open-Page 'Tuning'
 $win.FindName('PrepareMode').BringIntoView()
 $win.UpdateLayout()
-$profiles=$win.FindName('Profiles')
+$profiles=$win.FindName('Tuning')
 $profiles.ScrollToVerticalOffset([math]::Max([double]0,[double]($profiles.VerticalOffset-118)))
 $again=$win.FindName('PrepareRecheck')
 $driverTest=$win.FindName('PrepareDriver')
@@ -85,6 +124,7 @@ Check ($pace.ActualWidth -ge 280 -and $pace.SelectedItem -match 'Recuperar') 'Ca
 $pace.SelectedIndex=0
 $note.Text=$oldText
 $win.FindName('PrepareBar').Value=0
+Open-Page 'Profiles'
 $win.FindName('Profiles').ScrollToHome()
 SimulateClick 'StandardTest'
 Check ((Get-FormProfile).Scale -eq 4 -and $script:scenario -eq 'base') 'Perfil comum'
@@ -99,6 +139,9 @@ Check ((Get-FormProfile).FsrPacing -eq 0 -and (Get-FormProfile).FsrNativeS -eq 0
 $cores=$win.FindName('CoreSpread')
 Check ($cores.Items.Count -eq 3 -and (Get-FormProfile).CoreSpread -eq 0) 'Núcleos no padrão no modo seguro'
 $cores.SelectedIndex=2
+$hud=$win.FindName('HudMeter');$avisos=$win.FindName('HudWarnings')
+Check ($hud.Items.Count -eq 2 -and $avisos.Items.Count -eq 2 -and (Get-FormProfile).HudMeter -eq 0 -and (Get-FormProfile).HudWarnings -eq 0 -and (Get-FormProfile).HudTrip -eq 0 -and (Get-FormProfile).HudRevs -eq 0 -and (Get-FormProfile).HudSprint -eq 0) 'Mods do HUD desligados por padrão'
+$hud.SelectedIndex=1;$avisos.SelectedIndex=1
 $aaS.SelectedIndex=1
 $win.FindName('FsrPacing').SelectedIndex=1
 $win.FindName('ProfileName').Text='Teste portátil'
@@ -111,10 +154,13 @@ Invoke-Options $true
 Check ((Read-Preferences).Display -eq 2 -and (Read-Preferences).CardBudget -eq 2 -and (Read-Preferences).StreamBudget -eq 3 -and (Read-Preferences).FsrPacing -eq 1 -and (Read-Preferences).FsrNativeS -eq 1 -and (Read-Preferences).EngineBuild -eq 0) 'Persistência'
 Check ((Read-Preferences).CoreSpread -eq 2 -and $p.profile.CoreSpread -eq 2) 'Guardar a distribuição de núcleos'
 $cores.SelectedIndex=0
+Check ((Read-Preferences).HudMeter -eq 1 -and (Read-Preferences).HudWarnings -eq 1) 'Guardar os mods do HUD'
+$hud.SelectedIndex=0;$avisos.SelectedIndex=0
 $motor.SelectedIndex=1
 SimulateClick 'Reset'
 Check ($motor.SelectedIndex -eq 0) 'Recarregar o motor salvo'
 Check ($cores.SelectedIndex -eq 2) 'Recarregar os núcleos salvos'
+Check ($hud.SelectedIndex -eq 1 -and $avisos.SelectedIndex -eq 1) 'Recarregar os mods do HUD salvos'
 Check ((Read-IniMap "$runner\data\7952987A\settings.ini").upscaler -eq 'off') 'INI'
 $win.FindName('Resolution').SelectedIndex=10
 $win.FindName('CardBudget').SelectedIndex=0
@@ -157,7 +203,7 @@ Show-Options
 Check ($options.Children.Count -eq 1 -and $options.Children[0].Children[1].Items.Count -eq 52) 'Campo de visão'
 $search.Text=''
 Move-MenuTab -1
-Check ($ui.stage -eq 'Profiles') 'Atalho'
+Check ($ui.stage -eq 'Pads') 'Atalho'
 Open-Page 'Pc'
 Capture 'pc'
 Check ($win.FindName('SessionOverview').Visibility -eq 'Collapsed') 'Sem partida'
@@ -297,6 +343,7 @@ $exampleRuns=[pscustomobject]@{
 }
 Show-StabilityReview $exampleRuns
 Check ($win.FindName('ExportRuns').IsEnabled -and $win.FindName('StartsBar').Value -eq 8 -and $win.FindName('CleanBar').Value -eq 7200 -and $win.FindName('ModsValue').Text -eq '78 / 120 min') 'Progresso da estabilidade'
+Open-Page 'Tests'
 $win.FindName('ExportRuns').BringIntoView()
 Capture 'estabilidade'
 SimulateClick 'CheckRuns'
@@ -480,8 +527,8 @@ Check ($ui.stage -eq 'General' -and (Get-FormProfile).Frames -eq 2 -and (Get-For
 SimulateClick 'GuideTab'
 SimulateClick 'GuideGraphics'
 $win.UpdateLayout()
-Check ($ui.stage -eq 'Pc' -and $win.FindName('GraphicsNeural').Text -and $win.FindName('GraphicsAMD').Text) 'Recursos gráficos'
-Check ($win.FindName('Pc').VerticalOffset -gt 100) 'Posição dos recursos'
+Check ($ui.stage -eq 'Hardware' -and $win.FindName('GraphicsNeural').Text -and $win.FindName('GraphicsAMD').Text) 'Recursos gráficos'
+Check ($win.FindName('GraphicsTitle').IsVisible) 'Posição dos recursos'
 Check ($ui.pc.GPU -eq $script:graphics.GPU.Name -and $ui.pc.Details['Placa gráfica'] -eq $ui.pc.GPU) 'Mesmo adaptador no guia e no histórico'
 Check (($win.FindName('MfgCard').Visibility -eq 'Visible') -eq (Test-MfgGpu $script:graphics.GPU.Name)) 'Universal MFG restrito às RTX 20, 30 e 40'
 if(Test-MfgGpu $script:graphics.GPU.Name){Check ($win.FindName('MfgAction').Tag -ceq 'download' -and $win.FindName('MfgStatus').Text -match 'terceiros.*FPS reais') 'Opt-in do Universal MFG'}
@@ -508,7 +555,7 @@ SimulateClick 'PickGraphics'
 Check ($ui.stage -eq 'General') 'Ajustar gráficos'
 SimulateClick 'GuideTab'
 SimulateClick 'GuidePC'
-Check ($ui.stage -eq 'Pc') 'Guia e PC'
+Check ($ui.stage -eq 'Hardware') 'Guia e PC'
 Move-MenuTab 1
 Check ($ui.stage -eq 'Guide') 'Guia no controle'
 SimulateClick 'GuideTests'
@@ -524,6 +571,7 @@ Check (!(Test-AutoProgress $PSScriptRoot)) 'Modo manual para a campanha'
 $win.FindName('AutoBackup').IsChecked=$true
 SimulateClick 'AutoBackup'
 Check (Test-AutoProgress $PSScriptRoot) 'Volta à proteção automática'
+Open-Page 'Saves'
 $win.FindName('SaveCopyNote').BringIntoView()
 Capture 'progresso'
 Open-Page 'Mods'
@@ -556,4 +604,50 @@ Remove-ModVersion 'dimas-ciano' '1.0.0'
 Check ($script:modPlan.index.Count -eq 1) 'Remoção de mod'
 Open-Page 'General'
 Capture 'inicio'
+# Assistente da primeira vez e reabertura segura.
+SimulateClick 'HudAll'
+Check (@($hudExtras|Where-Object {$win.FindName($_).SelectedIndex -ne 1}).Count -eq 0) 'Ligar tudo no painel do carro'
+SimulateClick 'HudNone'
+Check (@($hudExtras|Where-Object {$win.FindName($_).SelectedIndex -ne 0}).Count -eq 0) 'Desligar tudo no painel do carro'
+$disk=Join-Path $PSScriptRoot 'disco'
+[void][IO.Directory]::CreateDirectory("$disk\Jogos\GTAVI\Game\game")
+Check (!(Find-GameFile @($disk))) 'Pasta sem o jogo'
+[IO.File]::WriteAllText("$disk\Jogos\GTAVI\Game\game\game_scarlett_master.exe",'x')
+Check ((Find-GameFile @($disk)) -like '*\Jogos\GTAVI\Game\game\game_scarlett_master.exe') 'Achar o jogo'
+$gameBefore=Read-GamePath
+Write-LocalText "$PSScriptRoot\jogo.txt" "$disk\nada.exe"
+$setupWin=New-SetupWindow
+Check (!$setupWin.FindName('Go').IsEnabled -and $setupWin.FindName('Find').Visibility -eq 'Visible') 'Sem o jogo não dá para jogar'
+Write-LocalText "$PSScriptRoot\jogo.txt" "$disk\Jogos\GTAVI\Game\game\game_scarlett_master.exe"
+[void][IO.Directory]::CreateDirectory("$PSScriptRoot\motores");if(![IO.File]::Exists("$PSScriptRoot\motores\novo.exe")){[IO.File]::WriteAllText("$PSScriptRoot\motores\novo.exe",'x')}
+$setupWin.Close();$setupWin=New-SetupWindow
+Check ($setupWin.FindName('Go').IsEnabled -and $setupWin.FindName('PickRp').IsEnabled -and $script:setup.pick -eq 'rp') 'Assistente pronto'
+$setupWin.ShowInTaskbar=$false;$setupWin.ShowActivated=$false;$setupWin.Opacity=0;$setupWin.Show();$setupWin.UpdateLayout()
+$shot=[Windows.Media.Imaging.RenderTargetBitmap]::new([int]$setupWin.ActualWidth,[int]$setupWin.ActualHeight,96,96,[Windows.Media.PixelFormats]::Pbgra32);$shot.Render($setupWin.Content)
+$png=[Windows.Media.Imaging.PngBitmapEncoder]::new();$png.Frames.Add([Windows.Media.Imaging.BitmapFrame]::Create($shot))
+$f=[IO.File]::Create("$PSScriptRoot\tela-assistente.png");try{$png.Save($f)}finally{$f.Dispose()}
+$setupWin.FindName('PickStory').RaiseEvent([Windows.RoutedEventArgs]::new([Windows.Controls.Primitives.ButtonBase]::ClickEvent))
+Check ($script:setup.pick -eq 'story') 'Escolher a campanha'
+$setupWin.Close()
+Set-SetupChoice 'rp'
+Check ($win.FindName('EngineBuild').SelectedIndex -eq 2 -and $script:scenario -ceq 'recommended' -and $ui.stage -eq 'Home') 'Assistente leva ao RP'
+Set-SetupChoice 'story'
+$wantedEngine=Get-DefaultEngine $script:graphics.GPU.Name
+Check ($win.FindName('EngineBuild').SelectedIndex -eq $wantedEngine -and $win.FindName('HudMeter').SelectedIndex -eq (1-$wantedEngine)) 'Assistente leva à campanha'
+Set-SafeReopen $true
+Check ($win.FindName('EngineBuild').SelectedIndex -eq 2 -and $win.FindName('Display').SelectedIndex -eq 2) 'Reabrir o RP com cuidado'
+Capture 'reabrir'
+Set-SafeReopen $false
+Check ($win.FindName('EngineBuild').SelectedIndex -eq 1 -and $script:scenario -ceq 'safe') 'Reabrir a campanha com cuidado'
+Check (Test-SetupNeeded "$disk") 'Primeira vez'
+Write-LocalText "$disk\.dimas-assistente" '1';Check (!(Test-SetupNeeded "$disk")) 'Só uma vez'
+# Uma atualização trava todas as páginas e todos os botões do menu.
+Set-UpdateLock $true
+foreach($name in @($pages.Keys)+'RpTab','ModsNav','SettingsNav','PerfNav'){Check (!$win.FindName($name).IsEnabled) "Travar $name"}
+Set-UpdateLock $false
+foreach($name in $pages.Keys){Check $win.FindName($name).IsEnabled "Destravar $name"}
+Write-LocalText "$PSScriptRoot\jogo.txt" $gameBefore
+Open-Page 'Hud'
+Capture 'ligar-tudo'
+Open-Page 'General'
 'Perfis, persistência, resolução, conflito de escrita e abas OK'
