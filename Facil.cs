@@ -34,7 +34,7 @@ class Instalador {
   string dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"VODKA-Remaster-Beta");
   string version=Path.Combine(dir,"versao.txt");
   string menu=Path.Combine(dir,"Menu.ps1");
-  if(argv.Length==0 && !File.Exists(Path.Combine(dir,".dimas-transaction.json")) && File.Exists(menu) && CanOpen(dir,version,"1.0.11")){
+  if(argv.Length==0 && !File.Exists(Path.Combine(dir,".dimas-transaction.json")) && File.Exists(menu) && CanOpen(dir,version,"1.0.12")){
     var open=new ProcessStartInfo(Path.Combine(Environment.SystemDirectory,@"WindowsPowerShell\v1.0\powershell.exe"),
         "-NoProfile -STA -ExecutionPolicy RemoteSigned -File \""+menu+"\"");
     open.WorkingDirectory=dir;

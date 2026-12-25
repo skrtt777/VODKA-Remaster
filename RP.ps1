@@ -3,7 +3,7 @@
 # para o RP começar de onde o jogador está.
 $rpParts='Pacotes/rp'
 $rpDllNames='vise_core.dll','xinput1_4.dll'
-$rpEnvNames='LARP_DEVKIT','LARP_DEVKIT_NAMES','LARP_CAR_BODY','LARP_CAR_LIGHTS'
+$rpEnvNames='LARP_DEVKIT','LARP_DEVKIT_NAMES','LARP_CAR_BODY','LARP_CAR_LIGHTS','DIMAS_MP'
 function Read-RpList([string]$base){
     $file=Get-LocalPath $base "$rpParts/lista.json"
     if(![IO.File]::Exists($file)){throw 'As peças do GTA6 RP não estão na pasta. Reinstale a beta.'}
@@ -213,6 +213,8 @@ function Get-RpEnvironment([string]$base){
         $set.LARP_CAR_BODY="$car\corpo-uno.bin"
         if([IO.File]::Exists("$car\luzes-uno.bin")){$set.LARP_CAR_LIGHTS="$car\luzes-uno.bin"}
     }
+    $room=Get-MpRoom $base
+    if($room){$set.DIMAS_MP="$(if($room.mode -eq 'criar'){'criar 47660'}else{'entrar 47661'}) $($room.name)"}
     return $set
 }
 # O que a janela do RP mostra antes de jogar.
@@ -233,4 +235,77 @@ function Get-RpStatus([string]$base){
         if($name.Length -in 1..60){$s.name=$name}
     }catch{}
     return [pscustomobject]$s
+}
+
+# Sala para jogar com amigos. dimas-sala.exe leva os pacotes cifrados; o jogo só conversa com este PC.
+$mpExe='Pacotes/rp/dimas-sala.exe'
+# Quadro de avisos e STUN públicos: só veem o endereço de internet e texto cifrado.
+$mpNet=@('--avisos','https://ntfy.sh','--stun','stun.cloudflare.com:3478','--stun','stun.l.google.com:19302')
+function ConvertTo-MpName([string]$name){
+    $n=($name -replace '[^\p{L}\p{Nd} _-]','').Trim()
+    if($n.Length -gt 24){$n=$n.Substring(0,24).Trim()}
+    if($n){return $n}
+    return 'Jogador'
+}
+function Test-MpCode([string]$code){return ($code -replace '[\s-]','') -match '^[A-HJ-NP-Z2-9]{16}$'}
+function Get-MpRoom([string]$base){
+    try{
+        $r=[IO.File]::ReadAllText((Get-LocalPath $base 'RP/sala.json'))|ConvertFrom-Json
+        $p=[Diagnostics.Process]::GetProcessById([int]$r.id)
+        if($p.ProcessName -ne 'dimas-sala' -or $p.HasExited -or $p.StartTime.Ticks.ToString() -ne $r.start -or $r.mode -notin 'criar','entrar'){return}
+        return [pscustomobject]@{id=$p.Id;mode=$r.mode;name=(ConvertTo-MpName $r.name)}
+    }catch{}
+}
+function Start-MpRoom([string]$base,[string]$mode,[string]$name,[string]$code=''){
+    if($mode -notin 'criar','entrar'){throw 'Escolha criar ou entrar.'}
+    if($mode -eq 'entrar' -and !(Test-MpCode $code)){throw 'Confira o código. Ele tem 16 letras e números, como ABCD-EFGH-JKLM-NPQR.'}
+    $exe=Get-LocalPath $base $mpExe
+    $sum=Get-LocalPath $base 'Pacotes/rp/dimas-sala.sha256'
+    if(![IO.File]::Exists($exe) -or ![IO.File]::Exists($sum) -or (Get-LocalHash $exe) -ne [IO.File]::ReadAllText($sum).Trim()){throw 'Falta a peça de jogar com amigos. Reinstale a beta.'}
+    Stop-MpRoom $base
+    [void][IO.Directory]::CreateDirectory("$base\RP")
+    # Roda de uma cópia, para uma sala aberta não travar a atualização do pacote.
+    $run=Get-LocalPath $base 'RP/dimas-sala.exe'
+    if((Get-LocalHash $run) -ne (Get-LocalHash $exe)){[IO.File]::Copy($exe,$run,$true)}
+    $name=ConvertTo-MpName $name
+    Write-LocalText (Get-LocalPath $base 'RP/sala-pedido.txt') "0 $name"
+    $list=@($mode);if($mode -eq 'entrar'){$list+=($code -replace '[\s-]','').ToUpperInvariant()}
+    $p=Start-Process -FilePath $run -WorkingDirectory $base -ArgumentList ($list+$mpNet+'--pedido','"RP\sala-pedido.txt"') -RedirectStandardOutput "$base\RP\sala.txt" -PassThru
+    Write-LocalText (Get-LocalPath $base 'RP/sala.json') (@{id=$p.Id;start=$p.StartTime.Ticks.ToString();mode=$mode;name=$name}|ConvertTo-Json -Compress)
+}
+function Stop-MpRoom([string]$base){
+    $r=Get-MpRoom $base
+    if($r){try{$p=[Diagnostics.Process]::GetProcessById($r.id);$p.Kill();[void]$p.WaitForExit(3000)}catch{}}
+    foreach($n in 'sala.json','sala.txt','sala-pedido.txt'){try{[IO.File]::Delete("$base\RP\$n")}catch{}}
+}
+# 0 no lobby, 1 pronto, 2 jogando. A sala lê este arquivo; sem painel nem partida por 10 minutos, ela se fecha.
+function Set-MpReady([string]$base,[int]$state){
+    $r=Get-MpRoom $base
+    if($r){Write-LocalText (Get-LocalPath $base 'RP/sala-pedido.txt') "$state $($r.name)"}
+}
+function Get-MpStatus([string]$base){
+    $r=Get-MpRoom $base
+    if(!$r){return [pscustomobject]@{on=$false;mode='';code='';text='';people=@();go=0;ready=$false;canReady=$false}}
+    $lines=@()
+    try{$f=[IO.File]::Open("$base\RP\sala.txt",'Open','Read','ReadWrite');try{$lines=@([IO.StreamReader]::new($f).ReadToEnd() -split "\r?\n"|Where-Object{$_})}finally{$f.Dispose()}}catch{}
+    $last=if($lines.Count){[string]$lines[-1]}else{''}
+    $code='';$go=0;$people=@()
+    foreach($l in $lines){
+        if($l -match '^codigo ([A-Z2-9-]{19})$'){$code=$matches[1]}
+        elseif($l -match '^iniciar (\d{1,9})$'){$go++}
+        elseif($l -match '^lobby (\d)\|(.+)$'){
+            $me=[int]$matches[1];$i=0
+            $people=@(foreach($x in $matches[2].Split('|')){if($x -match '^([0-2])(.{1,24})$'){[pscustomobject]@{state=[int]$matches[1];name=$matches[2];me=($i -eq $me)}};$i++})
+        }
+    }
+    $last=[string]@($lines|Where-Object{$_ -notmatch '^(lobby|iniciar|codigo) '})[-1]
+    $in=$r.mode -eq 'criar' -or $last -eq 'dentro'
+    if(!$in){$people=@()}
+    if($in){
+        $wait=@($people|Where-Object state -eq 0)
+        $text=if($people.Count -lt 2){if($r.mode -eq 'criar'){if($last -like 'sem-avisos*'){'Sem acesso à internet. Tentando de novo.'}else{'Mande o código e espere seus amigos aqui.'}}else{'Entrando no lobby...'}}elseif(!$wait.Count){if($people.state -contains 1){'Todos prontos. Abrindo o jogo...'}else{'Partida em andamento.'}}else{"O jogo abre quando todos estiverem prontos. Falta$(if($wait.Count -gt 1){'m'}): $($wait.name -join ', ')."}
+    }else{
+        $text=switch -Wildcard ($last){'achei'{'Sala encontrada. Ligando os PCs...'}'cheia'{'A sala está cheia. Cabem 4 pessoas.'}'ninguem'{'Ninguém respondeu. Confira o código e se a sala ainda está aberta.'}'sem-caminho'{'A sala existe, mas a internet de um dos dois bloqueia a ligação direta.'}'caiu'{'A ligação caiu. Tentando voltar.'}'sem-avisos*'{'Sem acesso à internet. Tentando de novo.'}default{'Procurando a sala...'}}
+    }
+    return [pscustomobject]@{on=$true;mode=$r.mode;code=$code;text=$text;people=$people;go=$go;ready=[bool]@($people|Where-Object{$_.me -and $_.state -eq 1}).Count;canReady=($people.Count -gt 1)}
 }

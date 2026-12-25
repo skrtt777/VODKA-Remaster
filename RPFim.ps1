@@ -16,6 +16,7 @@ try{
         Close-RpProgress $PSScriptRoot
         Remove-RpRuntime $PSScriptRoot
         [void](Backup-RpProgress $PSScriptRoot)
+        Set-MpReady $PSScriptRoot 0
     }finally{$gate.Dispose()}
 }catch{
     try{Write-LocalText (Get-LocalPath $PSScriptRoot 'RP/ultimo-erro.txt') $_.Exception.Message}catch{}

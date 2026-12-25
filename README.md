@@ -1,6 +1,6 @@
-# Dimas Vodka 1.0.11 RC
+# Dimas Vodka 1.0.12 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.11-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.12-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e o painel, baixe o EXE acima e execute. Ele atualiza a mesma pasta e preserva seus saves e ajustes.
 
@@ -49,6 +49,16 @@ O terceiro cartão de **Início** abre o jogo como uma vida em Leonida, para um 
 O RP tem save próprio. Na primeira vez ele copia a sua campanha; depois, um modo não mexe no outro. Os mods entram no runtime ao abrir e saem ao fechar o jogo. Só foi testado em uma RTX 4090.
 
 O RP usa o [VISE 0.9.10](Pacotes/rp/licencas/VISE.txt), sob licença MIT.
+
+#### Jogar com amigos (primeira versão)
+
+1. Um abre **GTA6 RP → Jogar com amigos**, clica em **Criar sala** e manda o código.
+2. Os outros colam o código e clicam em **Entrar**. Cabem 4 pessoas, todas na 1.0.12.
+3. Cada um clica em **Estou pronto**. O jogo abre em todos quando o último confirmar.
+
+Vocês se veem a pé, com nome e marca no mapa. Carros, roupas e missões ainda não são compartilhados. Save e dinheiro continuam só seus.
+
+Mande o código só para quem você confia. Os PCs falam direto entre si, com cifra, e quem entra pode ver o seu endereço de internet. Para se acharem, usam ntfy.sh, Cloudflare e Google, que veem esse endereço, mas não o código nem a conversa. Se a internet de um dos lados bloquear a ligação direta, o painel avisa.
 
 O **Fiat Uno 1994** aparece na rua no lugar do Akane, só no GTA6 RP. Modelo de LucasPresoto, usado com autorização do autor.
 

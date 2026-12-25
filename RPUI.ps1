@@ -2,6 +2,7 @@
 $script:rpUi=@{win=$null;page='';keys=@{};pads=@{};hit=@{};timer=$null;play=$false}
 $rpPages=[ordered]@{
     Start=@('Começar',0xE768,'Quatro passos até a sua primeira entrega.')
+    Friends=@('Jogar com amigos',0xE716,'Entrem no mesmo lobby. O jogo abre quando todos estiverem prontos.')
     Citizen=@('Painel do cidadão',0xE77B,'Aperte F3 no jogo. O jogo continua, mas a câmera fica parada.')
     Hotkeys=@('Teclas',0xE765,'Aperte cada tecla aqui para conferir se o seu teclado envia o comando.')
     Street=@('Na rua',0xE804,'O que muda no volante e no mapa.')
@@ -112,6 +113,35 @@ $rpMaker=@(
      <UniformGrid Name="Steps" Columns="2"/>
      <TextBlock Text="Está tudo pronto?" FontSize="16" FontWeight="SemiBold" Margin="0,14,0,8"/>
      <StackPanel Name="Checks"/>
+    </StackPanel></ScrollViewer>
+    <ScrollViewer Name="Friends" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel Margin="0,0,10,12">
+     <StackPanel Name="MpIdle">
+      <TextBlock Text="Seu nome na sala" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/>
+      <TextBox Name="MpName" MaxLength="24" Width="300" Height="38" HorizontalAlignment="Left" FontSize="15.5" Padding="10,0" VerticalContentAlignment="Center" Background="#111428" Foreground="#F2F5FC" CaretBrush="#F2F5FC" BorderBrush="#3A4270"/>
+      <Grid Margin="0,16,0,0">
+       <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
+       <Border CornerRadius="14" Background="#111428" BorderBrush="#20253F" BorderThickness="1" Padding="20,18"><DockPanel>
+        <Button Name="MpCreate" DockPanel.Dock="Bottom" Content="Criar sala" Height="44" FontSize="15" Background="#F0246B"/>
+        <StackPanel><TextBlock Text="Criar uma sala" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Você recebe um código. Mande para até 3 amigos." FontSize="13.5" Foreground="#A3AAC8" TextWrapping="Wrap" LineHeight="20" Margin="0,6,0,16"/></StackPanel>
+       </DockPanel></Border>
+       <Border Grid.Column="2" CornerRadius="14" Background="#111428" BorderBrush="#20253F" BorderThickness="1" Padding="20,18"><DockPanel>
+        <Button Name="MpJoin" DockPanel.Dock="Bottom" Content="Entrar" Height="44" FontSize="15" Background="#1C2140"/>
+        <StackPanel><TextBlock Text="Entrar com um código" FontSize="18" FontWeight="SemiBold"/>
+         <TextBox Name="MpCode" MaxLength="40" CharacterCasing="Upper" Height="40" Margin="0,12,0,14" FontSize="16" FontFamily="Consolas" Padding="10,0" VerticalContentAlignment="Center" Background="#090B17" Foreground="#F2F5FC" CaretBrush="#F2F5FC" BorderBrush="#3A4270"/></StackPanel>
+       </DockPanel></Border>
+      </Grid>
+     </StackPanel>
+     <Border Name="MpRoom" Visibility="Collapsed" CornerRadius="14" Background="#111428" BorderBrush="#2F9C82" BorderThickness="1.5" Padding="22,20"><StackPanel>
+      <StackPanel Name="MpCodeBox"><TextBlock Text="Código da sala" FontSize="13.5" Foreground="#A3AAC8"/>
+       <DockPanel Margin="0,6,0,14"><Button Name="MpCopy" DockPanel.Dock="Right" Content="Copiar" Height="44" MinWidth="110" FontSize="15" Background="#F0246B"/><TextBlock Name="MpShow" FontSize="29" FontWeight="Bold" FontFamily="Consolas" VerticalAlignment="Center"/></DockPanel></StackPanel>
+      <TextBlock Text="No lobby" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,8"/>
+      <UniformGrid Name="MpPeople" Columns="2" Margin="0,0,-10,0"/>
+      <DockPanel Margin="0,8,0,0"><Button Name="MpLeave" DockPanel.Dock="Right" Content="Fechar a sala" Height="36" FontSize="13.5" Background="#1C2140"/><TextBlock Name="MpState" FontSize="15" Foreground="#FFDFA8" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,16,0"/></DockPanel>
+     </StackPanel></Border>
+     <TextBlock Name="MpError" FontSize="13.5" Foreground="#FFB02E" TextWrapping="Wrap" Margin="0,12,0,0"/>
+     <StackPanel Name="MpHelp"><TextBlock Text="Como funciona hoje" FontSize="16" FontWeight="SemiBold" Margin="0,10,0,6"/>
+     <TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="Vocês se veem a pé, com nome e marca no mapa. Carros e roupas ainda não aparecem. Save, dinheiro e missões continuam só seus. Todos precisam desta versão."/>
+     <TextBlock FontSize="12.5" Foreground="#8A92B2" TextWrapping="Wrap" LineHeight="18" Margin="0,10,0,0" Text="Mande o código só para quem você confia: os PCs falam direto entre si, e quem entra pode ver o seu endereço de internet. Para se acharem, usam serviços públicos (ntfy.sh, Cloudflare e Google), que veem esse endereço, mas não o código nem a conversa. Se o Windows perguntar, permita dimas-sala.exe."/></StackPanel>
     </StackPanel></ScrollViewer>
     <ScrollViewer Name="Citizen" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel Margin="0,0,10,12">
      <UniformGrid Name="Tabs" Columns="2"/>
@@ -268,7 +298,70 @@ function Open-RpPage([string]$name){
     }
     $w.FindName('Heading').Text=$rpPages[$name][0]
     $w.FindName('Lead').Text=$rpPages[$name][2]
+    if($name -eq 'Friends'){Update-MpPage -Force}
     if($name -eq 'Hotkeys'){Start-RpPad}elseif($script:rpUi.timer){$script:rpUi.timer.Stop()}
+}
+function Update-MpPage([switch]$Force){
+    $w=$script:rpUi.win
+    $s=Get-MpStatus $PSScriptRoot
+    # A largada vale uma vez, e só para quem está pronto nesta janela.
+    if($s.go -gt $script:rpUi.mpGo){
+        $script:rpUi.mpGo=$s.go
+        if($script:rpUi.mpReady){Start-MpGame;return}
+    }
+    $script:rpUi.mpGo=$s.go
+    if($s.on -and ++$script:rpUi.mpTick -ge 60){$script:rpUi.mpTick=0;Set-MpReady $PSScriptRoot ([int]$script:rpUi.mpReady)}
+    if(!$s.on){$script:rpUi.mpReady=$false}
+    $key="$($s.on)|$($s.code)|$($s.text)|$($script:rpUi.mpReady)|"+(@($s.people|ForEach-Object{"$($_.state)$($_.name)"}) -join '|')
+    if(!$Force -and $key -ceq $script:rpUi.mpKey){return}
+    $script:rpUi.mpKey=$key
+    $w.FindName('MpIdle').Visibility=if($s.on){'Collapsed'}else{'Visible'}
+    $w.FindName('MpRoom').Visibility=if($s.on){'Visible'}else{'Collapsed'}
+    $w.FindName('MpHelp').Visibility=if($s.on){'Collapsed'}else{'Visible'}
+    Update-RpGo $s
+    if(!$s.on){return}
+    $w.FindName('MpCodeBox').Visibility=if($s.mode -eq 'criar'){'Visible'}else{'Collapsed'}
+    $w.FindName('MpShow').Text=if($s.code){$s.code}else{'Criando...'}
+    $w.FindName('MpCopy').IsEnabled=[bool]$s.code
+    $w.FindName('MpLeave').Content=if($s.mode -eq 'criar'){'Fechar a sala'}else{'Sair da sala'}
+    $w.FindName('MpState').Text=$s.text
+    $box=$w.FindName('MpPeople');$box.Children.Clear()
+    foreach($i in 0..3){
+        $x=if($i -lt $s.people.Count){$s.people[$i]}
+        $card=[Windows.Controls.Border]::new();$card.CornerRadius=12;$card.Padding='14,11';$card.Margin='0,0,10,10';$card.BorderThickness=1.5
+        $card.Background=Get-RpBrush '#090B17';$card.BorderBrush=Get-RpBrush $(if(!$x){'#1A1E36'}elseif($x.state){'#2F9C82'}else{'#3A4270'})
+        $row=[Windows.Controls.DockPanel]::new()
+        $tag=New-RpText $(if(!$x){''}else{@('Esperando','Pronto','Jogando')[$x.state]}) 13.5 $(if($x -and $x.state){'#46F8C0'}else{'#FFB02E'}) 'SemiBold';$tag.VerticalAlignment='Center'
+        [Windows.Controls.DockPanel]::SetDock($tag,'Right')
+        $who=New-RpText $(if(!$x){'Lugar livre'}elseif($x.me){"$($x.name) (você)"}else{$x.name}) 15.5 $(if($x){'#F2F5FC'}else{'#5C6486'}) 'SemiBold';$who.TextWrapping='NoWrap';$who.TextTrimming='CharacterEllipsis'
+        [void]$row.Children.Add($tag);[void]$row.Children.Add($who);$card.Child=$row
+        [void]$box.Children.Add($card)
+    }
+}
+# Dentro de uma sala, o botão grande vira "Estou pronto": ninguém abre o jogo sozinho.
+function Update-RpGo($s){
+    $w=$script:rpUi.win
+    $w.FindName('Go').Content=if(!$s.on){'Jogar GTA6 RP   ›'}elseif($script:rpUi.mpReady){'Cancelar pronto'}else{'Estou pronto   ✓'}
+    $w.FindName('Go').IsEnabled=$script:rpUi.ok -and (!$s.on -or $s.canReady -or $script:rpUi.mpReady)
+    if($s.on -and $script:rpUi.ok){$w.FindName('Ready').Text=if($script:rpUi.mpReady){'Você está pronto. O jogo abre sozinho quando todos estiverem.'}elseif($s.canReady){'Quando estiver pronto, clique ao lado.'}else{'O botão libera quando houver mais alguém no lobby.'}}
+    elseif($script:rpUi.ok){$w.FindName('Ready').Text='Tudo pronto. Os mods ligam sozinhos e saem quando você fecha o jogo.'}
+}
+function Start-MpGame {
+    Set-MpReady $PSScriptRoot 2
+    $script:rpUi.play=$true
+    $script:rpUi.win.Close()
+}
+function Invoke-RpGo {
+    if(!(Get-MpRoom $PSScriptRoot)){$script:rpUi.play=$true;$script:rpUi.win.Close();return}
+    $script:rpUi.mpReady=!$script:rpUi.mpReady
+    Set-MpReady $PSScriptRoot ([int]$script:rpUi.mpReady)
+    Update-MpPage -Force
+}
+function Invoke-MpRoom([string]$mode){
+    $w=$script:rpUi.win
+    $w.FindName('MpError').Text=''
+    try{Start-MpRoom $PSScriptRoot $mode $w.FindName('MpName').Text $w.FindName('MpCode').Text}catch{$w.FindName('MpError').Text=$_.Exception.Message}
+    Update-MpPage -Force
 }
 function Update-RpState {
     $w=$script:rpUi.win
@@ -289,7 +382,7 @@ function Update-RpState {
         [void]$line.Children.Add($mark);[void]$line.Children.Add((New-RpText $r[1] 14 '#C3C9E2'))
         [void]$checks.Children.Add($line)
     }
-    $ok=$s.engine -and $s.parts -and !$busy
+    $ok=$s.engine -and $s.parts -and !$busy;$script:rpUi.ok=$ok
     $w.FindName('Go').IsEnabled=$ok
     $w.FindName('Ready').Text=if($busy){'Feche o jogo para começar outra partida.'}elseif(!$ok){'Falta uma peça. Veja a página Começar.'}else{'Tudo pronto. Os mods ligam sozinhos e saem quando você fecha o jogo.'}
     $w.FindName('NamesNote').Text=if($s.names){'Este PC tem a lista de nomes: a busca aceita o nome do modelo.'}else{'Sem a lista de nomes, o criador mostra o código de cada modelo.'}
@@ -322,7 +415,7 @@ function Invoke-RpRestore([string]$name){
 }
 function New-RpWindow {
     $w=[Windows.Markup.XamlReader]::Load((New-Object System.Xml.XmlNodeReader $rpLayout))
-    $script:rpUi=@{win=$w;page='';keys=@{};pads=@{};hit=@{};timer=$null;play=$false;rail=@{};padWait=0}
+    $script:rpUi=@{win=$w;page='';keys=@{};pads=@{};hit=@{};timer=$null;play=$false;rail=@{};padWait=0;ok=$false;mpReady=$false;mpGo=0;mpTick=0;mpKey=''}
     foreach($t in [Windows.Controls.Button],[Windows.Controls.Primitives.ScrollBar],[Windows.Controls.ToolTip]){if($win.Resources.Contains($t)){$w.Resources[$t]=$win.Resources[$t]}}
     foreach($k in 'ScrollThumb','ScrollPage'){$w.Resources[$k]=$win.Resources[$k]}
     $w.Icon=$win.Icon
@@ -368,12 +461,20 @@ function New-RpWindow {
         foreach($k in $script:rpUi.pads.Keys){Set-RpKey $script:rpUi.pads[$k] "p$k" $false}
         Show-RpPress '?' 'Aperte uma tecla' $false;Update-RpScore
     })
+    $script:rpUi.mpTimer=[Windows.Threading.DispatcherTimer]::new();$script:rpUi.mpTimer.Interval=[timespan]::FromMilliseconds(500);$script:rpUi.mpTimer.Add_Tick({Update-MpPage})
+    $script:rpUi.mpGo=(Get-MpStatus $PSScriptRoot).go
+    $w.FindName('MpCreate').Add_Click({Invoke-MpRoom 'criar'})
+    $w.FindName('MpJoin').Add_Click({Invoke-MpRoom 'entrar'})
+    $w.FindName('MpLeave').Add_Click({Stop-MpRoom $PSScriptRoot;Update-MpPage -Force})
+    $w.FindName('MpCopy').Add_Click({try{[Windows.Clipboard]::SetText($script:rpUi.win.FindName('MpShow').Text);$script:rpUi.win.FindName('MpCopy').Content='Copiado'}catch{$script:rpUi.win.FindName('MpError').Text='Não consegui copiar. Tente de novo.'}})
+    $w.FindName('MpName').Text=ConvertTo-MpName (Get-RpStatus $PSScriptRoot).name
     $w.FindName('Back').Add_Click({$script:rpUi.win.Close()})
-    $w.FindName('Go').Add_Click({$script:rpUi.play=$true;$script:rpUi.win.Close()})
-    $w.Add_Closed({if($script:rpUi.timer){$script:rpUi.timer.Stop()}})
+    $w.FindName('Go').Add_Click({Invoke-RpGo})
+    $w.Add_Closed({$script:rpUi.mpTimer.Stop();if(!$script:rpUi.play){Set-MpReady $PSScriptRoot 0};if($script:rpUi.timer){$script:rpUi.timer.Stop()}})
     Update-RpScore
     Update-RpState
     Open-RpPage 'Start'
+    Update-MpPage -Force;$script:rpUi.mpTimer.Start()
     return $w
 }
 function Show-RpWindow([string]$page='Start'){
@@ -393,8 +494,12 @@ function Show-RpWindow([string]$page='Start'){
     if($script:rpUi.play){
         $win.FindName('EngineBuild').SelectedIndex=2
         Invoke-Options $false
+        # O jogo não abriu: volta para o lobby sem estar pronto.
+        if(!(Get-Process vodka -ErrorAction SilentlyContinue)){Set-MpReady $PSScriptRoot 0}
     }
 }
+# Sem jogo aberto, fechar o painel fecha a sala.
+$win.Add_Closed({if(!(Get-Process vodka -ErrorAction SilentlyContinue)){Stop-MpRoom $PSScriptRoot}})
 $win.FindName('RpProgress').Add_Click({
     try{Show-RpWindow 'Progress'}catch{[void][Windows.MessageBox]::Show($win,$_.Exception.Message,'Dimas Vodka')}
 })

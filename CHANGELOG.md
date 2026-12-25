@@ -2,6 +2,14 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.12 RC • canal beta
+
+- **Jogar com amigos, primeira versão.** Em **GTA6 RP → Jogar com amigos**, um cria a sala e manda o código; os outros colam e entram. Cabem 4 pessoas.
+- **Lobby com “Estou pronto”.** O jogo abre em todos os PCs quando todos na sala confirmam.
+- Na cidade, vocês se veem a pé, com nome e marca no mapa. Carros, roupas e missões ainda não são compartilhados. Save e dinheiro continuam só seus.
+- A ligação é direta entre os PCs e cifrada, sem mexer no roteador. Para se acharem, eles usam ntfy.sh, Cloudflare e Google, que veem o endereço de internet, mas não o código nem a conversa. Quem entra na sala também pode ver esse endereço.
+- Experimental: testado com jogadores simulados em um PC. Falta o teste entre duas casas.
+
 ## 1.0.11 RC • canal beta
 
 - **DLSS 5 nas RTX 20, 30, 40 e 50**, opcional e desligado por padrão. Refaz a luz e os detalhes da imagem com IA e **não aumenta os FPS**. Em **Desempenho → Placa e PC**, clique em **Baixar**. Nas RTX 20, 30 e 40 ele usa o openNR, da comunidade, sem assinatura digital. Testado em uma RTX 4090; faltam RTX 20, 30 e 50.
