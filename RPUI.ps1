@@ -146,7 +146,7 @@ $rpMaker=@(
      </StackPanel></Border>
      <TextBlock Name="MpError" FontSize="13.5" Foreground="#FFB02E" TextWrapping="Wrap" Margin="0,12,0,0"/>
      <StackPanel Name="MpHelp"><TextBlock Text="Como funciona hoje" FontSize="16" FontWeight="SemiBold" Margin="0,10,0,6"/>
-     <TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="O servidor guarda nome, emprego, dinheiro, mochila, contas e lugar de cada um. O RP de jogar sozinho não muda. Hora, clima e os carros que vocês dirigem são os mesmos para todos. Trânsito, pedestres e missões ainda são de cada PC. Todos precisam desta versão."/>
+     <TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="O servidor guarda nome, emprego, dinheiro, mochila, contas e lugar de cada um. O RP de jogar sozinho não muda. Hora, clima, trânsito, pedestres e os carros que vocês dirigem são os mesmos para quem está perto. Tiros, dano e missões ainda são de cada PC. Todos precisam desta versão."/>
      <TextBlock FontSize="12.5" Foreground="#8A92B2" TextWrapping="Wrap" LineHeight="18" Margin="0,10,0,0" Text="Mande o código só para quem você confia: os PCs falam direto entre si, e quem entra pode ver o seu endereço de internet. Para se acharem, usam serviços públicos (ntfy.sh, Cloudflare e Google), que veem esse endereço, mas não o código nem a conversa. Se o Windows perguntar, permita dimas-sala.exe e dimas-servidor.exe."/></StackPanel>
     </StackPanel></ScrollViewer>
     <ScrollViewer Name="Citizen" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel Margin="0,0,10,12">

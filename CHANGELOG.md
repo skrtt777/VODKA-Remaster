@@ -2,6 +2,16 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.15 RC • canal beta
+
+- **Trânsito e pedestres iguais para todos.** Quando jogadores estão perto um do outro, o jogo de um deles cria a rua e os outros veem os mesmos carros e pessoas, nos mesmos lugares. Longe dos outros, cada um tem a rua normal.
+- **Pegar um carro da rua vale para todos.** O carro passa a ser do jogador e some da rua dos outros. Ao apertar a tecla de entrar, o carro espera.
+- **Carros dos amigos mais firmes de longe.** O jogo desligava a física dos carros distantes e eles andavam aos saltos.
+- Corrigido: achar um carro recém-criado podia, em casos raros, fechar o jogo.
+- Todos devem atualizar. Quem ficar na 1.0.14 entra no servidor, mas continua com a própria rua.
+- A cor dos carros e a roupa das pessoas podem ser diferentes em cada tela. Quem está sentado na rua às vezes aparece em pé. No centro cheio, quem recebe a rua perde cerca de 10% dos FPS.
+- Ainda de cada PC: tiros, dano, polícia e missões. Testado com jogadores simulados em um PC; falta o teste entre casas.
+
 ## 1.0.14 RC • canal beta
 
 - **Servidor dedicado.** A cidade agora é um programa à parte, `dimas-servidor.exe`, e fica aberta com o jogo e o painel fechados. Cabem 8 jogadores e cada um entra quando quiser, sem esperar os outros. A pasta tem a configuração (`servidor.cfg`), o banco de dados e o registro de quem entrou e saiu, e pode ir para outro PC.
