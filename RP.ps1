@@ -282,7 +282,7 @@ function Get-MpServer([string]$base){
 }
 # Leva o banco junto. O antigo fica onde está.
 function Set-MpServer([string]$base,[string]$to){
-    if(Get-MpRoom $base){throw 'Feche o servidor antes de mudar a pasta.'}
+    if((Get-MpHost $base) -or (Get-MpRoom $base)){throw 'Feche a cidade antes de mudar a pasta.'}
     $to=[IO.Path]::GetFullPath($to).TrimEnd('\')
     if($to.Length -le 2){throw 'Escolha uma pasta, não o disco inteiro.'}
     $from=Get-MpServer $base
@@ -295,7 +295,7 @@ function Set-MpServer([string]$base,[string]$to){
 }
 # Outro código: quem só tem o antigo não entra mais. Os personagens continuam.
 function Reset-MpCode([string]$base){
-    Stop-MpRoom $base
+    Stop-MpRoom $base;Stop-MpHost $base
     $out=& (Copy-MpExe $base) trocar-codigo --banco (Get-MpServer $base)|Out-String
     if($out -notmatch '^codigo '){throw "Não consegui trocar o código. $($out.Trim())"}
 }
@@ -303,6 +303,8 @@ function Reset-MpCode([string]$base){
 $mpExe='Pacotes/rp/dimas-sala.exe'
 # Quadro de avisos e STUN públicos: só veem o endereço de internet e texto cifrado.
 $mpNet=@('--avisos','https://ntfy.sh','--stun','stun.cloudflare.com:3478','--stun','stun.l.google.com:19302')
+# O servidor já usa os mesmos por conta própria.
+$mpHostNet=@()
 function ConvertTo-MpName([string]$name){
     $n=($name -replace '[^\p{L}\p{Nd} _-]','').Trim()
     if($n.Length -gt 24){$n=$n.Substring(0,24).Trim()}
@@ -315,8 +317,56 @@ function Get-MpRoom([string]$base){
         $r=[IO.File]::ReadAllText((Get-LocalPath $base 'RP/sala.json'))|ConvertFrom-Json
         $p=[Diagnostics.Process]::GetProcessById([int]$r.id)
         if($p.ProcessName -ne 'dimas-sala' -or $p.HasExited -or $p.StartTime.Ticks.ToString() -ne $r.start -or $r.mode -notin 'criar','entrar'){return}
-        return [pscustomobject]@{id=$p.Id;mode=$r.mode;name=(ConvertTo-MpName $r.name)}
+        return [pscustomobject]@{id=$p.Id;mode=$r.mode;name=(ConvertTo-MpName $r.name);own=[bool]$r.own}
     }catch{}
+}
+# Servidor dedicado: roda na pasta dele, com janela própria, e continua aberto quando o jogo e este painel fecham.
+function Get-MpHost([string]$base){
+    try{
+        $r=[IO.File]::ReadAllText((Get-LocalPath $base 'RP/servidor-aberto.json'))|ConvertFrom-Json
+        $p=[Diagnostics.Process]::GetProcessById([int]$r.id)
+        if($p.ProcessName -ne 'dimas-servidor' -or $p.HasExited -or $p.StartTime.Ticks.ToString() -ne $r.start){return}
+        $code='';try{$code=[IO.File]::ReadAllText("$($r.folder)\codigo.txt").Trim()}catch{}
+        return [pscustomobject]@{id=$p.Id;folder=[string]$r.folder;hash=[string]$r.hash;code=$code}
+    }catch{}
+}
+function Stop-MpHost([string]$base){
+    $r=Get-MpHost $base
+    if($r){try{$p=[Diagnostics.Process]::GetProcessById($r.id);$p.Kill();[void]$p.WaitForExit(3000)}catch{}}
+    try{[IO.File]::Delete("$base\RP\servidor-aberto.json")}catch{}
+}
+function Start-MpHost([string]$base){
+    $exe=Get-LocalPath $base 'Pacotes/rp/dimas-servidor.exe'
+    $sum=Get-LocalPath $base 'Pacotes/rp/dimas-servidor.sha256'
+    $hash=Get-LocalHash $exe
+    if(!$hash -or ![IO.File]::Exists($sum) -or $hash -ne [IO.File]::ReadAllText($sum).Trim()){throw 'Falta a peça do servidor. Reinstale a beta.'}
+    $dir=Get-MpServer $base
+    $r=Get-MpHost $base
+    if($r){if($r.hash -eq $hash -and $r.folder -eq $dir){return $r};Stop-MpHost $base}
+    [void][IO.Directory]::CreateDirectory($dir)
+    $run="$dir\dimas-servidor.exe"
+    if((Get-LocalHash $run) -ne $hash){try{[IO.File]::Copy($exe,$run,$true)}catch{throw 'Já existe um servidor aberto nessa pasta. Feche a janela dele e tente de novo.'}}
+    try{[IO.File]::Delete("$dir\codigo.txt")}catch{}
+    $names="$base\RP\extras\nomes-modelos.txt"
+    $go=@{FilePath=$run;WorkingDirectory=$dir;WindowStyle='Minimized';PassThru=$true}
+    $list=@($mpHostNet);if([IO.File]::Exists($names)){$list+='--nomes',"`"$names`""}
+    if($list.Count){$go.ArgumentList=$list}
+    $p=Start-Process @go
+    [void][IO.Directory]::CreateDirectory("$base\RP")
+    Write-LocalText (Get-LocalPath $base 'RP/servidor-aberto.json') (@{id=$p.Id;start=$p.StartTime.Ticks.ToString();folder=$dir;hash=$hash}|ConvertTo-Json -Compress)
+    foreach($i in 1..200){
+        $r=Get-MpHost $base
+        if($r -and (Test-MpCode $r.code)){return $r}
+        if($p.HasExited){break}
+        $last='';try{if([IO.File]::GetLastWriteTime("$dir\registro.txt") -gt $p.StartTime){$last=[string]([IO.File]::ReadAllLines("$dir\registro.txt"))[-1]}}catch{}
+        if($last -match 'Já existe um servidor'){break}
+        Start-Sleep -Milliseconds 50
+    }
+    $code=if($p.HasExited){$p.ExitCode}else{5}
+    Stop-MpHost $base
+    if($code -eq 4){throw "Não consegui abrir o banco de dados em $dir. As cópias ficam na pasta copias."}
+    if($code -eq 5){throw 'Já existe um servidor ou um jogo aberto neste PC. Feche-o e tente de novo.'}
+    throw 'O servidor não abriu. Tente de novo.'
 }
 # Roda de uma cópia, para uma sala aberta não travar a atualização do pacote.
 function Copy-MpExe([string]$base){
@@ -332,22 +382,23 @@ function Start-MpRoom([string]$base,[string]$mode,[string]$name,[string]$code=''
     if($mode -notin 'criar','entrar'){throw 'Escolha criar ou entrar.'}
     if($mode -eq 'entrar' -and !(Test-MpCode $code)){throw 'Confira o código. Ele tem 16 letras e números, como ABCD-EFGH-JKLM-NPQR.'}
     Stop-MpRoom $base
+    # O dono também entra pelo código: a cidade não depende do jogo dele.
+    $own=$mode -eq 'criar'
+    if($own){$code=(Start-MpHost $base).code;$mode='entrar'}
     $run=Copy-MpExe $base
     $name=ConvertTo-MpName $name
     Write-LocalText (Get-LocalPath $base 'RP/sala-pedido.txt') "0 $name"
-    $list=@($mode);if($mode -eq 'entrar'){$list+=($code -replace '[\s-]','').ToUpperInvariant()}else{$list+='--banco',"`"$(Get-MpServer $base)`""}
+    $list=@($mode,($code -replace '[\s-]','').ToUpperInvariant())
     $list+='--segredo','"RP\jogador.txt"','--dados','"RP\servidor-local\dados"','--vivo','"runtime\scripts\.data\dimas_rp.json"','--nomes','"RP\extras\nomes-modelos.txt"'
     $p=Start-Process -FilePath $run -WorkingDirectory $base -ArgumentList ($list+$mpNet+'--pedido','"RP\sala-pedido.txt"') -RedirectStandardOutput "$base\RP\sala.txt" -PassThru
-    Write-LocalText (Get-LocalPath $base 'RP/sala.json') (@{id=$p.Id;start=$p.StartTime.Ticks.ToString();mode=$mode;name=$name}|ConvertTo-Json -Compress)
+    Write-LocalText (Get-LocalPath $base 'RP/sala.json') (@{id=$p.Id;start=$p.StartTime.Ticks.ToString();mode=$mode;name=$name;own=$own}|ConvertTo-Json -Compress)
     # Se não abriu, a tela precisa dizer por quê.
     foreach($i in 1..30){
         $out='';try{$f=[IO.File]::Open("$base\RP\sala.txt",'Open','Read','ReadWrite');try{$out=[IO.StreamReader]::new($f).ReadToEnd()}finally{$f.Dispose()}}catch{}
         if($out -match '(?m)^(codigo|procurando)'){return}
         if($p.HasExited){
             Stop-MpRoom $base
-            if($out -match 'porta-ocupada'){throw 'Já existe um servidor ou um jogo aberto neste PC. Feche-o e tente de novo.'}
-            if($out -match 'sem-banco (.*)'){throw "Não consegui abrir o banco de dados em $(Get-MpServer $base) ($($matches[1].Trim())). As cópias ficam na pasta copias."}
-            throw 'O servidor não abriu. Tente de novo.'
+            throw 'A ligação com a cidade não abriu. Feche o jogo e tente de novo.'
         }
         Start-Sleep -Milliseconds 50
     }
@@ -364,7 +415,7 @@ function Set-MpReady([string]$base,[int]$state){
 }
 function Get-MpStatus([string]$base){
     $r=Get-MpRoom $base
-    if(!$r){return [pscustomobject]@{on=$false;mode='';code='';text='';people=@();go=0;ready=$false;canReady=$false;alone=$false}}
+    if(!$r){return [pscustomobject]@{on=$false;mode='';own=$false;city='';code='';text='';people=@();go=0;ready=$false;canReady=$false;alone=$false}}
     $lines=@()
     try{$f=[IO.File]::Open("$base\RP\sala.txt",'Open','Read','ReadWrite');try{$lines=@([IO.StreamReader]::new($f).ReadToEnd() -split "\r?\n"|Where-Object{$_})}finally{$f.Dispose()}}catch{}
     $last=if($lines.Count){[string]$lines[-1]}else{''}
@@ -378,18 +429,21 @@ function Get-MpStatus([string]$base){
         }
     }
     $last=[string]@($lines|Where-Object{$_ -notmatch '^((lobby|iniciar|codigo|banco-erro) |dados$|sem-dados$|nomes$|entrou$|saiu$)'})[-1]
-    $in=$r.mode -eq 'criar' -or $last -eq 'dentro'
+    $in=$last -eq 'dentro'
     # O personagem guardado no servidor precisa chegar antes de jogar.
     $data=[bool]@($lines|Where-Object{$_ -eq 'dados'}).Count
-    $bad=[string]@($lines|Where-Object{$_ -like 'banco-erro*'})[-1]
-    if(!$in){$people=@()}
+    $bad=''
+    # O primeiro da lista é a própria cidade.
+    $city=if($in -and $people.Count){$people[0].name}else{''}
+    $people=@(if($in){$people|Select-Object -Skip 1})
+    if($r.own){$h=Get-MpHost $base;$code=if($h){$h.code}else{''}}
     if($in){
-        $wait=@($people|Where-Object state -eq 0)
-        $text=if($people.Count -lt 2){if($r.mode -eq 'criar'){if($last -like 'sem-avisos*'){'Sem acesso à internet. Tentando de novo.'}else{'Mande o código para seus amigos, ou entre na cidade sozinho.'}}else{'Entrando no lobby...'}}elseif(!$wait.Count){if($people.state -contains 1){'Todos prontos. Abrindo o jogo...'}else{'Partida em andamento.'}}else{"O jogo abre quando todos estiverem prontos. Falta$(if($wait.Count -gt 1){'m'}): $($wait.name -join ', ')."}
+        $text=if($people.Count -lt 2){if($r.own){'Mande o código para seus amigos. Você já pode entrar.'}else{'Ninguém mais por aqui ainda. Você já pode entrar.'}}else{"$($people.Count) na cidade. Entre quando quiser."}
     }else{
-        $text=switch -Wildcard ($last){'achei'{'Sala encontrada. Ligando os PCs...'}'cheia'{'A sala está cheia. Cabem 4 pessoas.'}'ninguem'{'Ninguém respondeu. Confira o código e se a sala ainda está aberta.'}'sem-caminho'{'A sala existe, mas a internet de um dos dois bloqueia a ligação direta.'}'caiu'{'A ligação caiu. Tentando voltar.'}'sem-avisos*'{'Sem acesso à internet. Tentando de novo.'}default{'Procurando a sala...'}}
+        $text=switch -Wildcard ($last){'achei'{'Cidade encontrada. Ligando os PCs...'}'cheia'{'A cidade está cheia. Tentando de novo.'}'ninguem'{'Ninguém respondeu. Confira o código e se a cidade está aberta.'}'sem-caminho'{'A cidade existe, mas a internet de um dos dois bloqueia a ligação direta.'}'caiu'{'A ligação caiu. Tentando voltar.'}'sem-avisos*'{'Sem acesso à internet. Tentando de novo.'}default{'Procurando a cidade...'}}
+        if($r.own -and !(Get-MpHost $base)){$text='Sua cidade foi fechada. Saia e abra de novo.'}
     }
     if($in -and !$data){$text='Buscando o seu personagem no servidor...'}
     if($bad){$text="O banco de dados não gravou ($($bad.Substring(11))). Confira o espaço no disco."}
-    return [pscustomobject]@{on=$true;mode=$r.mode;code=$code;text=$text;people=$people;go=$go;ready=[bool]@($people|Where-Object{$_.me -and $_.state -eq 1}).Count;canReady=($data -and $people.Count -gt 0);alone=($people.Count -eq 1)}
+    return [pscustomobject]@{on=$true;mode=$r.mode;own=$r.own;city=$city;code=$code;text=$text;people=$people;go=$go;ready=[bool]@($people|Where-Object{$_.me -and $_.state -eq 1}).Count;canReady=($data -and $people.Count -gt 0);alone=($people.Count -eq 1)}
 }

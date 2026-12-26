@@ -2,6 +2,16 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.14 RC • canal beta
+
+- **Servidor dedicado.** A cidade agora é um programa à parte, `dimas-servidor.exe`, e fica aberta com o jogo e o painel fechados. Cabem 8 jogadores e cada um entra quando quiser, sem esperar os outros. A pasta tem a configuração (`servidor.cfg`), o banco de dados e o registro de quem entrou e saiu, e pode ir para outro PC.
+- **Comandos na janela do servidor:** jogadores, hora, clima, expulsar, codigo e sair.
+- **Hora e clima iguais para todos.** O servidor manda e guarda no banco.
+- **Carros compartilhados.** Quem dirige aparece dirigindo na tela dos outros, com os passageiros nos bancos certos. Perto do carro de um amigo, aperte **G** para ir de carona. Se o dono sai, o carro fica com quem está perto.
+- Todos precisam atualizar: a 1.0.13 e a 1.0.14 não se conectam.
+- Ainda de cada PC: trânsito, pedestres, tiros, dano e missões. A cor do carro pode ser diferente em cada tela.
+- Testado com jogadores simulados em um PC; falta o teste entre casas.
+
 ## 1.0.13 RC • canal beta
 
 - **Servidor da cidade.** Em **GTA6 RP → Jogar com amigos**, um PC abre o servidor e guarda nome, emprego, dinheiro, mochila, contas e lugar de cada jogador em um banco de dados, com cópias automáticas. O código é sempre o mesmo e a pasta pode ficar em outro disco.

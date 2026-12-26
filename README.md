@@ -1,6 +1,6 @@
-# Dimas Vodka 1.0.13 RC
+# Dimas Vodka 1.0.14 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.13-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.14-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e o painel, baixe o EXE acima e execute. Ele atualiza a mesma pasta e preserva seus saves e ajustes.
 
@@ -54,13 +54,15 @@ O RP usa o [VISE 0.9.10](Pacotes/rp/licencas/VISE.txt), sob licença MIT.
 
 Um PC guarda a cidade, como em um servidor de RP, e os outros entram nela.
 
-1. Um abre **GTA6 RP → Jogar com amigos**, clica em **Abrir meu servidor** e manda o código. O código é sempre o mesmo.
-2. Os outros colam o código e clicam em **Entrar**. Cabem 4 pessoas, todas na 1.0.13.
-3. Cada um escolhe o personagem e clica em **Estou pronto**. O jogo abre em todos quando o último confirmar.
+1. Um abre **GTA6 RP → Jogar com amigos**, clica em **Abrir minha cidade** e manda o código. O código é sempre o mesmo.
+2. Os outros colam o código e clicam em **Entrar**. Cabem 8 pessoas, todas na 1.0.14.
+3. Cada um escolhe o personagem e clica em **Entrar na cidade** quando quiser.
 
-Cada jogador aparece com o mesmo personagem na tela de todos. O servidor guarda nome, emprego, dinheiro, mochila, contas e lugar de cada um em um banco de dados no PC do dono, com cópias automáticas. Em **Mudar pasta**, dá para usar outro disco. O RP de jogar sozinho não muda.
+A cidade é um servidor dedicado: abre em uma janela própria, minimizada, e continua no ar com o jogo e o painel fechados. Nela dá para escrever `jogadores`, `hora 21:30`, `clima chuva`, `expulsar NOME` e `sair`. Nome, vagas, duração do dia e clima ficam em `servidor.cfg`, na mesma pasta do banco de dados. Em **Mudar pasta**, dá para usar outro disco.
 
-Vocês se veem a pé. Carros, trânsito, hora, clima e missões ainda são de cada PC. O dono precisa estar com o servidor aberto.
+O servidor guarda nome, emprego, dinheiro, mochila, contas e lugar de cada um, com cópias automáticas. O RP de jogar sozinho não muda.
+
+Personagens, hora, clima e os carros que vocês dirigem são os mesmos para todos. Perto do carro de um amigo, aperte **G** para ir de carona. Trânsito, pedestres, tiros e missões ainda são de cada PC, e a cor do carro pode ser diferente em cada tela.
 
 Mande o código só para quem você confia. Os PCs falam direto entre si, com cifra, e quem entra pode ver o seu endereço de internet. Para se acharem, usam ntfy.sh, Cloudflare e Google, que veem esse endereço, mas não o código nem a conversa. Se a internet de um dos lados bloquear a ligação direta, o painel avisa.
 
