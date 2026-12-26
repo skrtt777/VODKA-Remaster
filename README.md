@@ -55,14 +55,16 @@ O RP usa o [VISE 0.9.10](Pacotes/rp/licencas/VISE.txt), sob licença MIT.
 Um PC guarda a cidade, como em um servidor de RP, e os outros entram nela.
 
 1. Um abre **GTA6 RP → Jogar com amigos**, clica em **Abrir minha cidade** e manda o código. O código é sempre o mesmo.
-2. Os outros colam o código e clicam em **Entrar**. Cabem 8 pessoas, todas na 1.0.15.
+2. Os outros colam o código e clicam em **Entrar**. Cabem 8 pessoas, todas na 1.0.16.
 3. Cada um escolhe o personagem e clica em **Entrar na cidade** quando quiser.
 
-A cidade é um servidor dedicado: abre em uma janela própria, minimizada, e continua no ar com o jogo e o painel fechados. Nela dá para escrever `jogadores`, `hora 21:30`, `clima chuva`, `expulsar NOME` e `sair`. Nome, vagas, duração do dia e clima ficam em `servidor.cfg`, na mesma pasta do banco de dados. Em **Mudar pasta**, dá para usar outro disco.
+A cidade é um servidor dedicado: abre em uma janela própria, minimizada, e continua no ar com o jogo e o painel fechados. Nela dá para escrever `jogadores`, `hora 21:30`, `clima chuva`, `expulsar NOME`, `copia`, `ajuda` e `sair`. Nome, vagas, duração do dia e clima ficam em `servidor.cfg`, na mesma pasta do banco de dados. Em **Mudar pasta**, dá para usar outro disco.
 
 O servidor guarda nome, emprego, dinheiro, mochila, contas e lugar de cada um, com cópias automáticas. O RP de jogar sozinho não muda.
 
-Personagens, hora, clima, trânsito, pedestres e os carros que vocês dirigem são os mesmos para quem está perto. Perto do carro de um amigo, aperte **G** para ir de carona. Tiros, dano, polícia e missões ainda são de cada PC, e a cor do carro pode ser diferente em cada tela.
+Personagens, hora, clima, trânsito, pedestres e os carros que vocês dirigem são os mesmos para quem está perto. Perto do carro de um amigo, aperte **G** para ir de carona. Tiros, dano e morte também valem na tela de todos. As missões da história ficam de fora, e a cor do carro pode ser diferente em cada tela.
+
+Dentro da cidade, **T** abre a conversa e **F3** abre o painel, com pagamentos entre jogadores, grupo, empregos (entregador, taxista, mecânico, policial e paramédico) e garagem com placa. Quem decide o dinheiro é o servidor. O [guia da cidade](docs/CIDADE.md) explica tudo, inclusive como administrar, banir e voltar uma cópia.
 
 Mande o código só para quem você confia. Os PCs falam direto entre si, com cifra, e quem entra pode ver o seu endereço de internet. Para se acharem, usam ntfy.sh, Cloudflare e Google, que veem esse endereço, mas não o código nem a conversa. Se a internet de um dos lados bloquear a ligação direta, o painel avisa.
 

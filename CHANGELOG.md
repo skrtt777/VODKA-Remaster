@@ -2,6 +2,20 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.16 RC • canal beta
+
+- **Combate entre jogadores.** Armas, mira, tiros, dano e morte valem na tela de todos. O dono pode desligar com `pvp = nao`.
+- **Conversa.** Aperte **T** para falar com a cidade.
+- **RP em grupo.** Empregos de entregador, taxista, mecânico, policial e paramédico, com turno e salário. A polícia algema, multa e prende. Jogadores pagam e cobram uns dos outros, e o grupo faz a mesma entrega.
+- **Garagem.** Compre um carro, com placa no seu nome, e guarde ou tire quando quiser. Se ele sumir, o seguro devolve.
+- **O dinheiro é do servidor.** Compras, salários e multas são decididos e anotados por ele. Mudar o arquivo no próprio PC não cria dinheiro.
+- **Administração.** Expulsar, banir com motivo, desbanir, extrato, cópias a cada 2 horas e restauração. O painel diz por que alguém foi expulso ou banido.
+- Corrigido: quem caía e voltava rápido podia ficar sem receber os próprios dados.
+- **Todos devem atualizar:** a 1.0.15 e a 1.0.16 não se conectam.
+- Diferenças entre as telas: a arma do amigo pode aparecer como pistola, e quem se rende mostra “(rendido)” no nome, sem levantar as mãos.
+- Se a polícia do próprio jogo prender você, ela leva o dinheiro da carteira. O que está no banco fica a salvo.
+- Testado no jogo com jogadores simulados em um PC; falta o teste entre casas.
+
 ## 1.0.15 RC • canal beta
 
 - **Trânsito e pedestres iguais para todos.** Quando jogadores estão perto um do outro, o jogo de um deles cria a rua e os outros veem os mesmos carros e pessoas, nos mesmos lugares. Longe dos outros, cada um tem a rua normal.

@@ -415,7 +415,11 @@ function Set-MpReady([string]$base,[int]$state){
 }
 function Get-MpStatus([string]$base){
     $r=Get-MpRoom $base
-    if(!$r){return [pscustomobject]@{on=$false;mode='';own=$false;city='';code='';text='';people=@();go=0;ready=$false;canReady=$false;alone=$false}}
+    if(!$r){
+        # Expulso ou banido: a ligação terminou e deixou o motivo.
+        $why='';try{if([IO.File]::ReadAllText((Get-LocalPath $base 'RP/sala.txt')) -match '(?m)^fora ([^\r\n]{1,160})'){$why=$matches[1].Trim()}}catch{}
+        return [pscustomobject]@{on=$false;mode='';own=$false;city='';code='';text=$why;people=@();go=0;ready=$false;canReady=$false;alone=$false}
+    }
     $lines=@()
     try{$f=[IO.File]::Open("$base\RP\sala.txt",'Open','Read','ReadWrite');try{$lines=@([IO.StreamReader]::new($f).ReadToEnd() -split "\r?\n"|Where-Object{$_})}finally{$f.Dispose()}}catch{}
     $last=if($lines.Count){[string]$lines[-1]}else{''}
