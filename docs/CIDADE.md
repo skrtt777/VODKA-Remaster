@@ -6,8 +6,11 @@
 
 | O que fazer | Como |
 |---|---|
+| Criar o personagem | Abre sozinho na primeira entrada |
 | Conversar com todos | **T**, escreva e aperte Enter |
 | Abrir o painel | **F3** |
+| Fazer gestos, sentar ou dançar | **B** |
+| Trocar de roupa | Vá a uma loja de roupa marcada no mapa e siga o aviso na tela |
 | Pegar carona | **G** perto do carro de um amigo |
 | Pagar, cobrar ou convidar para o grupo | F3 → **Cidade** → escolha a pessoa |
 | Responder convite ou cobrança | **Y** aceita, **N** recusa |
@@ -20,6 +23,7 @@
 - **Paramédico:** chegue perto de quem está ferido para atender.
 - **Mecânico:** conserta o carro de outro jogador que estiver perto.
 - **Taxista:** combine a corrida pela conversa e use **Cobrar** no fim.
+- **Roupas:** experimentar é grátis. Cada peça custa de $20 a $360, sai da carteira e fica sua: usar de novo não custa nada. **Só as minhas** mostra o que você já comprou.
 - Só o turno aberto paga salário.
 - Guarde dinheiro no **banco**: se a polícia do próprio jogo prender você, ela leva o que está na carteira.
 - Se o carro da garagem sumir ou for destruído, use **Guardar**. O seguro o devolve e a conta vai para **Contas**.

@@ -2,6 +2,17 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.17 RC • canal beta
+
+- **Crie seu personagem dentro do jogo.** Na primeira entrada, escolha nome, idade, sexo e visual. Todos veem o mesmo personagem.
+- **Lojas de roupa.** São 9, com ícone no mapa. Experimente à vontade e pague só ao confirmar. A peça comprada fica sua, e os amigos veem a roupa nova.
+- **Vagas iguais para todos.** Quem está perto vê os mesmos carros estacionados, nos mesmos lugares.
+- **Gestos.** Aperte **B** para sentar, dançar, encostar, usar o celular e mais.
+- **O tempo passa de forma suave.** O relógio não dá mais pulos. Em cidades novas, um dia dura 2 horas.
+- **Todos devem atualizar, inclusive quem abre a cidade:** a 1.0.16 e a 1.0.17 não se conectam.
+- Testado no jogo com jogadores simulados em um PC; falta o teste entre casas.
+- Créditos novos: Sit Anywhere, ViceHook, Outfit & Body Manager e Kerosene (MIT) e GTA VI Landmarks Data, do gtadb.org (CC BY 4.0). Textos em `Pacotes/rp/licencas/LICENCAS-RP.txt`.
+
 ## 1.0.16 RC • canal beta
 
 - **Combate entre jogadores.** Armas, mira, tiros, dano e morte valem na tela de todos. O dono pode desligar com `pvp = nao`.

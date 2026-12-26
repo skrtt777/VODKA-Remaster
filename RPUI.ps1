@@ -120,8 +120,7 @@ $rpMaker=@(
       <StackPanel><TextBlock Text="Seu nome na cidade" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/>
       <TextBox Name="MpName" MaxLength="24" Height="40" FontSize="15.5" Padding="10,0" VerticalContentAlignment="Center" Background="#111428" Foreground="#F2F5FC" CaretBrush="#F2F5FC" BorderBrush="#3A4270"/></StackPanel>
       <StackPanel Grid.Column="2"><TextBlock Text="Seu personagem" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/>
-       <DockPanel Height="40"><Button Name="MpPrev" DockPanel.Dock="Left" Content="‹" ToolTip="Personagem anterior" Width="40" Padding="0" FontSize="20" Background="#1C2140"/><Button Name="MpNext" DockPanel.Dock="Right" Content="›" ToolTip="Próximo personagem" Width="40" Padding="0" FontSize="20" Background="#1C2140"/>
-       <TextBlock Name="MpLook" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/></DockPanel></StackPanel></Grid>
+       <TextBlock Text="Na primeira vez, você cria dentro do jogo: nome, idade, sexo e visual." FontSize="13.5" Foreground="#F2F5FC" TextWrapping="Wrap" LineHeight="19"/></StackPanel></Grid>
       <Grid Margin="0,16,0,0">
        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
        <Border CornerRadius="14" Background="#111428" BorderBrush="#20253F" BorderThickness="1" Padding="20,18"><DockPanel>
@@ -146,7 +145,7 @@ $rpMaker=@(
      </StackPanel></Border>
      <TextBlock Name="MpError" FontSize="13.5" Foreground="#FFB02E" TextWrapping="Wrap" Margin="0,12,0,0"/>
      <StackPanel Name="MpHelp"><TextBlock Text="Como funciona hoje" FontSize="16" FontWeight="SemiBold" Margin="0,10,0,6"/>
-     <TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="O servidor guarda nome, emprego, dinheiro, mochila, contas e lugar de cada um. O RP de jogar sozinho não muda. Hora, clima, trânsito, pedestres e os carros que vocês dirigem são os mesmos para quem está perto, e tiros ferem na tela de todos. As missões da história ficam de fora. Todos precisam desta versão."/>
+     <TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="O servidor guarda nome, emprego, dinheiro, mochila, roupas, contas e lugar de cada um. O RP de jogar sozinho não muda. Hora, clima, trânsito, pedestres e os carros que vocês dirigem são os mesmos para quem está perto, e tiros ferem na tela de todos. As missões da história ficam de fora. Todos precisam desta versão."/>
      <TextBlock FontSize="12.5" Foreground="#8A92B2" TextWrapping="Wrap" LineHeight="18" Margin="0,10,0,0" Text="Mande o código só para quem você confia: os PCs falam direto entre si, e quem entra pode ver o seu endereço de internet. Para se acharem, usam serviços públicos (ntfy.sh, Cloudflare e Google), que veem esse endereço, mas não o código nem a conversa. Se o Windows perguntar, permita dimas-sala.exe e dimas-servidor.exe."/></StackPanel>
     </StackPanel></ScrollViewer>
     <ScrollViewer Name="Citizen" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel Margin="0,0,10,12">
@@ -325,7 +324,6 @@ function Update-MpPage([switch]$Force){
     $w.FindName('MpRoom').Visibility=if($s.on){'Visible'}else{'Collapsed'}
     $w.FindName('MpHelp').Visibility=if($s.on){'Collapsed'}else{'Visible'}
     Update-RpGo $s
-    $w.FindName('MpLook').Text=$mpLooks[(Get-MpLook $PSScriptRoot)]
     $w.FindName('MpWhere').Text=Get-MpServer $PSScriptRoot;$w.FindName('MpWhere').ToolTip=$w.FindName('MpWhere').Text
     $w.FindName('MpNewCode').IsEnabled=[IO.File]::Exists("$(Get-MpServer $PSScriptRoot)\cidade.db")
     $city=Get-MpHost $PSScriptRoot
@@ -476,10 +474,6 @@ function New-RpWindow {
     })
     $script:rpUi.mpTimer=[Windows.Threading.DispatcherTimer]::new();$script:rpUi.mpTimer.Interval=[timespan]::FromMilliseconds(500);$script:rpUi.mpTimer.Add_Tick({Update-MpPage})
     $script:rpUi.mpGo=(Get-MpStatus $PSScriptRoot).go
-    foreach($b in 'MpPrev','MpNext'){$w.FindName($b).Add_Click({
-        $n=$mpLooks.Count;$i=((Get-MpLook $PSScriptRoot)+$(if($this.Name -eq 'MpNext'){1}else{$n-1}))%$n
-        try{Set-MpLook $PSScriptRoot $i;$w.FindName('MpLook').Text=$mpLooks[$i]}catch{$w.FindName('MpError').Text=$_.Exception.Message}
-    })}
     $w.FindName('MpFolder').Add_Click({
         $script:rpUi.win.FindName('MpError').Text=''
         Add-Type -AssemblyName System.Windows.Forms
