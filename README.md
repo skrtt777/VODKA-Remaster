@@ -55,7 +55,7 @@ O RP usa o [VISE 0.9.10](Pacotes/rp/licencas/VISE.txt), sob licença MIT.
 Um PC guarda a cidade, como em um servidor de RP, e os outros entram nela.
 
 1. Um abre **GTA6 RP → Jogar com amigos**, clica em **Abrir minha cidade** e manda o código. O código é sempre o mesmo.
-2. Os outros colam o código e clicam em **Entrar**. Cabem 8 pessoas, todas na 1.0.18.
+2. Os outros colam o código e clicam em **Entrar**. Cabem 8 pessoas, todas na 1.0.19; em `servidor.cfg`, dá para subir até 12.
 3. Cada um clica em **Entrar na cidade** quando quiser. Na primeira vez, cria o personagem dentro do jogo: nome, idade, sexo e visual.
 
 A cidade é um servidor dedicado: abre em uma janela própria, minimizada, e continua no ar com o jogo e o painel fechados. Nela dá para escrever `jogadores`, `hora 21:30`, `clima chuva`, `expulsar NOME`, `copia`, `ajuda` e `sair`. Nome, vagas, duração do dia e clima ficam em `servidor.cfg`, na mesma pasta do banco de dados. Em **Mudar pasta**, dá para usar outro disco.

@@ -53,7 +53,7 @@ Escreva na janela do servidor, ou na conversa do jogo com uma barra na frente (`
 
 Ficam na pasta do servidor, que você escolhe em **Mudar pasta**:
 
-- `servidor.cfg`: nome, vagas, duração do dia, clima e `pvp = sim` ou `nao`. Feche e abra o servidor depois de mudar.
+- `servidor.cfg`: nome, vagas (de 1 a 12), duração do dia, clima e `pvp = sim` ou `nao`. Feche e abra o servidor depois de mudar.
 - `cidade.db`: o banco, com jogadores, dinheiro, carros e punições. Não abra enquanto a cidade estiver no ar.
 - `copias`: cópias automáticas a cada 2 horas e ao abrir.
 - `registro.txt`: quem entrou, saiu e o que a administração fez.

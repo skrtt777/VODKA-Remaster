@@ -125,7 +125,7 @@ $rpMaker=@(
        <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="14"/><ColumnDefinition/></Grid.ColumnDefinitions>
        <Border CornerRadius="14" Background="#111428" BorderBrush="#20253F" BorderThickness="1" Padding="20,18"><DockPanel>
         <Button Name="MpCreate" DockPanel.Dock="Bottom" Content="Abrir minha cidade" Height="44" FontSize="15" Background="#F0246B"/>
-        <StackPanel><TextBlock Name="MpMine" Text="Minha cidade" FontSize="18" FontWeight="SemiBold"/><TextBlock Name="MpMineText" Text="Este PC guarda a cidade, que fica aberta mesmo com o jogo fechado. Cabem 8 jogadores e o código é sempre o mesmo." FontSize="13.5" Foreground="#A3AAC8" TextWrapping="Wrap" LineHeight="20" Margin="0,6,0,16"/></StackPanel>
+        <StackPanel><TextBlock Name="MpMine" Text="Minha cidade" FontSize="18" FontWeight="SemiBold"/><TextBlock Name="MpMineText" Text="Este PC guarda a cidade, que fica aberta mesmo com o jogo fechado. Cabem 8 jogadores (até 12, se você mudar em servidor.cfg) e o código é sempre o mesmo." FontSize="13.5" Foreground="#A3AAC8" TextWrapping="Wrap" LineHeight="20" Margin="0,6,0,16"/></StackPanel>
        </DockPanel></Border>
        <Border Grid.Column="2" CornerRadius="14" Background="#111428" BorderBrush="#20253F" BorderThickness="1" Padding="20,18"><DockPanel>
         <Button Name="MpJoin" DockPanel.Dock="Bottom" Content="Entrar" Height="44" FontSize="15" Background="#1C2140"/>

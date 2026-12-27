@@ -2,6 +2,16 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.19 RC • canal beta
+
+- **O servidor cuida dos carros.** Se quem dirige sai ou cai, o carro continua na rua e passa para quem está mais perto. Sem ninguém por perto, fica estacionado por até 10 minutos. Os carros com placa continuam sendo da garagem.
+- **Menos internet.** Cada um recebe tudo do que está perto e só o necessário do que está longe.
+- **Até 12 jogadores.** O padrão continua 8; mude `vagas` em `servidor.cfg`.
+- **Criação de personagem reservada.** Enquanto cria o personagem, o jogador não aparece para os outros.
+- **Todos devem atualizar.** Quem abre a cidade precisa fechar o servidor e abrir de novo.
+- Testado no jogo com jogadores simulados em um PC; falta confirmar com dois PCs.
+- Desenho da posse dos carros inspirado no [SixM de TeamViceM](https://github.com/TeamViceM/SixM) (MIT); o código é nosso.
+
 ## 1.0.18 RC • canal beta
 
 - **O amigo não some mais.** Cópias de animais e pedestres ficavam esquecidas no jogo até ele parar de criar pessoas: amigos sumiam, a rua esvaziava e carros andavam sem motorista. Agora o que sobra é apagado em segundos.
