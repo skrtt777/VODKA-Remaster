@@ -2,6 +2,15 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.18 RC • canal beta
+
+- **O amigo não some mais.** Cópias de animais e pedestres ficavam esquecidas no jogo até ele parar de criar pessoas: amigos sumiam, a rua esvaziava e carros andavam sem motorista. Agora o que sobra é apagado em segundos.
+- **Amigos têm prioridade** sobre os pedestres, e o nome aparece mesmo antes de o corpo nascer.
+- **Ninguém flutua.** A altura do amigo segue a dele de verdade.
+- **Carteira protegida.** Quando o jogo zera a carteira de uma vez, o valor da cidade volta.
+- **Chegada segura.** Morrer nos primeiros 45 segundos na cidade não gera conta de hospital.
+- Testado no jogo com jogadores simulados em um PC; falta confirmar com dois PCs. Atualizem todos: a correção vale no PC de cada um.
+
 ## 1.0.17 RC • canal beta
 
 - **Crie seu personagem dentro do jogo.** Na primeira entrada, escolha nome, idade, sexo e visual. Todos veem o mesmo personagem.
