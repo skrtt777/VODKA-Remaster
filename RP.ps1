@@ -342,7 +342,8 @@ function Start-MpHost([string]$base){
     if(!$hash -or ![IO.File]::Exists($sum) -or $hash -ne [IO.File]::ReadAllText($sum).Trim()){throw 'Falta a peça do servidor. Reinstale a beta.'}
     $dir=Get-MpServer $base
     $r=Get-MpHost $base
-    if($r){if($r.hash -eq $hash -and $r.folder -eq $dir){return $r};Stop-MpHost $base}
+    # Uma atualizacao local passa a valer na proxima abertura da cidade. Quem entra nao derruba a sessao atual.
+    if($r){if($r.folder -eq $dir){return $r};Stop-MpHost $base}
     [void][IO.Directory]::CreateDirectory($dir)
     $run="$dir\dimas-servidor.exe"
     if((Get-LocalHash $run) -ne $hash){try{[IO.File]::Copy($exe,$run,$true)}catch{throw 'Já existe um servidor aberto nessa pasta. Feche a janela dele e tente de novo.'}}

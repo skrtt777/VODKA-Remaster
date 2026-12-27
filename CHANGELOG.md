@@ -2,6 +2,24 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.21 RC • canal beta
+
+- **A mesma rua para todos.** O servidor decide os carros, os motoristas e os pedestres. Quem está junto vê os mesmos, com o mesmo modelo e no mesmo lugar.
+- **Rua nova em toda a cidade.** O trânsito aparece em volta dos jogadores e segue existindo quando um deles sai. Dá para mudar a quantidade em `servidor.cfg`. [Como mudar](docs/CIDADE.md).
+- **Pegar um carro da rua** não cria cópia: ele continua sendo o mesmo carro para todos.
+- **Andar junto melhorou.** O amigo pisa no chão, para no lugar certo, vira quando gira parado e fica em cima do que subiu.
+- **Mirar e atirar:** o amigo mantém a posição enquanto mira, e o tiro sai da arma que ele tem na mão.
+- **Dano:** o mesmo acerto não conta duas vezes, e quem renasce não fica caído na tela dos outros.
+- **Entrar no carro:** o amigo anda até a porta e senta. Se estiver longe, aparece sentado na hora.
+- **Carros:** até três aparecem ao mesmo tempo, os mais perto primeiro. A curva e a freada ficaram mais suaves.
+- **Caiu a conexão dirigindo?** Você continua no carro e volta para ele, sem cópia ao lado.
+- **Atualizar não derruba uma cidade aberta.** Feche e abra o servidor para usar a versão nova.
+- **Atualizem todos juntos.** Quem ficar na 1.0.20 ainda entra, mas pode ver a rua vazia.
+- Ainda não sincroniza buzina, farol, sirene nem amassados.
+- Em um dos testes, um amigo parado sumiu da tela por alguns segundos e voltou sozinho. Se acontecer com vocês, contem o que faziam na hora.
+- Testado no jogo com jogadores simulados em um PC; falta confirmar com dois PCs.
+
+
 ## 1.0.20 RC • canal beta
 
 - **Scripts na cidade, no estilo do FiveM.** Cada emprego, loja ou evento é uma pasta em `resources`, que liga, desliga e recarrega sem derrubar a cidade. Muitas funções têm o mesmo nome do FiveM. [Como usar](docs/CIDADE.md).
