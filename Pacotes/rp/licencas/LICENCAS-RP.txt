@@ -108,7 +108,14 @@ SOFTWARE.
 ----------------------------------------------------------------------
 SixM, de TeamViceM (desenho da posse dos carros entre jogadores)
 https://github.com/TeamViceM/SixM
-Licença MIT, Copyright (c) 2026 SixM contributors. Só o documento de desenho foi usado; o código é do Dimas Vodka.
+Licença MIT, Copyright (c) 2026 SixM contributors. Só os documentos de desenho (posse dos carros e scripts em pastas) foram usados; o código é do Dimas Vodka.
+
+----------------------------------------------------------------------
+Motor dos scripts da cidade (dentro do dimas-servidor.exe)
+Lua 5.4 - https://www.lua.org - Licença MIT, Copyright (C) 1994-2026 Lua.org, PUC-Rio.
+mlua - https://github.com/mlua-rs/mlua - Licença MIT, Copyright (c) 2019-2021 A. Orlenko, Copyright (c) 2017 rlua.
+Peças em Rust usadas pelo mlua: bstr, either, libc, lock_api, maybe-dangling, num-traits, parking_lot, rustc-hash, scopeguard e smallvec, de seus autores (https://crates.io), todas com licença MIT ou Apache 2.0.
+O texto da licença MIT está neste arquivo.
 
 ----------------------------------------------------------------------
 GTA VI Landmarks Data (onde ficam as lojas de roupa)

@@ -58,4 +58,17 @@ Ficam na pasta do servidor, que você escolhe em **Mudar pasta**:
 - `copias`: cópias automáticas a cada 2 horas e ao abrir.
 - `registro.txt`: quem entrou, saiu e o que a administração fez.
 
+- `resources`: os scripts da cidade (veja abaixo).
+
+### Scripts, como no FiveM
+
+Cada pasta dentro de `resources` é um script em Lua: um emprego, uma loja, um evento. O arquivo `LEIA-ME.txt` que aparece nela ensina a criar o seu.
+
+- Na janela do servidor, `scripts` mostra a lista; `ligar NOME`, `desligar NOME` e `recarregar NOME` cuidam de cada um. Quem administra pode usar no chat, com `/` na frente.
+- Pasta nova liga sozinha, e salvar um arquivo recarrega o script sem derrubar a cidade.
+- O exemplo `tesouro` (caça ao tesouro) vem desligado: escreva `ligar tesouro`.
+- Um script travado para sozinho; na terceira vez em um minuto, fica desligado até ser corrigido.
+- Os scripts não abrem arquivos nem a internet, mas podem dar e tirar dinheiro da cidade. Use só os de quem você confia.
+- Eles rodam só no servidor. Scripts prontos de FiveM precisam de adaptação.
+
 Para levar a cidade para outro PC, feche o servidor e copie a pasta inteira.

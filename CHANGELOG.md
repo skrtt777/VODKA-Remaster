@@ -2,6 +2,16 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.20 RC • canal beta
+
+- **Scripts na cidade, no estilo do FiveM.** Cada emprego, loja ou evento é uma pasta em `resources`, que liga, desliga e recarrega sem derrubar a cidade. Muitas funções têm o mesmo nome do FiveM. [Como usar](docs/CIDADE.md).
+- **Exemplo pronto:** caça ao tesouro. Vem desligado; escreva `ligar tesouro` na janela do servidor.
+- **Script travado não derruba a cidade.** Ele para sozinho; na terceira vez em um minuto, é desligado.
+- **Pontos no mapa.** Um script pode criar lugares com ícone e tecla. Só quem está na 1.0.20 os vê.
+- Os scripts rodam só no servidor; ainda não criam telas próprias.
+- Testado no jogo com jogadores simulados em um PC; falta confirmar com dois PCs.
+- Usa [Lua](https://www.lua.org) e [mlua](https://github.com/mlua-rs/mlua) (MIT). Organização inspirada no [SixM de TeamViceM](https://github.com/TeamViceM/SixM) (MIT); o código é nosso.
+
 ## 1.0.19 RC • canal beta
 
 - **O servidor cuida dos carros.** Se quem dirige sai ou cai, o carro continua na rua e passa para quem está mais perto. Sem ninguém por perto, fica estacionado por até 10 minutos. Os carros com placa continuam sendo da garagem.
