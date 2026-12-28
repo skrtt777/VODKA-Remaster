@@ -2,6 +2,23 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.22 RC • canal beta
+
+- **Briga de verdade entre jogadores.** Soco, chute, faca, agarrão e golpe no agarrado: quem bate e quem apanha aparecem com o mesmo movimento nas duas telas, e a vida tirada é a mesma.
+- **Golpear outro jogador funciona.** Antes o personagem não batia ou só agarrava. Com o alvo agarrado, **R** no teclado bate. O controle usa os mesmos comandos do jogo, mas ainda não foi confirmado.
+- **Andar junto refeito.** O amigo anda e corre com as próprias pernas, sem deslizar nem flutuar.
+- **Quedas e atropelamentos** aparecem para todos.
+- **Tiros, granadas, molotov e foguetes** chegam aos outros, com o dano e o nome de quem derrubou.
+- **Carros iguais para todos:** farol, buzina, sirene, setas, portas, pneus, vidros, fogo e explosão. Batida empurra o carro do outro, e as rodas pararam de tremer.
+- **Carona** continua no banco certo, mesmo se o servidor cair e voltar.
+- **F5:** carro criado não some mais. Há uma página de armas e munição. Objetos e pessoas criados aparecem para todos e ficam na cidade.
+- **Cidade nova começa vazia**, só com os jogadores e o que for criado no F5. Cidade que já existe não muda. [Como mudar a rua](docs/CIDADE.md).
+- **Conexão ruim:** o movimento se ajusta ao atraso, e a tela avisa quando cai e quando volta.
+- O personagem não fica mais com andar de ferido só por fome ou sede.
+- **Atualizem todos juntos**, e quem abre a cidade precisa fechar e abrir o servidor.
+- Ainda falta confirmar: dois PCs reais, briga no controle, som da buzina e granada de luz. Os testes foram com jogadores simulados em um PC.
+
+
 ## 1.0.21 RC • canal beta
 
 - **A mesma rua para todos.** O servidor decide os carros, os motoristas e os pedestres. Quem está junto vê os mesmos, com o mesmo modelo e no mesmo lugar.

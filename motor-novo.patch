@@ -5063,10 +5063,21 @@ index b4420f0..5aee742 100644
  
      pub(crate) fn frame_counts(physical: usize, smt: bool, efficiency: usize) -> (usize, usize) {
 diff --git a/crates/larp-hle/src/native_actions.rs b/crates/larp-hle/src/native_actions.rs
-index 2d1abbb..ced086f 100644
+index 2d1abbb..684da00 100644
 --- a/crates/larp-hle/src/native_actions.rs
 +++ b/crates/larp-hle/src/native_actions.rs
-@@ -687,6 +687,8 @@ pub fn install_for(blake3_hex: &str, base: usize) {
+@@ -152,7 +152,10 @@ const FOOT: &[(u32, u8)] = &[
+     (joaat("INPUT_ATTACK"), 12),      // RT
+     (joaat("INPUT_ENTER"), 4),        // Y
+     (joaat("INPUT_LOOK_BEHIND"), 13), // R3
++    (joaat("INPUT_MELEE_GRAPPLE_ATTACK"), GRAPPLE_STRIKE),
+ ];
++/// Pseudo source: while somebody is held, reload is off and the strike key must follow this action.
++const GRAPPLE_STRIKE: u8 = 14;
+ const DRIVING: &[(u32, u8)] = &[
+     (joaat("INPUT_VEH_HORN"), 10),
+     (joaat("INPUT_VEH_HANDBRAKE"), 6),
+@@ -687,6 +690,8 @@ pub fn install_for(blake3_hex: &str, base: usize) {
      // SAFETY: prologue verified above; `INPUT_UPDATE` runs on the title's input-update thread.
      match unsafe { callhook::hook_entry(base + INPUT_UPDATE, &INPUT_UPDATE_PROLOGUE, input_update) } {
          Ok(()) => {
@@ -5075,7 +5086,7 @@ index 2d1abbb..ced086f 100644
              tracing::info!(
                  native_actions = cfg.enabled,
                  wheel_weapon_switch = cfg.wheel_weapon_switch,
-@@ -709,6 +711,8 @@ unsafe extern "C" fn input_update(_regs: *mut Regs) {
+@@ -709,6 +714,8 @@ unsafe extern "C" fn input_update(_regs: *mut Regs) {
      if base == 0 {
          return;
      }
@@ -5084,6 +5095,71 @@ index 2d1abbb..ced086f 100644
      let _ = std::panic::catch_unwind(|| {
          let cfg = mnk::native_action_settings().unwrap_or_default();
          let frame = FRAME_COUNT.fetch_add(1, Ordering::Relaxed);
+@@ -971,8 +978,8 @@ fn choose_pad_source(sources: u16, preferred: u8) -> Option<u8> {
+ 
+ #[derive(Default)]
+ struct LayoutMasks {
+-    common: [u16; 14],
+-    specific: [u16; 14],
++    common: [u16; 15],
++    specific: [u16; 15],
+ }
+ 
+ impl LayoutMasks {
+@@ -982,6 +989,21 @@ impl LayoutMasks {
+     }
+ 
+     fn resolve(&self, seat: Option<Seat>) -> PadLayout {
++        let mut layout = self.resolve_actions(seat);
++        let strike = self.common[usize::from(GRAPPLE_STRIKE)];
++        // The melee key (reload) keeps striking during a grapple. Swap, so the layout stays a permutation.
++        if seat == Some(Seat::None) && strike.is_power_of_two() && self.common[5] == 0 {
++            let to = strike.trailing_zeros() as u8;
++            if let Some(other) = (0..14).find(|&from| layout.source(from) == to) {
++                let old = layout.source(5);
++                layout.set(other, old);
++                layout.set(5, to);
++            }
++        }
++        layout
++    }
++
++    fn resolve_actions(&self, seat: Option<Seat>) -> PadLayout {
+         let foot = seat == Some(Seat::None);
+         // Standard moves sprint A -> LS, crouch LS -> B and jump X -> A.
+         // X is the only remaining destination for reload, even if the scene
+@@ -990,7 +1012,7 @@ impl LayoutMasks {
+         let standard = foot && self.common[6] == 1 << 10
+             && self.common[10] == 1 << 5 && self.common[7] == 1 << 6;
+         let mut layout = PadLayout::default();
+-        for (from, (&common, &specific)) in self.common.iter().zip(&self.specific).enumerate() {
++        for (from, (&common, &specific)) in self.common.iter().zip(&self.specific).take(14).enumerate() {
+             let mask = if specific != 0 { specific } else { common };
+             if standard && from == 5 && (mask == 0 || mask & (1 << 7) != 0) {
+                 layout.set(5, 7);
+@@ -1897,6 +1919,22 @@ mod tests {
+         masks
+     }
+ 
++    #[test]
++    fn melee_key_strikes_during_a_grapple() {
++        let foot = Some(Seat::None);
++        let strike = layout_target(foot, joaat("INPUT_MELEE_GRAPPLE_ATTACK")).unwrap();
++        assert_eq!(layout_target(Some(Seat::Driver), joaat("INPUT_MELEE_GRAPPLE_ATTACK")), None);
++        let mut masks = LayoutMasks::default();
++        masks.include(strike, 1 << 7);
++        assert_eq!([5, 7, 6].map(|from| masks.resolve(foot).source(from)), [7, 5, 6]);
++        let mut standard = standard_without_reload();
++        let before = standard.resolve(foot);
++        standard.include(strike, 1 << 7);
++        assert_eq!(standard.resolve(foot), before);
++        masks.include(layout_target(foot, joaat("INPUT_RELOAD")).unwrap(), 1 << 5);
++        assert_eq!(masks.resolve(foot).source(5), 5, "reload readable: unchanged");
++    }
++
+     #[test]
+     fn standard_interaction_keeps_reload_and_crouch_distinct_when_reload_is_absent() {
+         let layout = standard_without_reload().resolve(Some(Seat::None));
 diff --git a/crates/larp-hle/src/settings.rs b/crates/larp-hle/src/settings.rs
 index 9cc8c3b..093a4d0 100644
 --- a/crates/larp-hle/src/settings.rs
@@ -5261,10 +5337,10 @@ index 4bbc8d1..8ab2be0 100644
      std::fs::remove_file(s.path).unwrap();
 diff --git a/crates/larp-hle/src/spawner.rs b/crates/larp-hle/src/spawner.rs
 new file mode 100644
-index 0000000..aac6f59
+index 0000000..ff152a7
 --- /dev/null
 +++ b/crates/larp-hle/src/spawner.rs
-@@ -0,0 +1,1403 @@
+@@ -0,0 +1,1731 @@
 +//! The local dev kit's panel (`LARP_DEVKIT=1`, F5): every model the title
 +//! knows, by kind, with its ids, and what can be done with one. The keys come
 +//! from the input poll ([`input`]); the title's functions are only called by
@@ -5380,7 +5456,7 @@ index 0000000..aac6f59
 +            Self::Woman => "MULHERES",
 +            Self::Animal => "ANIMAIS",
 +            Self::Object => "OBJETOS",
-+            Self::Weapon => "ARMAS E PEÇAS",
++            Self::Weapon => "PEÇAS DE ARMAS",
 +        }
 +    }
 +
@@ -5467,12 +5543,86 @@ index 0000000..aac6f59
 +#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 +enum Page {
 +    Kind(Kind),
++    Weapons,
 +    Favourites,
 +    Made,
 +    Tools,
 +}
 +
-+const PAGES: [Page; 13] = [
++const WEAPONS: &[(u32, &str)] = &[
++    (0, "Munição para todas as armas"),
++    (0x362C337E, "Pistola militar"),
++    (0x5875B5DC, "Pistola de polímero"),
++    (0x63701876, "Pistola de serviço"),
++    (0x9FCAD864, "Pistola tática"),
++    (0xA0F6D6A7, "Pistola civil"),
++    (0x29EB8AE0, "Outra pistola 1"),
++    (0x58A6DAA2, "Outra pistola 2"),
++    (0x7F0243FE, "Outra pistola 3"),
++    (0xB46F4EFE, "Outra pistola 4"),
++    (0xCECD88AB, "Outra pistola 5"),
++    (0x40C2BFB8, "Revólver compacto"),
++    (0xA96D4140, "Revólver pesado"),
++    (0x796A1F2A, "Revólver longo"),
++    (0x63900E61, "Revólver magnum"),
++    (0xB0942FB7, "Outro revólver 1"),
++    (0x241C85A2, "Micro submetralhadora"),
++    (0x9B877501, "Submetralhadora compacta"),
++    (0x817F229B, "Pistola-metralhadora"),
++    (0x3B209582, "Submetralhadora tática"),
++    (0x78F78BAD, "Submetralhadora de assalto"),
++    (0x5EA6E528, "Submetralhadora pesada"),
++    (0x42A2194A, "Outra submetralhadora 1"),
++    (0xEDDA1BF8, "Outra submetralhadora 2"),
++    (0x62315124, "Escopeta automática"),
++    (0xA4C51AAE, "Escopeta de combate"),
++    (0x8A47693C, "Escopeta de assalto"),
++    (0x6EE185AC, "Escopeta de cano duplo"),
++    (0x3A7F4DE1, "Escopeta de cano duplo curta"),
++    (0x218CBD7D, "Outra escopeta 1"),
++    (0x2E40179C, "Outra escopeta 2"),
++    (0x73C0E6BD, "Outra escopeta 3"),
++    (0xDD26FA33, "Outra escopeta 4"),
++    (0xE33BF980, "Outra escopeta 5"),
++    (0xF238661C, "Outra escopeta 6"),
++    (0x01B42DD9, "Fuzil 1"),
++    (0x1CDD313E, "Fuzil 2"),
++    (0x298D4E30, "Fuzil 3"),
++    (0x5694B416, "Fuzil 4"),
++    (0x5DD5E66D, "Fuzil 5"),
++    (0x77080F3E, "Fuzil 6"),
++    (0xA13BCF8E, "Fuzil 7"),
++    (0xACBF3E81, "Fuzil 8"),
++    (0xB371B958, "Fuzil 9"),
++    (0xCF339C0D, "Fuzil 10"),
++    (0xD20C3144, "Fuzil 11"),
++    (0xE685E32F, "Fuzil 12"),
++    (0x2F824957, "Fuzil de precisão de serviço"),
++    (0x13A8DC79, "Outro fuzil de precisão 1"),
++    (0x3DB03763, "Outro fuzil de precisão 2"),
++    (0xC4E9D4ED, "Outro fuzil de precisão 3"),
++    (0xF2FB85F4, "Metralhadora pesada"),
++    (0xD1882243, "Outra metralhadora 1"),
++    (0x1FEF3CBD, "Lançador 1"),
++    (0x5DDF8E20, "Lançador 2"),
++    (0x7115D13A, "Lançador 3"),
++    (0x9A605B86, "Lançador 4"),
++    (0x9C7767FE, "Lançador 5"),
++    (0xC24E18BF, "Granada"),
++    (0x82ACE2D4, "Granada de luz"),
++    (0x517AB3F0, "Coquetel molotov"),
++    (0x6B992EEE, "Faca"),
++    (0xED6E6008, "Facão"),
++    (0x29E48687, "Taco de beisebol"),
++    (0xA856495A, "Taco de metal"),
++    (0x304358ED, "Cassetete"),
++    (0x25DCBACC, "Taco de sinuca"),
++    (0xE9578D10, "Soco-inglês"),
++    (0xEBA4BBDE, "Lanterna"),
++    (0x9B1C613C, "Binóculo"),
++];
++
++const PAGES: [Page; 14] = [
 +    Page::Kind(Kind::Car),
 +    Page::Kind(Kind::Bike),
 +    Page::Kind(Kind::Boat),
@@ -5482,6 +5632,7 @@ index 0000000..aac6f59
 +    Page::Kind(Kind::Woman),
 +    Page::Kind(Kind::Animal),
 +    Page::Kind(Kind::Object),
++    Page::Weapons,
 +    Page::Kind(Kind::Weapon),
 +    Page::Favourites,
 +    Page::Made,
@@ -5492,6 +5643,7 @@ index 0000000..aac6f59
 +    fn title(self) -> &'static str {
 +        match self {
 +            Self::Kind(kind) => kind.title(),
++            Self::Weapons => "ARMAS",
 +            Self::Favourites => "FAVORITOS",
 +            Self::Made => "CRIADOS POR VOCÊ",
 +            Self::Tools => "OPÇÕES E TELEPORTE",
@@ -5590,7 +5742,91 @@ index 0000000..aac6f59
 +struct Pending {
 +    request: u32,
 +    model: usize,
++    look: u32,
 +    until: Instant,
++}
++
++#[derive(Default)]
++struct ObjectQueue {
++    serial: u64,
++    lines: VecDeque<(u64, String, String)>,
++    progress: Option<Instant>,
++    next_poll: Option<Instant>,
++}
++
++impl ObjectQueue {
++    fn collect(&mut self, read: u64, now: Instant) {
++        if self.lines.front().is_some_and(|(n, ..)| *n <= read) {
++            self.lines.retain(|(n, ..)| *n > read);
++            self.progress = Some(now);
++        }
++        if self.progress.is_some_and(|t| now - t >= Duration::from_secs(5)) { self.lines.clear(); }
++        if self.lines.is_empty() { self.progress = None; }
++    }
++
++    fn push(&mut self, read: u64, line: String, handle: String, now: Instant) {
++        self.collect(read, now);
++        self.serial = self.serial.max(read) + 1;
++        if self.lines.len() == 64 { self.lines.pop_front(); }
++        self.progress.get_or_insert(now);
++        self.lines.push_back((self.serial, format!("{} {line}", self.serial), handle));
++    }
++
++    fn publish(&self) {
++        if self.lines.is_empty() { unsafe { std::env::remove_var("DIMAS_F5_OBJETOS"); std::env::remove_var("DIMAS_F5_OBJETOS_PUNHOS"); } }
++        else {
++            let text = self.lines.iter().map(|(_,s,_)| s.as_str()).collect::<Vec<_>>().join("\n");
++            let handles = self.lines.iter().map(|(n,_,h)| format!("{n} {h}")).collect::<Vec<_>>().join("\n");
++            unsafe { std::env::set_var("DIMAS_F5_OBJETOS_PUNHOS", handles); std::env::set_var("DIMAS_F5_OBJETOS", text); }
++        }
++    }
++
++    fn line(maker: Maker, name: &str, at: Place, action: &str, to: Option<(Place,[f64;2])>) -> Option<String> {
++        let suffix = match maker { Maker::Object => "", Maker::Person => "p", Maker::Vehicle => return None };
++        // Sem nome conhecido o painel mostra "homem 0007f78b"; quem lê a fila usa o modelo do próprio corpo.
++        let name = name.to_ascii_lowercase().replace(' ',"_");
++        let (action, look) = action.split_once(' ').map_or((action, String::new()), |(a, l)| (a, format!(" {l}")));
++        if name.is_empty() || name.len() > 64 || !name.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_') { return None; }
++        let [x,y,z] = at;
++        Some(match to {
++            Some(([a,b,c],_)) => format!("move{suffix} {x:.4} {y:.4} {z:.4} {name} {a:.4} {b:.4} {c:.4}"),
++            None if action == "cria" => format!("cria{suffix} {name} {x:.4} {y:.4} {z:.4}{look}"),
++            None => format!("apaga{suffix} {x:.4} {y:.4} {z:.4} {name}"),
++        })
++    }
++
++    unsafe fn notify(&mut self, base: usize, entity: usize, maker: Maker, name: &str, at: Place, action: &str, to: Option<(Place,[f64;2])>) {
++        let Some(read) = Self::read() else { return };
++        let Some(line) = Self::line(maker,name,at,action,to) else { return };
++        // Mesmo punho conferido em rua.rs. Duas caixas podem ocupar o mesmo ponto.
++        const BYTES: &[u8] = &[0x41,0x56,0x56,0x57,0x53,0x48,0x83,0xec,0x38,0xc5,0xf8,0x57,0xc0,0x48,0x89,0xd6,0x48,0x89,0xcf];
++        let addr = base + 0x2a_6520;
++        let mut found = [0; BYTES.len()];
++        if !copy(addr,&mut found) || found != BYTES { return; }
++        let mut h = [0u64;2];
++        unsafe { call(addr,[entity as u64,h.as_mut_ptr() as u64,2,0,0,0]); }
++        if h == [0,0] { return; }
++        let handle: String = h.into_iter().flat_map(u64::to_le_bytes).map(|b| format!("{b:02x}")).collect();
++        let hint = match to {
++            Some((_,[fx,fy])) => {
++                let yaw = ((-fx).atan2(fy) * 32767.0 / std::f64::consts::PI).round() as i16;
++                format!("{yaw} {handle}")
++            }
++            None => handle,
++        };
++        self.push(read,line,hint,Instant::now());
++        self.publish();
++    }
++
++    fn read() -> Option<u64> { std::env::var("DIMAS_F5_OBJETOS_LIDO").ok()?.parse().ok() }
++
++    fn poll(&mut self, now: Instant) {
++        if self.lines.is_empty() || self.next_poll.is_some_and(|t| now < t) { return; }
++        self.next_poll = Some(now + Duration::from_millis(100));
++        let before = self.lines.len();
++        if let Some(read) = Self::read() { self.collect(read,now); } else { self.lines.clear(); self.progress = None; }
++        if self.lines.len() != before { self.publish(); }
++    }
 +}
 +
 +struct State {
@@ -5607,6 +5843,10 @@ index 0000000..aac6f59
 +    options: Options,
 +    orders: VecDeque<Command>,
 +    pending: Vec<Pending>,
++    objects: ObjectQueue,
++    weapon_serial: u64,
++    weapon_due: Option<(usize, Instant)>,
++    weapon_poll: Instant,
 +    mark: Option<Place>,
 +    here: Option<(Place, f64)>,
 +    message: String,
@@ -5623,6 +5863,14 @@ index 0000000..aac6f59
 +/// Whether the panel has the keyboard.
 +pub(crate) fn open() -> bool {
 +    OPEN.load(Ordering::Relaxed)
++}
++
++/// The scripts read the keyboard on their own, so they need to know who has it.
++fn set_open(open: bool) {
++    if OPEN.swap(open, Ordering::Relaxed) != open {
++        // SAFETY: same process-wide channel the weapon and object requests already use.
++        unsafe { std::env::set_var("DIMAS_F5_ABERTO", if open { "1" } else { "0" }) };
++    }
 +}
 +
 +/// Whether F5 is the panel's in this run.
@@ -5696,6 +5944,10 @@ index 0000000..aac6f59
 +            options: Options::default(),
 +            orders: VecDeque::new(),
 +            pending: Vec::new(),
++            objects: ObjectQueue::default(),
++            weapon_serial: 0,
++            weapon_due: None,
++            weapon_poll: Instant::now(),
 +            mark: None,
 +            here: None,
 +            message: String::new(),
@@ -5712,7 +5964,7 @@ index 0000000..aac6f59
 +
 +    fn len(&self) -> usize {
 +        match self.page() {
-+            Page::Kind(_) | Page::Favourites => self.found.len(),
++            Page::Kind(_) | Page::Favourites | Page::Weapons => self.found.len(),
 +            Page::Made => self.made.len(),
 +            Page::Tools => TOOLS.len(),
 +        }
@@ -5723,6 +5975,16 @@ index 0000000..aac6f59
 +    fn look_up(&mut self) {
 +        let words: Vec<String> = self.search.split_whitespace().map(str::to_owned).collect();
 +        let page = self.page();
++        if page == Page::Weapons {
++            self.found = WEAPONS.iter().enumerate().filter_map(|(i, (hash, name))| {
++                let text = format!("{name} 0x{hash:08x}").to_lowercase()
++                    .replace(['á', 'ã', 'â'], "a").replace(['ê', 'é'], "e")
++                    .replace('í', "i").replace(['ó', 'ô'], "o").replace('ç', "c");
++                words.iter().all(|w| text.contains(w.as_str())).then_some(i)
++            }).collect();
++            self.settle();
++            return;
++        }
 +        self.found = self
 +            .models
 +            .iter()
@@ -5730,7 +5992,7 @@ index 0000000..aac6f59
 +            .filter(|(_, m)| match page {
 +                Page::Kind(kind) => m.kind == kind,
 +                Page::Favourites => self.favourites.contains(&m.hash),
-+                Page::Made | Page::Tools => false,
++                Page::Made | Page::Tools | Page::Weapons => false,
 +            })
 +            .filter(|(_, m)| {
 +                words.iter().all(|w| m.name.contains(w.as_str()) || format!("0x{:08x} 0x{:08x}", m.id, m.hash).contains(w.as_str()))
@@ -5786,7 +6048,7 @@ index 0000000..aac6f59
 +        true
 +    }
 +
-+    fn press(&mut self, key: u8, _now: Instant) {
++    fn press(&mut self, key: u8, now: Instant) {
 +        let len = self.len();
 +        let at = &mut self.cursor[self.page];
 +        self.dirty = true;
@@ -5812,7 +6074,7 @@ index 0000000..aac6f59
 +                self.cursor[self.page] = 0;
 +                self.look_up();
 +            }
-+            ENTER => self.enter(),
++            ENTER => self.enter(now),
 +            FAVOUR => self.favour(),
 +            DELETE => {
 +                let one = if self.page() == Page::Made { self.made.get(self.cursor[self.page]) } else { self.made.last() };
@@ -5831,7 +6093,7 @@ index 0000000..aac6f59
 +        }
 +    }
 +
-+    fn enter(&mut self) {
++    fn enter(&mut self, now: Instant) {
 +        if let Some(model) = self.selected() {
 +            let count = COUNTS[self.options.count];
 +            self.message = format!("Criando {}...", shorten(&self.models[model].name));
@@ -5840,6 +6102,17 @@ index 0000000..aac6f59
 +        }
 +        let place = self.cursor[self.page];
 +        match self.page() {
++            Page::Weapons => {
++                let Some(&i) = self.found.get(place) else { return };
++                if self.weapon_due.is_some() { return; }
++                let (hash, name) = WEAPONS[i];
++                self.weapon_serial += 1;
++                self.weapon_due = Some((i, now + Duration::from_secs(3)));
++                self.weapon_poll = now;
++                self.message = format!("Pegando {name}...");
++                // SAFETY: no Windows, a escrita no ambiente do processo é segura entre threads.
++                unsafe { std::env::set_var("DIMAS_F5_ARMA", format!("{} {hash:X}", self.weapon_serial)) };
++            }
 +            Page::Made => {
 +                if let Some(made) = self.made.get(place) {
 +                    self.orders.push_back(Command::Bring(made.handle));
@@ -5848,6 +6121,26 @@ index 0000000..aac6f59
 +            Page::Tools => self.use_tool(TOOLS[place.min(TOOLS.len() - 1)]),
 +            _ => {}
 +        }
++    }
++
++    fn weapon_reply(&mut self, now: Instant) {
++        let Some((i, due)) = self.weapon_due else { return };
++        if now < self.weapon_poll && now < due { return; }
++        self.weapon_poll = now + Duration::from_millis(100);
++        let reply = std::env::var("DIMAS_F5_RESPOSTA").ok();
++        let status = reply.as_deref().and_then(|s| s.split_once(' '))
++            .filter(|(n, _)| n.parse::<u64>().ok() == Some(self.weapon_serial)).map(|(_, s)| s);
++        self.message = match status {
++            Some("ok") if i == 0 => "Munição reposta.".into(),
++            Some("ok") => format!("{} na mão.", WEAPONS[i].1),
++            Some("nao") => "Não foi possível atender ao pedido.".into(),
++            _ if now >= due => "Só funciona dentro da cidade.".into(),
++            _ => return,
++        };
++        self.weapon_due = None;
++        // SAFETY: no Windows, a remoção também é segura entre threads.
++        unsafe { std::env::remove_var("DIMAS_F5_ARMA") };
++        self.dirty = true;
 +    }
 +
 +    fn use_tool(&mut self, tool: Tool) {
@@ -5875,6 +6168,10 @@ index 0000000..aac6f59
 +    }
 +
 +    fn favour(&mut self) {
++        if self.page() == Page::Weapons {
++            self.message = "Armas não entram nos favoritos.".into();
++            return;
++        }
 +        let Some(model) = self.selected() else { return };
 +        let (hash, name) = (self.models[model].hash, shorten(&self.models[model].name));
 +        self.message = if self.favourites.remove(&hash) {
@@ -5934,6 +6231,11 @@ index 0000000..aac6f59
 +        let first = at.saturating_sub(LISTED / 2).min(len.saturating_sub(LISTED));
 +        for (row, i) in (first..len.min(first + LISTED)).enumerate() {
 +            screen.rows[LIST + row] = match self.page() {
++                Page::Weapons => {
++                    let (hash, name) = WEAPONS[self.found[i]];
++                    let code = if hash == 0 { String::new() } else { format!("0x{hash:08X}") };
++                    vec![left(name.into(), Ink::White), end(code, Ink::Amber)]
++                }
 +                Page::Kind(_) | Page::Favourites => {
 +                    let m = &self.models[self.found[i]];
 +                    let star = if self.favourites.contains(&m.hash) { "+ " } else { "" };
@@ -5951,6 +6253,7 @@ index 0000000..aac6f59
 +        }
 +        if len == 0 {
 +            let nothing = match self.page() {
++                Page::Weapons => "Nada encontrado.",
 +                _ if self.models.is_empty() => "Lendo os modelos do jogo...",
 +                Page::Favourites if self.search.is_empty() => "Nenhum favorito. Marque com F6.",
 +                Page::Made => "Você ainda não criou nada.",
@@ -5973,10 +6276,12 @@ index 0000000..aac6f59
 +            _ => Vec::new(),
 +        };
 +        let o = self.options;
-+        screen.rows[LIST + LISTED + 1] = vec![
-+            left(format!("A {} m, {}", DISTANCES[o.distance], HEADINGS[o.heading].1), Ink::White),
-+            end(format!("{} por vez", COUNTS[o.count]), Ink::White),
-+        ];
++        if self.page() != Page::Weapons {
++            screen.rows[LIST + LISTED + 1] = vec![
++                left(format!("A {} m, {}", DISTANCES[o.distance], HEADINGS[o.heading].1), Ink::White),
++                end(format!("{} por vez", COUNTS[o.count]), Ink::White),
++            ];
++        }
 +        if let Some(([x, y, z], heading)) = self.here {
 +            screen.rows[LIST + LISTED + 2] = vec![
 +                left(format!("X {x:.1}   Y {y:.1}   Z {z:.1}"), Ink::White),
@@ -5997,7 +6302,7 @@ index 0000000..aac6f59
 +    let Ok(mut state) = STATE.try_lock() else { return open() };
 +    let Some(state) = state.as_mut() else { return false };
 +    let taken = state.keys(keys, Instant::now());
-+    OPEN.store(state.open, Ordering::Relaxed);
++    set_open(state.open);
 +    taken
 +}
 +
@@ -6157,7 +6462,7 @@ index 0000000..aac6f59
 +///
 +/// # Safety
 +/// On the title's input-update thread, in play; `base` is its image.
-+unsafe fn request(base: usize, model: &Model, place: Place, forward: [f64; 2], look: usize) -> Option<u32> {
++unsafe fn request(base: usize, model: &Model, place: Place, forward: [f64; 2], look: u32) -> Option<u32> {
 +    let mut room = Room::new();
 +    let d = room.at(0);
 +    let c = room.at(CALLBACKS);
@@ -6186,8 +6491,6 @@ index 0000000..aac6f59
 +                call(base + 0x0127_6fa0, [d, c, c + 0x20, c + 0x40, c + 0x60, 0])
 +            }
 +            Maker::Person => {
-+                let (list, count) = looks(base, model.hash)?;
-+                let look: u32 = read(list + 32 * (look % count as usize));
 +                room.put(0xc, &0x3f_ffffu32.to_le_bytes());
 +                call(base + 0x051e_87f0, [d + 0x54, 0, 0, 0, 0, 0]);
 +                call(base + 0x0055_fef0, [d + 0x84, 0, 0, 0, 0, 0]);
@@ -6353,12 +6656,14 @@ index 0000000..aac6f59
 +    }
 +    let mut state = STATE.lock().unwrap_or_else(PoisonError::into_inner);
 +    let Some(state) = state.as_mut() else { return };
++    state.weapon_reply(Instant::now());
++    state.objects.poll(Instant::now());
 +    let in_play = crate::vehicle::in_world() && crate::mouselook::menu_or_paused().is_none();
 +    if !in_play && state.open {
 +        state.open = false;
 +        state.closing = true;
 +        state.dirty = true;
-+        OPEN.store(false, Ordering::Relaxed);
++        set_open(false);
 +    }
 +    if in_play && (state.open || !state.pending.is_empty() || !state.orders.is_empty()) {
 +        // SAFETY: in play, on the title's input-update thread.
@@ -6408,6 +6713,9 @@ index 0000000..aac6f59
 +            if let Some(handle) = entity_of(wait.request) {
 +                tracing::info!(name = %model.name, id = format_args!("{:#x}", model.id), handle = format_args!("{handle:#x}"), "dev kit panel: made");
 +                state.message = format!("{} criado.", shorten(&model.name));
++                if model.kind.maker() != Maker::Vehicle && ObjectQueue::read().is_some() {
++                    if let Some(e) = entity(base,handle) { state.objects.notify(base,e,model.kind.maker(),&model.name,place_of(e).0,&(if wait.look == 0 { "cria".into() } else { format!("cria {:08x}",wait.look) }),None); }
++                }
 +                state.made.push(Made { name: model.name.clone(), maker: model.kind.maker(), id: model.id, handle, size: model.size });
 +                state.dirty = true;
 +                return false;
@@ -6455,8 +6763,12 @@ index 0000000..aac6f59
 +                for place in spots(from, forward, distance, count, apart, z) {
 +                    static TURN: AtomicUsize = AtomicUsize::new(0);
 +                    let look = if state.options.first_look { 0 } else { TURN.fetch_add(7, Ordering::Relaxed) };
++                    let look = if maker == Maker::Person {
++                        let Some((list, count)) = looks(base, model.hash) else { refused += 1; continue };
++                        read(list + 32 * (look % count as usize))
++                    } else { 0 };
 +                    match request(base, &model, place, facing, look) {
-+                        Some(request) => asked.push(Pending { request, model: index, until: Instant::now() + GIVE_UP }),
++                        Some(request) => asked.push(Pending { request, model: index, look, until: Instant::now() + GIVE_UP }),
 +                        None => refused += 1,
 +                    }
 +                }
@@ -6471,14 +6783,14 @@ index 0000000..aac6f59
 +            Command::Remove(handle) => {
 +                if let Some(i) = state.made.iter().position(|m| m.handle == handle) {
 +                    let made = state.made.remove(i);
-+                    remove(base, &made);
++                    remove(base, &made, &mut state.objects);
 +                    state.message = format!("{} apagado.", shorten(&made.name));
 +                    state.settle();
 +                }
 +            }
 +            Command::RemoveAll => {
 +                let all = std::mem::take(&mut state.made);
-+                all.iter().for_each(|made| remove(base, made));
++                all.iter().for_each(|made| remove(base, made, &mut state.objects));
 +                state.message = format!("{} apagados.", all.len());
 +                state.settle();
 +            }
@@ -6487,14 +6799,21 @@ index 0000000..aac6f59
 +                    let made = state.made.iter().find(|m| m.handle == handle);
 +                    let (size, maker) = made.map_or((Size::default(), Maker::Person), |m| (m.size, m.maker));
 +                    let distance = f64::from(DISTANCES[state.options.distance]).max(size.reach + 1.5);
-+                    put_at(base, e, spots(from, forward, distance, 1, 0.0, size.stand(maker, ground))[0], turned(forward, 90.0));
++                    let to = spots(from, forward, distance, 1, 0.0, size.stand(maker, ground))[0];
++                    let facing = turned(forward, 90.0);
++                    if let Some(m) = made.filter(|m| m.maker != Maker::Vehicle && ObjectQueue::read().is_some()) { state.objects.notify(base,e,m.maker,&m.name,place_of(e).0,"move",Some((to,facing))); }
++                    put_at(base, e, to, facing);
 +                    state.message = "Trazido para a sua frente.".into();
 +                }
 +            }
 +            Command::Turn(handle) => {
 +                if let Some(e) = entity(base, handle) {
 +                    let (at, facing) = place_of(e);
-+                    put_at(base, e, at, turned(facing, 45.0));
++                    let facing = turned(facing, 45.0);
++                    if let Some(m) = state.made.iter().find(|m| m.handle == handle) {
++                        state.objects.notify(base,e,m.maker,&m.name,at,"move",Some((at,facing)));
++                    }
++                    put_at(base, e, at, facing);
 +                }
 +            }
 +            Command::Go(handle) => {
@@ -6521,7 +6840,7 @@ index 0000000..aac6f59
 +///
 +/// # Safety
 +/// As [`request`].
-+unsafe fn remove(base: usize, made: &Made) {
++unsafe fn remove(base: usize, made: &Made, objects: &mut ObjectQueue) {
 +    // SAFETY: by the contract, for every call here.
 +    unsafe {
 +        let Some(e) = entity(base, made.handle) else { return };
@@ -6534,8 +6853,12 @@ index 0000000..aac6f59
 +        }
 +        let ([x, y, z], forward) = place_of(e);
 +        let to = match made.maker {
-+            Maker::Vehicle | Maker::Person => [x + 1500.0, y, z + 300.0],
++            Maker::Vehicle | Maker::Person => {
++                objects.notify(base,e,made.maker,&made.name,[x,y,z],"apaga",None);
++                [x + 1500.0, y, z + 300.0]
++            }
 +            Maker::Object => {
++                objects.notify(base,e,made.maker,&made.name,[x,y,z],"apaga",None);
 +                let owner = (e + OWNER) as *mut u8;
 +                owner.write((owner.read() & !0b1110) | TEMPORARY);
 +                [x + 1500.0, y, z + 300.0]
@@ -6548,6 +6871,49 @@ index 0000000..aac6f59
 +#[cfg(test)]
 +mod tests {
 +    use super::*;
++
++    #[test]
++    fn fila_do_painel_distingue_pessoa_objeto_e_carro() {
++        let pos = [1.,2.,3.];
++        let linha = |maker,acao,destino| ObjectQueue::line(maker,"PED_1",pos,acao,destino);
++        assert_eq!(linha(Maker::Person,"cria",None).unwrap(),"criap ped_1 1.0000 2.0000 3.0000");
++        assert_eq!(linha(Maker::Person,"move",Some(([4.,5.,6.],[0.,1.]))).unwrap(),"movep 1.0000 2.0000 3.0000 ped_1 4.0000 5.0000 6.0000");
++        assert_eq!(linha(Maker::Person,"apaga",None).unwrap(),"apagap 1.0000 2.0000 3.0000 ped_1");
++        assert_eq!(linha(Maker::Person,"cria 0a1b2c3d",None).unwrap(),"criap ped_1 1.0000 2.0000 3.0000 0a1b2c3d");
++        assert_eq!(ObjectQueue::line(Maker::Person,"homem 0007f78b",pos,"cria",None).unwrap(),"criap homem_0007f78b 1.0000 2.0000 3.0000");
++        assert!(linha(Maker::Object,"cria",None).unwrap().starts_with("cria "));
++        assert!(linha(Maker::Vehicle,"cria",None).is_none());
++    }
++
++    #[test]
++    fn fila_de_objetos_confirma_por_serie_e_expira_sem_progresso() {
++        let t = Instant::now();
++        let mut q = ObjectQueue::default();
++        for _ in 0..65 { q.push(0,"cria caixa 1 2 3".into(),String::new(),t); }
++        assert_eq!(q.lines.len(),64);
++        assert_eq!(q.lines[0].0,2);
++        q.collect(63,t + Duration::from_secs(4));
++        assert_eq!(q.lines[0].1,"64 cria caixa 1 2 3");
++        q.push(63,"apaga 1 2 3 caixa".into(),String::new(),t + Duration::from_secs(8));
++        q.collect(63,t + Duration::from_secs(9));
++        assert!(q.lines.is_empty());
++        q.push(90,"move 1 2 3 caixa 4 5 6".into(),String::new(),t + Duration::from_secs(10));
++        assert_eq!(q.lines[0].1,"91 move 1 2 3 caixa 4 5 6");
++    }
++
++    #[test]
++    fn publica_objetos_e_punhos_pela_mesma_serie() {
++        let t = Instant::now();
++        let mut fila = ObjectQueue::default();
++        fila.push(0,"cria bola 0 0 1".into(),"0123456789abcdef0123456789abcdef".into(),t);
++        fila.push(0,"move 0 0 1 bola 1 2 3".into(),"8192 0123456789abcdef0123456789abcdef".into(),t);
++        fila.publish();
++        assert_eq!(std::env::var("DIMAS_F5_OBJETOS").unwrap(),"1 cria bola 0 0 1\n2 move 0 0 1 bola 1 2 3");
++        assert!(std::env::var("DIMAS_F5_OBJETOS_PUNHOS").unwrap().ends_with("2 8192 0123456789abcdef0123456789abcdef"));
++        fila.collect(2,t);
++        fila.publish();
++        assert!(std::env::var_os("DIMAS_F5_OBJETOS").is_none());
++    }
 +
 +    #[test]
 +    fn a_thing_stands_on_the_ground() {
@@ -6609,6 +6975,44 @@ index 0000000..aac6f59
 +        (0..8).for_each(|_| tap(&mut s, BACKSPACE));
 +        tap(&mut s, RIGHT_KEY);
 +        assert_eq!(s.found, [3]);
++    }
++
++    #[test]
++    fn armas_no_painel_busca_entrega_e_prazo() {
++        let mut s = state();
++        tap(&mut s, F5);
++        for _ in 0..PAGES.iter().position(|p| *p == Page::Weapons).unwrap() { tap(&mut s, RIGHT_KEY); }
++        assert_eq!(s.page().title(), "ARMAS");
++        assert_eq!(s.len(), 70);
++        assert_eq!(s.screen().rows[LIST][0].text, "Munição para todas as armas");
++        tap(&mut s, UP);
++        assert_eq!(s.cursor[s.page], s.len() - 1);
++        tap(&mut s, DOWN);
++        tap(&mut s, FAVOUR);
++        assert!(s.favourites.is_empty() && s.message.contains("favoritos"));
++        let now = Instant::now();
++        s.press(ENTER, now);
++        assert_eq!(std::env::var("DIMAS_F5_ARMA").unwrap(), "1 0");
++        s.press(ENTER, now);
++        assert_eq!(s.weapon_serial, 1);
++        // SAFETY: o teste usa o ambiente do seu processo Windows.
++        unsafe { std::env::set_var("DIMAS_F5_RESPOSTA", "1 ok"); }
++        s.weapon_reply(now);
++        assert_eq!(s.message, "Munição reposta.");
++        b"POLIMERO".iter().for_each(|&k| tap(&mut s, k));
++        assert_eq!(s.len(), 1);
++        s.press(ENTER, now);
++        assert_eq!(std::env::var("DIMAS_F5_ARMA").unwrap(), "2 5875B5DC");
++        s.weapon_reply(now);
++        assert_eq!(s.message, "Pegando Pistola de polímero...");
++        s.weapon_reply(now + Duration::from_secs(3));
++        assert_eq!(s.message, "Só funciona dentro da cidade.");
++        assert!(std::env::var_os("DIMAS_F5_ARMA").is_none() && s.orders.is_empty());
++        tap(&mut s, RIGHT_KEY);
++        assert_eq!(s.page().title(), "PEÇAS DE ARMAS");
++        tap(&mut s, LEFT);
++        b"C24E18BF".iter().for_each(|&k| tap(&mut s, k));
++        assert_eq!(s.screen().rows[LIST][0].text, "Granada");
 +    }
 +
 +    #[test]

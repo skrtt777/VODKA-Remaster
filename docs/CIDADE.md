@@ -11,6 +11,7 @@
 | Abrir o painel | **F3** |
 | Fazer gestos, sentar ou dançar | **B** |
 | Trocar de roupa | Vá a uma loja de roupa marcada no mapa e siga o aviso na tela |
+| Criar carro, objeto, pessoa ou arma | **F5** |
 | Pegar carona | **G** perto do carro de um amigo |
 | Pagar, cobrar ou convidar para o grupo | F3 → **Cidade** → escolha a pessoa |
 | Responder convite ou cobrança | **Y** aceita, **N** recusa |
@@ -54,7 +55,7 @@ Escreva na janela do servidor, ou na conversa do jogo com uma barra na frente (`
 Ficam na pasta do servidor, que você escolhe em **Mudar pasta**:
 
 - `servidor.cfg`: nome, vagas (de 1 a 12), duração do dia, clima e `pvp = sim` ou `nao`. Feche e abra o servidor depois de mudar.
-  - A rua é do servidor e igual para todos: `carros_andando`, `carros_parados` e `pedestres` valem para cada grupo de jogadores próximos, e `populacao_total` é o teto da cidade inteira (até 128). Padrão: 12, 8, 12 e 96.
+  - A rua é do servidor e igual para todos: `carros_andando`, `carros_parados` e `pedestres` valem para cada grupo de jogadores próximos, e `populacao_total` é o teto da cidade inteira (até 128). Cidade nova vem com tudo em 0, ou seja, rua vazia. Para ter movimento, use 12, 8, 12 e 96.
   - `rua = jogadores` volta ao jeito antigo, em que a rua vem do jogo de um dos jogadores.
 - `cidade.db`: o banco, com jogadores, dinheiro, carros e punições. Não abra enquanto a cidade estiver no ar.
 - `copias`: cópias automáticas a cada 2 horas e ao abrir.
