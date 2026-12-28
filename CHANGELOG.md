@@ -2,6 +2,19 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.23 RC • canal beta
+
+- **Mods que chegam sozinhos.** Quem entra em uma cidade baixa os mods dela antes de jogar e, depois, só o que mudou. Quem abre a cidade é o único que precisa atualizá-los. [Como oferecer mods](docs/CIDADE.md).
+- **Versão certa, sem procurar.** Se a cidade usa um Dimas Vodka mais novo, o painel baixa a versão oficial, confere a assinatura e volta para a mesma cidade. Programas nunca vêm do servidor de outra pessoa. Vale a partir desta versão.
+- **Lista de servidores** em **GTA6 RP → Servidores**: os seus, os que você já visitou e os abertos a todos, com jogadores, vagas e mods.
+- **Criar servidor** pelo painel: nome, vagas, rua, se os jogadores podem se ferir, quem pode ver e onde guardar. Ele nasce visível só para quem tem o código.
+- **Tela de entrada** com a logo e música enquanto a cidade carrega.
+- **Usuário e senha por cidade.** Dá para criar a conta ou entrar no próprio jogo. A conta fica no servidor, e a senha nunca é guardada em texto. O primeiro cadastro de cada PC mantém o personagem que já existia.
+- **Atualizem todos juntos**, e quem abre a cidade precisa fechar e abrir o servidor pelo painel.
+- Ao fechar o servidor pela janela ou pelo painel, ele pode ficar na lista dos outros por até 11 minutos. Com o comando `sair`, some na hora.
+- Ainda falta confirmar: dois PCs reais, menu de entrada no controle e tela ultralarga. Os testes foram feitos em um PC.
+
+
 ## 1.0.22 RC • canal beta
 
 - **Briga de verdade entre jogadores.** Soco, chute, faca, agarrão e golpe no agarrado: quem bate e quem apanha aparecem com o mesmo movimento nas duas telas, e a vida tirada é a mesma.

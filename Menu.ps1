@@ -1435,7 +1435,8 @@ $win.Add_ContentRendered({
     if(!$driveState.started){
         $driveState.started=$true
         Set-Motion $motionState.Enabled
-        if($motionState.Enabled){Start-Drive}
+        if([IO.File]::Exists("$PSScriptRoot\RP\voltar.json")){[void]$win.Dispatcher.BeginInvoke([Action]{Resume-MpCity})}
+        elseif($motionState.Enabled){Start-Drive}
     }
 })
 

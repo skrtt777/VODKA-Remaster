@@ -54,6 +54,83 @@ try{
     Remove-RpRuntime $base
     Check ((Get-RpStatus $base).name -ceq 'Teste') 'Arquivo zerado ignorado'
     Check ([IO.File]::Exists("$base\runtime\scripts\meu.txt")) 'Arquivo alheio fica'
+    # Mods da cidade: o que o servidor entregou entra com o prefixo cid_ e sai no fim da partida.
+    $room=$null
+    function Get-MpRoom {return $script:room}
+    $cache="$base\RP\cidade\cache";[void][IO.Directory]::CreateDirectory($cache)
+    function Add-Blob([string]$text){
+        $tmp="$cache\novo";[IO.File]::WriteAllText($tmp,$text);$h=(Get-LocalHash $tmp).ToLowerInvariant();$n=(Get-Item $tmp).Length
+        [IO.File]::Copy($tmp,"$cache\$h",$true);[IO.File]::Delete($tmp);return "$h $n"
+    }
+    $a=Add-Blob 'vise.log("oi")';$b=Add-Blob 'return {}';$c=Add-Blob 'imagem'
+    $good2="$a scripts/cid_loja__client.luau`n$b scripts/lib/cid_loja__meu-util.v2.luau`n$c scripts/cid_loja/img/x.png`n"
+    [IO.File]::WriteAllText("$base\RP\cidade\lista.txt",$good2)
+    Install-RpRuntime $base
+    Check (!(Test-Path "$base\runtime\scripts\cid_*")) 'Fora de uma cidade, nenhum mod dela entra'
+    $script:room=[pscustomobject]@{id=1;mode='entrar';name='Teste';own=$false;code='ABCD-EFGH-JKLM-NPQR'}
+    Install-RpRuntime $base
+    foreach($n in 'cid_loja__client.luau','lib\cid_loja__meu-util.v2.luau','cid_loja\img\x.png'){Check ([IO.File]::Exists("$base\runtime\scripts\$n")) "Mod da cidade $n"}
+    # Uma partida interrompida deixa os arquivos: a próxima abre e troca pelos atuais.
+    [IO.File]::WriteAllText("$base\runtime\scripts\cid_velho__a.luau",'x')
+    Install-RpRuntime $base
+    Check (![IO.File]::Exists("$base\runtime\scripts\cid_velho__a.luau")) 'Sobra de outra cidade'
+    Remove-RpRuntime $base
+    Check (!(Test-Path "$base\runtime\scripts\cid_*") -and !(Test-Path "$base\runtime\scripts\lib\cid_*") -and [IO.File]::Exists("$base\runtime\scripts\meu.txt")) 'Mods da cidade saem com o jogo'
+    $sha='a'*64
+    foreach($bad in 'scripts/dimas_rp.luau','scripts/cid_x/../dimas_rp.luau','plugins/cid_x.asi','scripts/cid_x/a.exe','scripts/cid_x/a.dll','scripts/cid_x/con.txt','../cid_x.luau','C:/cid_x.luau','scripts/cid_X.luau','scripts/cid_x/b./a.png','scripts/lib/cid_x/../../a.png'){
+        [IO.File]::WriteAllText("$base\RP\cidade\lista.txt","$sha 10 $bad`n")
+        $ok=$false;try{[void](Read-MpMods $base)}catch{$ok=$true};Check $ok "Destino recusado: $bad"
+    }
+    [IO.File]::WriteAllText("$base\RP\cidade\lista.txt","$a scripts/cid_a__b.luau`n$b scripts/cid_a__b.luau`n")
+    $ok=$false;try{[void](Read-MpMods $base)}catch{$ok=$true};Check $ok 'Destino repetido'
+    [IO.File]::WriteAllText("$base\RP\cidade\lista.txt",$good2);[IO.File]::WriteAllText("$cache\$($a.Split(' ')[0])",'trocado')
+    $ok=$false;try{Install-RpRuntime $base}catch{$ok=$true};Check $ok 'Mod alterado no cache'
+    Remove-RpRuntime $base
+    # O que a tela mostra enquanto baixa.
+    [IO.File]::WriteAllText("$base\versao.txt",'1.0.22')
+    function Say([string]$t){[IO.File]::WriteAllText("$base\RP\sala.txt",$t);return Get-MpStatus $base}
+    $in="procurando`nachei`ndentro`nlobby 1|2Cidade|0Teste`n"
+    $s=Say ($in+"cidade-versao 1.0.23`nmods 3 2097152`ndados`n");Check ($s.newer -ceq '1.0.23' -and $s.loading -and !$s.canReady -and $s.text -match '0 KB de 2,0 MB') "Baixando: $($s.text)"
+    $s=Say ($in+"cidade-versao 1.0.22`nmods 3 2097152`nbaixando 1048576 2097152`ndados`nlobby 1|2Cidade|1Teste`n");Check (!$s.newer -and $s.got -eq 1MB -and !$s.canReady -and $s.text -match '1,0 MB de 2,0 MB') "Metade: $($s.text)"
+    $s=Say ($in+"mods 3 0`nmods-prontos 3`ndados`n");Check ($s.canReady -and !$s.loading -and $s.text -match 'prontos') 'Prontos'
+    $s=Say ($in+"sem-mods`ndados`n");Check ($s.canReady -and !$s.newer) 'Servidor antigo'
+    $s=Say ($in+"mods 3 5`nmods-erro O disco está cheio.`ndados`n");Check (!$s.canReady -and $s.text -match 'disco está cheio') 'Erro contado'
+    $s=Say ($in+"mods 0 0`nmods-prontos 0`ndados`ncaiu`n");Check (!$s.canReady -and $s.text -match 'caiu') 'Queda'
+    $s=Say ($in+"mods 0 0`nmods-prontos 0`ndados`ncaiu`nachei`ndentro`nlobby 1|2Cidade|0Teste`n");Check (!$s.canReady) 'Voltou: confere de novo'
+    # Depois de se atualizar, volta uma vez para a mesma cidade.
+    Save-MpReturn $base;$r=Read-MpReturn $base;Check ($r.code -ceq 'ABCD-EFGH-JKLM-NPQR' -and !$r.own -and $r.name -ceq 'Teste' -and !(Read-MpReturn $base)) 'Volta à cidade'
+    [IO.File]::WriteAllText("$base\RP\voltar.json",'{"own":false,"code":"ABCD-EFGH-JKLM-NPQR","name":"x","at":"1"}');Check (!(Read-MpReturn $base)) 'Volta vencida'
+    [IO.File]::Delete("$base\RP\sala.txt");$script:room=$null
+    # Meus servidores: criar, configurar, trazer uma pasta e tirar da lista sem apagar nada.
+    function Get-MpHost {$script:hostNow}
+    $script:hostNow=$null
+    Check (!@(Get-MpCities $base).Count) 'Sem servidor ainda'
+    $root="$base\meus";[void][IO.Directory]::CreateDirectory($root)
+    $one=New-MpCity $base $root ([ordered]@{nome=' São João <RP> ';vagas='12';publica='sim'})
+    Check ((Split-Path $one -Leaf) -ceq 'servidor-sao-joao-rp') "Pasta: $one"
+    $cfg=[IO.File]::ReadAllText("$one\servidor.cfg");Check ($cfg -match '(?m)^nome = São João RP\r?$' -and $cfg -match '(?m)^vagas = 12\r?$' -and $cfg -match '(?m)^publica = sim\r?$' -and @([regex]::Matches($cfg,'(?m)^vagas')).Count -eq 1) 'Configuração nova'
+    $two=New-MpCity $base $root ([ordered]@{nome='São João RP'});Check ($two -cne $one -and [IO.File]::ReadAllText("$two\servidor.cfg") -match '(?m)^publica = nao\r?$') 'Nome repetido usa outra pasta e nasce privado'
+    $con=New-MpCity $base $root ([ordered]@{nome="CON`r`npublica = sim"});Check ((Read-MpConfig $con).publica -eq 'nao') 'Nome não vira configuração'
+    foreach($bad in '','  ','---'){$ok=$false;try{[void](New-MpCity $base $root ([ordered]@{nome=$bad}))}catch{$ok=$true};Check $ok "Nome recusado: '$bad'"}
+    [IO.File]::WriteAllText("$two\servidor.cfg","# meu comentário`r`nnome = A`r`nvaga_publica = 16 FE 1 2 3 4`r`nvagas = 6`r`n")
+    Write-MpConfig $two ([ordered]@{pvp='nao';nome='B'})
+    Check ([IO.File]::ReadAllText("$two\servidor.cfg") -ceq "# meu comentário`r`nnome = B`r`nvaga_publica = 16 FE 1 2 3 4`r`nvagas = 6`r`npvp = nao`r`n") 'Configurar preserva o resto'
+    Select-MpCity $base $two;Check ((Get-MpServer $base) -eq $two -and @(Get-MpCities $base).Count -eq 3 -and !(Test-Path "$two\cidade.db")) 'Escolher não copia o banco de outro'
+    [IO.File]::WriteAllText("$two\cidade.db",'banco');Remove-MpCity $base $two
+    Check ((Get-MpServer $base) -eq $one -and @(Get-MpCities $base).Count -eq 2 -and [IO.File]::Exists("$two\cidade.db")) 'Tirar da lista não apaga'
+    [void](Add-MpCity $base $two);[void](Add-MpCity $base $two);Check (@(Get-MpCities $base).Count -eq 3) 'Trazer de volta, uma vez só'
+    $ok=$false;try{[void](Add-MpCity $base $root)}catch{$ok=$true};Check $ok 'Pasta sem servidor recusada'
+    $script:hostNow=[pscustomobject]@{folder=$two};$ok=$false;try{Remove-MpCity $base $two}catch{$ok=$true};Check $ok 'Servidor aberto não sai da lista';$script:hostNow=$null
+    # A lista: o que veio da internet é de estranhos.
+    [IO.File]::WriteAllText("$one\codigo.txt",'AAAA-BBBB-CCCC-DDDD')
+    Save-MpVisit $base 'eeeeffffgggghhhh' 'Da Maria';Save-MpVisit $base 'JJJJ-KKKK-LLLL-MMMM' 'Do Zé';Save-MpVisit $base 'EEEE-FFFF-GGGG-HHHH' 'Da Maria'
+    Check ((@(Get-MpVisits $base).code -join ',') -ceq 'EEEE-FFFF-GGGG-HHHH,JJJJ-KKKK-LLLL-MMMM') 'Visitas sem repetir'
+    $f=Read-MpSearch "servidor AAAA-BBBB-CCCC-DDDD 1 2 12 1.0.23 3 São João RP`r`nservidor JJJJ-KKKK-LLLL-MMMM 0 1 8 1.0.23 0 Do Zé`r`nservidor NNNN-PPPP-QQQQ-RRRR 1 5 8 - 0 Vice Total`r`nservidor SSSS-TTTT-UUUU-VVVV 0 5 8 - 0 Privada alheia`r`nservidor ruim 1 1 1 - 0 x`r`nservidor NNNN-PPPP-QQQQ-RRRR 1 5 8 - 0 Repetida`r`nfim 4`r`n"
+    $l=Get-MpList $base $f
+    Check ($f.online -and (@($l|ForEach-Object{"$($_.kind):$($_.name):$([int]$_.open)"}) -join '|') -ceq 'own:São João RP:0|own:CONpublica  sim:0|own:B:0|saved:Do Zé:1|public:Vice Total:1|saved:Da Maria:0') "Lista: $(@($l|ForEach-Object{"$($_.kind):$($_.name):$([int]$_.open)"}) -join '|')"
+    $x=Get-MpList $base $f 'vice';$y=Get-MpList $base $f 'nada disso'
+    Check ($x.Count -eq 1 -and !(Read-MpSearch 'sem-avisos').online -and $y.Count -eq 0) 'Busca e internet fora'
+    Remove-MpVisit $base 'JJJJ-KKKK-LLLL-MMMM';Check (@(Get-MpVisits $base).Count -eq 1) 'Tirar visita'
     # Save zerado por uma queda: volta sozinho para a última cópia boa.
     $good=Get-RpDigest $p.saves
     $zero=(Get-ChildItem $p.saves -Recurse -File|Where-Object Name -eq '1').FullName

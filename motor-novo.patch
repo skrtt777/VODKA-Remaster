@@ -1,3 +1,15 @@
+diff --git a/apps/larp/src/main.rs b/apps/larp/src/main.rs
+index 22a4acd..b6c034b 100644
+--- a/apps/larp/src/main.rs
++++ b/apps/larp/src/main.rs
+@@ -292,6 +292,7 @@ fn main() -> Result<()> {
+     tune_allocator();
+     larp_gpu::overlay::set_version(env!("CARGO_PKG_VERSION"));
+     larp_core::logging::init();
++    larp_gpu::overlay::entrada::start();
+     struct LogFlushGuard;
+     impl Drop for LogFlushGuard {
+         fn drop(&mut self) {
 diff --git a/apps/larp/src/run.rs b/apps/larp/src/run.rs
 index fc403aa..7eeaa1b 100644
 --- a/apps/larp/src/run.rs
@@ -4322,6 +4334,652 @@ index 0000000..5d4043a
 +        assert_ne!(run(&[2, 1, 3, 4, 5, 6, 7, 8]), run(&[1, 2, 3, 4, 5, 6, 7, 8]));
 +    }
 +}
+diff --git a/crates/larp-gpu/src/overlay.rs b/crates/larp-gpu/src/overlay.rs
+index 3b886b9..efb54cc 100644
+--- a/crates/larp-gpu/src/overlay.rs
++++ b/crates/larp-gpu/src/overlay.rs
+@@ -6,6 +6,7 @@
+ pub mod advisor;
+ mod blend;
+ mod copy;
++pub mod entrada;
+ mod fit;
+ pub mod perf;
+ mod places;
+diff --git a/crates/larp-gpu/src/overlay/blend.rs b/crates/larp-gpu/src/overlay/blend.rs
+index 96f2965..41aef00 100644
+--- a/crates/larp-gpu/src/overlay/blend.rs
++++ b/crates/larp-gpu/src/overlay/blend.rs
+@@ -15,6 +15,9 @@ cbuffer Params : register(b0) {
+     int2 origin;
+     float paper_white_nits;
+     uint linear_output;
++    float fade;
++    float seconds;  // below zero: a plain panel
++    float progress;
+ };
+ float4 corner(uint i : SV_VertexID) : SV_Position {
+     return float4((i & 1) * 4.0 - 1.0, 1.0 - (i >> 1) * 4.0, 0.0, 1.0);
+@@ -24,8 +27,36 @@ float3 linear_to_pq(float3 nits) {
+     float3 p = pow(y, 0.1593017578125);
+     return pow((0.8359375 + 18.8515625 * p) / (1.0 + 18.6875 * p), 78.84375);
+ }
++// Dimas Vodka's entrance (`overlay::entrada`): the floor runs, the mark breathes and the bar fills.
++// `free` says where the floor is bare. Everything is measured in the art's own 2560 x 1440.
++float3 entrance(float3 rgb, float free, float2 at) {
++    float2 size; panel.GetDimensions(size.x, size.y);
++    float2 p = (at - size * 0.5) / (size.y / 1440.0) + float2(1280.0, 720.0);
++    float f = (p.y - 1010.0) / 430.0;
++    if (f > 0.02) {
++        float z = 2.2 / f + seconds * 0.55;
++        float off = abs(frac(z) - 0.5) * f * f * 430.0 / 2.2;
++        float gap = 0.5 * f * f * 430.0 / 2.2 - off;
++        float ink = saturate(1.7 - gap) + exp(-gap / 5.0) * 0.35;
++        rgb += float3(1.0, 0.15, 0.36) * 0.8 * ink * free * saturate(f * 5.0) * (0.35 + 0.65 * f);
++    }
++    float near = 1.0 - smoothstep(330.0, 430.0, distance(p, float2(1280.0, 430.0)));
++    float red = saturate(rgb.r - max(rgb.g, rgb.b) * 1.2);
++    rgb += near * red * (0.16 + 0.16 * sin(seconds * 2.6)) * float3(1.0, 0.25, 0.3);
++    float2 b = abs(p - float2(1280.0, 1290.0)) - float2(330.0, 3.0);
++    float edge = length(max(b, 0.0));
++    float along = saturate((p.x - 950.0) / 660.0);
++    float3 neon = lerp(float3(1.0, 0.13, 0.36), float3(1.0, 0.72, 0.34), along);
++    float lit = step(along, progress);
++    rgb = lerp(rgb, lerp(float3(0.17, 0.06, 0.16), neon, lit), saturate(1.5 - edge));
++    rgb += neon * lit * step(0.001, progress) * exp(-edge / 9.0) * 0.45;
++    rgb *= 1.0 + 0.035 * smoothstep(0.96, 1.0, sin(p.y * 0.004 - seconds * 0.9));
++    return saturate(rgb);
++}
+ float4 texel(float4 at : SV_Position) : SV_Target {
+     float4 col = panel.Load(int3(int2(at.xy) - origin, 0));
++    if (seconds >= 0.0) col = float4(entrance(col.rgb, col.a, at.xy - origin), 1.0);
++    col *= fade;
+     // Convert straight display RGB, then premultiply in the target's space.
+     float3 straight = saturate(col.rgb / max(col.a, 1e-4));
+     if (paper_white_nits > 0.0) {
+@@ -101,7 +132,7 @@ impl Pass {
+                     Constants: D3D12_ROOT_CONSTANTS {
+                         ShaderRegister: 0,
+                         RegisterSpace: 0,
+-                        Num32BitValues: 4,
++                        Num32BitValues: 7,
+                     },
+                 },
+                 ShaderVisibility: D3D12_SHADER_VISIBILITY_PIXEL,
+@@ -232,10 +263,11 @@ impl Pass {
+ }
+ 
+ impl View<'_> {
+-    pub fn draw(&self, list: &ID3D12GraphicsCommandList, fit: Fit, size: (u32, u32), format: DXGI_FORMAT, white: f32) {
++    pub fn draw(&self, list: &ID3D12GraphicsCommandList, fit: Fit, size: (u32, u32), format: DXGI_FORMAT, white: f32, live: [f32; 3]) {
+         let (x, y) = (fit.x, fit.y);
+         let (w, h) = size;
+-        let constants = [x, y, white.to_bits(), u32::from(format == DXGI_FORMAT_R16G16B16A16_FLOAT)];
++        let constants = [x, y, white.to_bits(), u32::from(format == DXGI_FORMAT_R16G16B16A16_FLOAT),
++            live[0].to_bits(), live[1].to_bits(), live[2].to_bits()];
+         // SAFETY: begin bound the heap and target. The panel's texture is
+         // shader-readable and the caller retains its view through retirement.
+         unsafe {
+diff --git a/crates/larp-gpu/src/overlay/blend/tests.rs b/crates/larp-gpu/src/overlay/blend/tests.rs
+index 982ae74..fdef44d 100644
+--- a/crates/larp-gpu/src/overlay/blend/tests.rs
++++ b/crates/larp-gpu/src/overlay/blend/tests.rs
+@@ -64,7 +64,7 @@ fn translucent_ink_over_blue_preserves_eight_bit_coverage() -> windows::core::Re
+             let pipeline = pass.make(&device, format)?;
+             pass.begin(&list, rtv, &pipeline);
+             let white = if format == DXGI_FORMAT_R10G10B10A2_UNORM { 203.0 } else { 0.0 };
+-            view.draw(&list, Fit { x: 1, y: 1, scale: 1.0, most: 1.0 }, (1, 1), format, white);
++            view.draw(&list, Fit { x: 1, y: 1, scale: 1.0, most: 1.0 }, (1, 1), format, white, [1.0, -1.0, 0.0]);
+             list.ResourceBarrier(&[transition(&back, rt, D3D12_RESOURCE_STATE_COPY_SOURCE)]);
+             let mut footprint = D3D12_PLACED_SUBRESOURCE_FOOTPRINT::default();
+             let mut bytes = 0;
+diff --git a/crates/larp-gpu/src/overlay/copy.rs b/crates/larp-gpu/src/overlay/copy.rs
+index 53584f9..327e02a 100644
+--- a/crates/larp-gpu/src/overlay/copy.rs
++++ b/crates/larp-gpu/src/overlay/copy.rs
+@@ -30,6 +30,7 @@ impl Output {
+             }),
+             Place::Corner => (super::panel_scale(), super::panel_position()),
+             Place::Middle => (super::menu_scale(), PanelPosition::TopLeft),
++            Place::Full | Place::Line => return Self { size, percent: 100, position: PanelPosition::TopLeft, opacity: 100 },
+             _ => (100, PanelPosition::TopLeft),
+         };
+         Self { size, percent, position, opacity: super::overlay_opacity() }
+@@ -249,6 +250,7 @@ pub(crate) fn record(
+     let mut batch = Batch::default();
+     let mut room = Room::default();
+     let menu = super::menu_shown();
++    let entrance = super::entrada::recording();
+     // A scale change can leave the previous raster on screen until its
+     // replacement is ready. Test against the exact panel we will draw last.
+     let mut middle = if menu {
+@@ -256,7 +258,10 @@ pub(crate) fn record(
+     } else {
+         None
+     };
+-    for place in PLACES {
++    for place in [Place::Full, Place::Line].into_iter().chain(PLACES) {
++        if entrance && matches!(place, Place::Corner | Place::Top | Place::Alert | Place::Dial) {
++            continue;
++        }
+         if menu && matches!(place, Place::Top | Place::Alert | Place::Dial) {
+             continue;
+         }
+@@ -277,13 +282,13 @@ pub(crate) fn record(
+             panel.copy(list);
+         }
+         let f = panel.footprint.Footprint;
+-        panel.buffer.as_ref().unwrap().view.draw(list, panel.fit, (f.Width, f.Height), format, white);
++        panel.buffer.as_ref().unwrap().view.draw(list, panel.fit, (f.Width, f.Height), format, white, super::entrada::live(place));
+         match place {
+             Place::Corner => room.reserve(output.position, panel.fit, f.Width, f.Height),
+             Place::Top => room.top_bottom = panel.fit.y + f.Height,
+             Place::Middle => batch.menu = Some(job),
+             Place::Dial => batch.dial = true,
+-            Place::Alert => {}
++            Place::Alert | Place::Full | Place::Line => {}
+         }
+         batch.panels.push((panel, first));
+     }
+diff --git a/crates/larp-gpu/src/overlay/entrada.rs b/crates/larp-gpu/src/overlay/entrada.rs
+new file mode 100644
+index 0000000..f5232ff
+--- /dev/null
++++ b/crates/larp-gpu/src/overlay/entrada.rs
+@@ -0,0 +1,361 @@
++//! A tela de entrada do Dimas Vodka: a arte com a logo cobre o carregamento do jogo desde o primeiro quadro,
++//! e a música (tocada por `larp-hle`, que pergunta o volume aqui) vai até a pessoa entrar na cidade.
++//!
++//! Liga com `DIMAS_ENTRADA`, a pasta com `entrada.img` e `entrada.opus`. O script da cidade conta em que ponto está
++//! por `DIMAS_ENTRADA_FASE`: `texto FRASE`, `menu` (a tela sai, a música fica) ou `fim` (a música também sai).
++//! Se ele nunca falar, a tela sai sozinha: ninguém fica preso nela.
++
++use std::io::Read;
++use std::path::PathBuf;
++use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
++use std::sync::{Arc, OnceLock};
++use std::time::{Duration, Instant};
++
++use larp_overlay::text::{self, Face, TextStyle};
++use larp_overlay::{Canvas, Picture, Point, Rgb, Size};
++
++use super::places::{self, Place};
++
++/// Tela sem notícia do script: some depois disto.
++const LIMITE: f32 = 240.0;
++/// Menu ou jogo já à vista e nenhum aviso de fim: a música para e o som do jogo volta.
++const LIMITE_MENU: f32 = 1800.0;
++const SAIDA_TELA: f32 = 0.9;
++const SAIDA_SOM: f32 = 3.5;
++/// O jogo ainda desenha umas dezenas de quadros depois do último aviso; a barra chega ao fim antes de sair.
++const ESPERA: f32 = 0.35;
++/// A parte do meio da arte, com a logo e a barra, que nunca estica.
++const MEIO: f32 = 0.4;
++
++pub struct Art {
++    width: u32,
++    height: u32,
++    pixels: Vec<u8>,
++}
++
++static PASTA: OnceLock<PathBuf> = OnceLock::new();
++static RELOGIO: OnceLock<Instant> = OnceLock::new();
++// Milissegundos do relógio mais um; zero é "ainda não".
++static ABRIU: AtomicU64 = AtomicU64::new(0);
++static MENU: AtomicU64 = AtomicU64::new(0);
++static FIM: AtomicU64 = AtomicU64::new(0);
++/// Parte dos shaders já pronta (f32), ou menos de zero sem contagem.
++static SHADERS: AtomicU32 = AtomicU32::new(0xbf80_0000);
++static BARRA: AtomicU32 = AtomicU32::new(0);
++
++fn agora() -> u64 {
++    RELOGIO.get_or_init(Instant::now).elapsed().as_millis() as u64 + 1
++}
++
++/// Segundos desde uma das marcas, se ela já aconteceu.
++fn desde(marca: &AtomicU64) -> Option<f32> {
++    let m = marca.load(Ordering::Acquire);
++    (m != 0).then(|| agora().saturating_sub(m) as f32 / 1000.0)
++}
++
++fn marcar(marca: &AtomicU64) {
++    let _ = marca.compare_exchange(0, agora(), Ordering::AcqRel, Ordering::Relaxed);
++}
++
++/// A pasta da entrada, quando ela está ligada nesta partida.
++pub fn pasta() -> Option<&'static PathBuf> {
++    PASTA.get()
++}
++
++/// Lê a arte e liga a tela. Sem o arquivo, ou com ele estragado, o jogo abre como sempre.
++pub fn start() {
++    let Some(pasta) = std::env::var_os("DIMAS_ENTRADA").filter(|p| !p.is_empty()).map(PathBuf::from) else { return };
++    let art = match Art::load(&pasta.join("entrada.img")) {
++        Ok(art) => Arc::new(art),
++        Err(error) => return tracing::warn!(%error, "Dimas Vodka: tela de entrada desligada"),
++    };
++    let _ = PASTA.set(pasta);
++    agora();
++    places::show_entrance(art);
++    if let Err(error) = std::thread::Builder::new().name("dimas-entrada".into()).spawn(acompanhar) {
++        tracing::warn!(%error, "Dimas Vodka: tela de entrada desligada");
++        marcar(&FIM);
++        places::hide_entrance();
++    }
++}
++
++fn acompanhar() {
++    let (mut frase, mut dita, mut barra) = (String::new(), String::new(), 0f32);
++    let mut coberta = true;
++    loop {
++        std::thread::sleep(Duration::from_millis(33));
++        let fase = std::env::var("DIMAS_ENTRADA_FASE").unwrap_or_default();
++        match fase.split_once(' ') {
++            _ if fase == "menu" => marcar(&MENU),
++            _ if fase == "fim" => {
++                marcar(&MENU);
++                marcar(&FIM);
++            }
++            Some(("texto", t)) => frase = t.chars().take(80).collect(),
++            _ => {}
++        }
++        let aberta = desde(&ABRIU).unwrap_or(0.0);
++        if coberta && desde(&MENU).is_none() && aberta > LIMITE {
++            tracing::warn!("Dimas Vodka: a cidade não respondeu; a tela de entrada sai");
++            marcar(&MENU);
++            marcar(&FIM);
++        }
++        if desde(&MENU).is_some_and(|t| t > LIMITE_MENU) {
++            marcar(&FIM);
++        }
++        if coberta {
++            let shaders = f32::from_bits(SHADERS.load(Ordering::Relaxed));
++            let texto = if !frase.is_empty() {
++                frase.as_str()
++            } else if shaders >= 0.0 {
++                "Preparando os gráficos"
++            } else {
++                "Carregando a cidade"
++            };
++            if texto != dita {
++                dita = texto.to_owned();
++                places::show_status(dita.clone());
++            }
++            barra = avancar(barra, aberta, shaders, desde(&MENU).is_some());
++            BARRA.store(barra.to_bits(), Ordering::Relaxed);
++            if desde(&MENU).is_some_and(|t| t > ESPERA + SAIDA_TELA) {
++                places::hide_entrance();
++                coberta = false;
++                tracing::info!(segundos = aberta, "Dimas Vodka: a tela de entrada saiu");
++            }
++        }
++        if !coberta && desde(&FIM).is_some_and(|t| t > SAIDA_SOM) {
++            return;
++        }
++    }
++}
++
++/// O jogo não conta quanto falta para abrir: a barra segue o relógio, sem nunca voltar nem prometer o fim.
++fn avancar(barra: f32, aberta: f32, shaders: f32, pronta: bool) -> f32 {
++    if pronta {
++        return barra + (1.0 - barra) * 0.35;
++    }
++    let tempo = 0.96 * (1.0 - (-aberta / 34.0).exp());
++    let alvo = if shaders >= 0.0 { tempo.min(0.15 + 0.35 * shaders) } else { tempo };
++    barra.max(barra + (alvo - barra) * 0.08)
++}
++
++/// Quantos shaders já estão prontos, para a barra e para a frase. O aviso próprio deles fica escondido.
++pub(super) fn shaders(feitos: Option<(u64, u64)>) {
++    let parte = feitos.map_or(-1.0, |(a, b)| (a as f32 / b.max(1) as f32).clamp(0.0, 1.0));
++    SHADERS.store(parte.to_bits(), Ordering::Relaxed);
++}
++
++fn opacidade() -> f32 {
++    desde(&MENU).map_or(1.0, |t| suave(1.0 - (t - ESPERA) / SAIDA_TELA))
++}
++
++fn suave(t: f32) -> f32 {
++    let t = t.clamp(0.0, 1.0);
++    t * t * (3.0 - 2.0 * t)
++}
++
++/// Chamado a cada quadro gravado; o primeiro abre a contagem e a música. Diz se a tela ainda cobre os outros avisos.
++pub(super) fn recording() -> bool {
++    if PASTA.get().is_none() || places::entrance_hidden() {
++        return false;
++    }
++    marcar(&ABRIU);
++    opacidade() > 0.5
++}
++
++/// Opacidade, segundos (abaixo de zero: painel comum) e barra, para o shader.
++pub(super) fn live(place: Place) -> [f32; 3] {
++    match place {
++        Place::Full => [
++            opacidade(),
++            desde(&ABRIU).unwrap_or(0.0),
++            f32::from_bits(BARRA.load(Ordering::Relaxed)),
++        ],
++        Place::Line => [opacidade(), -1.0, 0.0],
++        _ => [1.0, -1.0, 0.0],
++    }
++}
++
++/// O volume da música agora: entra com a tela e sai quando a pessoa entra na cidade. `None` quando acabou.
++pub fn musica() -> Option<f32> {
++    PASTA.get()?;
++    let entra = desde(&ABRIU).map_or(0.0, |t| suave(t / 1.6));
++    match desde(&FIM) {
++        Some(t) if t >= SAIDA_SOM => None,
++        Some(t) => Some(entra * suave(1.0 - t / SAIDA_SOM)),
++        None => Some(entra),
++    }
++}
++
++/// Quanto do som do próprio jogo passa: nada enquanto a música da entrada toca.
++pub fn som_do_jogo() -> f32 {
++    if PASTA.get().is_none() {
++        return 1.0;
++    }
++    desde(&FIM).map_or(0.0, |t| suave(t / SAIDA_SOM))
++}
++
++/// O botão da entrada: `None` sem a tela por cima; com ela, se o A está apertado agora.
++/// O jogo espera um botão na abertura, que a tela esconde; o que a pessoa aperta não chega até ele.
++pub fn aperta() -> Option<bool> {
++    if PASTA.get().is_none() || desde(&MENU).is_some() {
++        return None;
++    }
++    Some(desde(&ABRIU).is_some_and(pulso))
++}
++
++/// Dos 8 s em diante, 0,2 s apertado a cada 4 s.
++fn pulso(aberta: f32) -> bool {
++    aberta >= 8.0 && aberta % 4.0 < 0.2
++}
++
++impl Art {
++    fn load(path: &std::path::Path) -> Result<Self, String> {
++        let mut bytes = Vec::new();
++        std::fs::File::open(path)
++            .and_then(|f| f.take(32 << 20).read_to_end(&mut bytes))
++            .map_err(|e| e.to_string())?;
++        Self::parse(&bytes).ok_or_else(|| "entrada.img não é uma imagem da entrada".into())
++    }
++
++    fn parse(bytes: &[u8]) -> Option<Self> {
++        let word = |i: usize| Some(u32::from_le_bytes(bytes.get(i..i + 4)?.try_into().ok()?));
++        let (width, height) = (word(4)?, word(8)?);
++        if bytes.get(..4)? != b"DVI2" || !(1..=4096).contains(&width) || !(1..=4096).contains(&height) {
++            return None;
++        }
++        let mut pixels = vec![0; width as usize * height as usize * 4];
++        let mut state = zlib_rs::Inflate::new(true, 15);
++        let status = state.decompress(&bytes[12..], &mut pixels, zlib_rs::InflateFlush::Finish).ok()?;
++        (status == zlib_rs::Status::StreamEnd && state.total_out() == pixels.len() as u64)
++            .then_some(Self { width, height, pixels })
++    }
++
++    /// A arte na altura da saída, com a logo e a barra sempre inteiras. Numa tela mais estreita as bordas são cortadas;
++    /// numa mais larga só elas esticam.
++    pub(super) fn cover(&self, (width, height): (u32, u32)) -> Picture {
++        let scale = height as f32 / self.height as f32;
++        let spot = |i: u32, out: u32, art: u32| {
++            let (half, reach) = (art as f32 / 2.0, out as f32 / 2.0 / scale);
++            let mut from = (i as f32 + 0.5 - out as f32 / 2.0) / scale;
++            let still = half * MEIO;
++            if reach > half && from.abs() > still {
++                from = from.signum() * (still + (from.abs() - still) * (half - still) / (reach - still));
++            }
++            let at = (from + half - 0.5).clamp(0.0, art as f32 - 1.0);
++            let first = at as usize;
++            (first, (first + 1).min(art as usize - 1), at - first as f32)
++        };
++        let columns: Vec<_> = (0..width).map(|x| spot(x, width, self.width)).collect();
++        let stride = self.width as usize * 4;
++        let count = width as usize * height as usize;
++        let (mut pixels, mut alpha) = (Vec::with_capacity(count), Vec::with_capacity(count));
++        for y in 0..height {
++            let (top, bottom, v) = spot(y, height, self.height);
++            let (top, bottom) = (&self.pixels[top * stride..][..stride], &self.pixels[bottom * stride..][..stride]);
++            for &(left, right, u) in &columns {
++                let one = |c: usize| {
++                    let row = |r: &[u8]| {
++                        let (a, b) = (f32::from(r[left * 4 + c]), f32::from(r[right * 4 + c]));
++                        a + (b - a) * u
++                    };
++                    let (a, b) = (row(top), row(bottom));
++                    (a + (b - a) * v + 0.5) as u8
++                };
++                pixels.push([one(0), one(1), one(2)]);
++                alpha.push(one(3));
++            }
++        }
++        Picture { width, height, pixels, alpha, corner: 0 }
++    }
++}
++
++/// A frase logo acima da barra: branca, sem fundo. Devolve também o canto dela na tela.
++pub(super) fn status(frase: &str, (width, height): (u32, u32)) -> Option<(Picture, u32, u32)> {
++    // As medidas são as da arte, para a frase andar junto com a barra em qualquer proporção.
++    let scale = height as f32 / 1440.0;
++    let style = TextStyle::new(Face::SemiBold, 34.0);
++    let size = Size::new(text::measure(frase, style).ceil() + 8.0, 52.0);
++    let mut canvas = Canvas::new(size, scale, Rgb([0, 0, 0]));
++    canvas.text(Point::new(4.0, text::baseline(26.0, style)), frase, style, Rgb([255, 236, 240]));
++    let mut picture = canvas.finish(0.0);
++    for (rgb, alpha) in picture.pixels.iter().zip(&mut picture.alpha) {
++        *alpha = rgb.iter().copied().max().unwrap_or(0);
++    }
++    let x = width.checked_sub(picture.width)? / 2;
++    let y = (height as f32 / 2.0 + (1242.0 - 720.0) * scale - picture.height as f32 / 2.0) as u32;
++    (y + picture.height <= height).then_some((picture, x, y))
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn arte(width: u32, height: u32, pixels: Vec<u8>) -> Vec<u8> {
++        // Um bloco guardado sem compressão basta para o teste.
++        let mut z = vec![0x78, 1, 1];
++        z.extend((pixels.len() as u16).to_le_bytes());
++        z.extend((!(pixels.len() as u16)).to_le_bytes());
++        z.extend(&pixels);
++        let (mut a, mut b) = (1u32, 0u32);
++        for p in &pixels {
++            a = (a + u32::from(*p)) % 65521;
++            b = (b + a) % 65521;
++        }
++        z.extend((b << 16 | a).to_be_bytes());
++        [b"DVI2".as_slice(), &width.to_le_bytes(), &height.to_le_bytes(), &z].concat()
++    }
++
++    #[test]
++    fn o_botao_da_entrada_aperta_e_solta() {
++        assert!(!pulso(0.1) && !pulso(4.1) && pulso(8.1) && !pulso(8.3) && !pulso(11.9) && pulso(12.0));
++        assert_eq!(aperta(), None);
++    }
++
++    #[test]
++    fn a_arte_cobre_qualquer_tela_e_arquivo_estragado_nao_entra() {
++        let pixels: Vec<u8> = (0..4 * 2).flat_map(|i| [i * 10, 200, 7, 255]).collect();
++        let bytes = arte(4, 2, pixels);
++        let art = Art::parse(&bytes).unwrap();
++        for size in [(8, 4), (21, 9), (5, 9), (1, 1)] {
++            let p = art.cover(size);
++            assert_eq!((p.width, p.height), size);
++            assert_eq!(p.pixels.len(), (size.0 * size.1) as usize);
++            assert!(p.pixels.iter().all(|c| c[1] == 200 && c[2] == 7) && p.alpha.iter().all(|a| *a == 255));
++        }
++        assert_eq!(art.cover((4, 2)).pixels[5], [50, 200, 7]);
++        for corte in [0, 3, 11, 12, 20, bytes.len() - 5] {
++            assert!(Art::parse(&bytes[..corte]).is_none(), "{corte}");
++        }
++        let mut outra = bytes.clone();
++        outra[4] = 9;
++        assert!(Art::parse(&outra).is_none());
++    }
++
++    #[test]
++    fn a_barra_so_anda_para_a_frente_e_nao_chega_ao_fim_sozinha() {
++        let mut barra = 0.0;
++        for i in 0..9000 {
++            let shaders = if i < 300 { i as f32 / 600.0 } else { -1.0 };
++            let nova = avancar(barra, i as f32 / 30.0, shaders, false);
++            assert!(nova >= barra && nova < 0.97);
++            barra = nova;
++        }
++        assert!(barra > 0.9);
++        for _ in 0..30 {
++            barra = avancar(barra, 300.0, -1.0, true);
++        }
++        assert!(barra > 0.99 && barra <= 1.0);
++    }
++
++    #[test]
++    fn a_frase_cabe_e_fica_no_meio() {
++        for size in [(1280, 720), (1920, 1080), (2560, 1440), (3440, 1440), (3840, 2160), (1280, 1024)] {
++            let (p, x, y) = status("Preparando os gráficos", size).unwrap();
++            assert!(x + p.width <= size.0 && y + p.height <= size.1);
++            assert!((x * 2 + p.width).abs_diff(size.0) <= 1);
++            assert!(p.alpha.iter().any(|a| *a > 200) && p.alpha[0] == 0);
++        }
++    }
++}
+diff --git a/crates/larp-gpu/src/overlay/places.rs b/crates/larp-gpu/src/overlay/places.rs
+index b3aebfb..f1dfc2a 100644
+--- a/crates/larp-gpu/src/overlay/places.rs
++++ b/crates/larp-gpu/src/overlay/places.rs
+@@ -19,6 +19,9 @@ pub(super) enum Place {
+     Top,
+     Alert,
+     Dial,
++    /// Dimas Vodka's entrance, under everything of ours: the art and its line of text.
++    Full,
++    Line,
+ }
+ 
+ // Notices avoid the panels recorded before them. F10 has the advisor's
+@@ -31,6 +34,8 @@ enum Scene {
+     Perf(PerfView),
+     Notice(Notice),
+     Speed(larp_overlay::dial::Reading),
++    Entrance(Arc<super::entrada::Art>),
++    Status(String),
+ }
+ 
+ struct Slot {
+@@ -53,7 +58,7 @@ struct Drawn {
+     panel: Option<Arc<Prepared>>,
+ }
+ 
+-static SLOTS: [Mutex<Option<Slot>>; 5] = [const { Mutex::new(None) }; 5];
++static SLOTS: [Mutex<Option<Slot>>; 7] = [const { Mutex::new(None) }; 7];
+ static SHOWN: AtomicU32 = AtomicU32::new(0);
+ 
+ impl Place {
+@@ -72,7 +77,8 @@ impl Place {
+             let follows = match (&*slot.scene, &*scene) {
+                 (Scene::Settings(a), Scene::Settings(b)) => a.tab == b.tab,
+                 (Scene::Dimas { .. }, Scene::Dimas { .. }) => true,
+-                (Scene::Perf(_), Scene::Perf(_)) | (Scene::Speed(_), Scene::Speed(_)) => true,
++                (Scene::Perf(_), Scene::Perf(_)) | (Scene::Speed(_), Scene::Speed(_))
++                    | (Scene::Status(_), Scene::Status(_)) => true,
+                 _ => false,
+             };
+             if !follows {
+@@ -101,7 +107,7 @@ impl Place {
+         let slot = guard.as_mut()?;
+         let room = if matches!(self, Self::Top | Self::Alert) { room } else { Room::default() };
+         if let Some(job) = slot.request(output, room) {
+-            if matches!(self, Self::Middle | Self::Corner | Self::Dial) && let Some(worker) = worker() {
++            if matches!(self, Self::Middle | Self::Corner | Self::Dial | Self::Full | Self::Line) && let Some(worker) = worker() {
+                 // A full channel already guarantees a scan of all worker slots.
+                 let _ = worker.try_send(());
+             } else {
+@@ -178,6 +184,15 @@ impl Job {
+     /// A failure to fit or a caught panic is cached. Transient failures retry next present.
+     fn draw(&self, host: &Host) -> Result<Option<Arc<Prepared>>, ()> {
+         let size = self.output.size;
++        let whole = match &*self.scene {
++            Scene::Entrance(art) => Some((art.cover(size), 0, 0)),
++            Scene::Status(text) => super::entrada::status(text, size),
++            _ => None,
++        };
++        if let Some((picture, x, y)) = whole {
++            let fit = fit::Fit { x, y, scale: 1.0, most: picture.width as f32 };
++            return copy::prepare(host, &self.pool, self.output, &picture, fit).map(Some).ok_or(());
++        }
+         let fit = match &*self.scene {
+             Scene::Speed(_) => fit::dial(size, self.output.position),
+             Scene::Settings(_) => fit::settings(size, self.output.percent),
+@@ -189,6 +204,7 @@ impl Job {
+             }
+             Scene::Perf(view) => fit::corner(size, view.size(), self.output.percent, self.output.position),
+             Scene::Notice(view) => fit::notice(size, self.room, view),
++            Scene::Entrance(_) | Scene::Status(_) => None,
+         };
+         let Some(fit) = fit else { return Ok(None) };
+         static THEME: OnceLock<Theme> = OnceLock::new();
+@@ -197,7 +213,7 @@ impl Job {
+         let picture = match &*self.scene {
+             Scene::Speed(kmh) => larp_overlay::dial::draw(*kmh, fit.scale, self.output.opacity),
+             Scene::Settings(view) => view.draw_with_opacity(theme, fit.scale, self.output.opacity),
+-            Scene::Dimas { .. } => unreachable!("already rasterized"),
++            Scene::Dimas { .. } | Scene::Entrance(_) | Scene::Status(_) => unreachable!("already rasterized"),
+             Scene::Perf(view) => view.draw_with_opacity(theme, fit.scale, self.output.opacity),
+             Scene::Notice(view) => view.draw_with_opacity(theme, fit.scale, fit.most, self.output.opacity),
+         };
+@@ -221,7 +237,7 @@ fn worker() -> Option<&'static SyncSender<()>> {
+ 
+ fn draw_panels(requests: Receiver<()>) {
+     while requests.recv().is_ok() {
+-        for place in [Place::Middle, Place::Corner, Place::Dial] {
++        for place in [Place::Full, Place::Line, Place::Middle, Place::Corner, Place::Dial] {
+             let job = place.slot().as_ref().and_then(|s| s.pending.clone());
+             let Some(job) = job else { continue };
+             let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+@@ -340,6 +356,23 @@ pub fn vehicle_speed(reading: Option<larp_overlay::dial::Reading>) {
+     }
+ }
+ 
++pub(super) fn show_entrance(art: Arc<super::entrada::Art>) {
++    Place::Full.show(Scene::Entrance(art));
++}
++
++pub(super) fn show_status(text: String) {
++    Place::Line.show(Scene::Status(text));
++}
++
++pub(super) fn entrance_hidden() -> bool {
++    SHOWN.load(Ordering::Acquire) & (1 << Place::Full as u32) == 0
++}
++
++pub(super) fn hide_entrance() {
++    Place::Line.hide();
++    Place::Full.hide();
++}
++
+ pub(crate) fn show_perf(view: PerfView) {
+     Place::Corner.show(Scene::Perf(view));
+ }
+@@ -349,10 +382,14 @@ pub(crate) fn hide_corner() {
+ }
+ 
+ pub(crate) fn show_progress(notice: Notice) {
++    if let Notice::Progress { done, .. } = &notice {
++        super::entrada::shaders(*done);
++    }
+     Place::Top.show(Scene::Notice(notice));
+ }
+ 
+ pub(crate) fn hide_top() {
++    super::entrada::shaders(None);
+     Place::Top.hide();
+ }
+ 
 diff --git a/crates/larp-gpu/src/pieces.rs b/crates/larp-gpu/src/pieces.rs
 index 9404391..db59de4 100644
 --- a/crates/larp-gpu/src/pieces.rs
@@ -4813,25 +5471,167 @@ index 0000000..f0d052b
 +        assert!(PATCHES + MAX_PATCHES as usize * PATCH <= LAST && SWAPPED + PARAMS <= SIZE);
 +    }
 +}
+diff --git a/crates/larp-hle/src/entrada.rs b/crates/larp-hle/src/entrada.rs
+new file mode 100644
+index 0000000..98f00ce
+--- /dev/null
++++ b/crates/larp-hle/src/entrada.rs
+@@ -0,0 +1,127 @@
++//! A música da tela de entrada do Dimas Vodka (a tela está em `larp_gpu::overlay::entrada`): lê `entrada.opus`, toca
++//! em laço na saída padrão do Windows e acaba quando a pessoa entra na cidade.
++
++use larp_gpu::overlay::entrada;
++
++const TAXA: u32 = 48_000;
++const VOLUME: f32 = 0.62;
++
++/// Começa a tocar quando a tela aparecer. Sem a entrada ligada, não faz nada.
++pub fn start() {
++    let Some(pasta) = entrada::pasta() else { return };
++    let feito = std::thread::Builder::new().name("dimas-musica".into()).spawn(move || {
++        let som = std::fs::read(pasta.join("entrada.opus")).ok().and_then(|b| ler(&b));
++        let Some(som) = som else { return tracing::warn!("Dimas Vodka: a música da entrada não abriu") };
++        tracing::info!(segundos = som.len() as f32 / TAXA as f32, "Dimas Vodka: música da entrada pronta");
++        #[cfg(windows)]
++        saida::tocar(&som);
++    });
++    if let Err(error) = feito {
++        tracing::warn!(%error, "Dimas Vodka: sem música na entrada");
++    }
++}
++
++/// O arquivo inteiro em estéreo. No máximo cinco minutos, para um arquivo errado não encher a memória.
++fn ler(bytes: &[u8]) -> Option<Vec<[f32; 2]>> {
++    use opus_pure::ogg::{OggOpusReader, Trim};
++    let mut leitor = OggOpusReader::new(bytes).ok()?;
++    let canais = leitor.head().channel_count as usize;
++    let mut decodificador = leitor.head().decoder(TAXA as i32).ok()?;
++    let mut corte = Trim::new(leitor.head(), TAXA as i32, canais).ok()?;
++    let mut quadro = vec![0f32; 5760 * canais];
++    let mut som = Vec::new();
++    while let Some(pacote) = leitor.read_packet().ok()? {
++        let n = decodificador.decode(&pacote.data, 5760, &mut quadro).ok()?;
++        for a in corte.keep(&pacote, &quadro[..n * canais]).chunks_exact(canais) {
++            som.push([a[0], a[canais - 1]]);
++        }
++        if som.len() > TAXA as usize * 300 {
++            return None;
++        }
++    }
++    (som.len() > TAXA as usize).then_some(som)
++}
++
++#[cfg(windows)]
++mod saida {
++    use super::{TAXA, VOLUME, entrada};
++    use std::time::Duration;
++    use windows::Win32::Media::Audio::{
++        AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM, AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
++        IAudioClient, IAudioRenderClient, IMMDeviceEnumerator, MMDeviceEnumerator, WAVEFORMATEX, eConsole, eRender,
++    };
++    use windows::Win32::System::Com::{CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx};
++
++    pub fn tocar(som: &[[f32; 2]]) {
++        // SAFETY: COM nesta thread, que é nossa.
++        if let Err(error) = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.ok() {
++            return tracing::warn!(%error, "Dimas Vodka: sem música na entrada");
++        }
++        let (mut onde, mut avisado) = (0, false);
++        while entrada::musica().is_some() {
++            // SAFETY: chamadas COM com parâmetros montados aqui.
++            if let Err(error) = unsafe { uma_saida(som, &mut onde) }
++                && !std::mem::replace(&mut avisado, true)
++            {
++                tracing::warn!(%error, "Dimas Vodka: a saída de som mudou; tento de novo");
++            }
++            // Fone trocado ou desligado: a próxima volta pega a saída nova, no mesmo ponto da música.
++            std::thread::sleep(Duration::from_millis(400));
++        }
++    }
++
++    unsafe fn uma_saida(som: &[[f32; 2]], onde: &mut usize) -> windows::core::Result<()> {
++        // SAFETY: o buffer só é escrito entre `GetBuffer` e `ReleaseBuffer`, no tamanho pedido.
++        unsafe {
++            while entrada::musica().is_some_and(|v| v <= 0.0) {
++                std::thread::sleep(Duration::from_millis(20));
++            }
++            let lista: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
++            let cliente: IAudioClient = lista.GetDefaultAudioEndpoint(eRender, eConsole)?.Activate(CLSCTX_ALL, None)?;
++            // Estéreo em float: o Windows converte para o formato da saída.
++            let formato = WAVEFORMATEX {
++                wFormatTag: 3, nChannels: 2, nSamplesPerSec: TAXA, nAvgBytesPerSec: TAXA * 8,
++                nBlockAlign: 8, wBitsPerSample: 32, cbSize: 0,
++            };
++            cliente.Initialize(AUDCLNT_SHAREMODE_SHARED,
++                AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY,
++                2_000_000, 0, &formato, None)?;
++            let tamanho = cliente.GetBufferSize()?;
++            let escrita: IAudioRenderClient = cliente.GetService()?;
++            cliente.Start()?;
++            let mut volume = 0.0;
++            while let Some(alvo) = entrada::musica() {
++                let livre = tamanho - cliente.GetCurrentPadding()?;
++                if livre > 0 {
++                    let dados = std::slice::from_raw_parts_mut(escrita.GetBuffer(livre)?.cast::<[f32; 2]>(), livre as usize);
++                    // O volume anda amostra por amostra: em degraus ele estala.
++                    let passo = (alvo - volume) / livre as f32;
++                    for d in dados {
++                        volume += passo;
++                        *d = som[*onde].map(|s| s * volume * VOLUME);
++                        *onde = (*onde + 1) % som.len();
++                    }
++                    escrita.ReleaseBuffer(livre, 0)?;
++                }
++                std::thread::sleep(Duration::from_millis(15));
++            }
++            cliente.Stop()
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    #[test]
++    fn arquivo_estragado_nao_toca() {
++        assert!(super::ler(b"").is_none());
++        assert!(super::ler(b"OggS nada disso").is_none());
++        // A música de verdade, quando está ao lado do motor.
++        if let Ok(b) = std::fs::read("../../../rp/entrada/entrada.opus") {
++            let som = super::ler(&b).unwrap();
++            assert!((som.len() as f32 / 48_000.0 - 80.0).abs() < 0.05, "{}", som.len());
++            assert!(som.iter().all(|a| a[0].abs() <= 1.2 && a[1].abs() <= 1.2));
++            assert!(super::ler(&b[..b.len() / 2]).is_none_or(|s| s.len() < som.len()));
++        }
++    }
++}
 diff --git a/crates/larp-hle/src/lib.rs b/crates/larp-hle/src/lib.rs
-index 528c71e..c3e7803 100644
+index 528c71e..684ccb8 100644
 --- a/crates/larp-hle/src/lib.rs
 +++ b/crates/larp-hle/src/lib.rs
-@@ -11,6 +11,9 @@
+@@ -11,6 +11,10 @@
  //! Resolution order for every import: an implementation in [`modules`],
  //! then the host if [`HostPolicy`] allows that DLL, then `Missing`.
  
 +mod carlights;
 +mod devkit;
 +mod spawner;
++mod entrada;
  pub mod firstperson;
  mod host;
  pub mod modules;
 diff --git a/crates/larp-hle/src/modules/gameinput.rs b/crates/larp-hle/src/modules/gameinput.rs
-index 8c82f56..06c0435 100644
+index 8c82f56..c3090a3 100644
 --- a/crates/larp-hle/src/modules/gameinput.rs
 +++ b/crates/larp-hle/src/modules/gameinput.rs
-@@ -779,6 +779,8 @@ fn menu_input(
+@@ -199,6 +199,7 @@ pub fn install_dualsense_triggers() {
+     {
+         playstation::install_hook();
+         haptics::install();
++        crate::entrada::start();
+     }
+ }
+ 
+@@ -779,6 +780,8 @@ fn menu_input(
      }
      let holding = larp_gpu::pipeline::holding_input();
      larp_gpu::framewarp::set_menu_locked(taken || holding);
@@ -4840,7 +5640,18 @@ index 8c82f56..06c0435 100644
      if taken {
          (None, Vec::new())
      } else {
-@@ -2066,7 +2068,12 @@ impl State {
+@@ -1982,6 +1985,10 @@ impl Hub {
+             larp_gpu::framewarp::record_stick(pad.right_x, pad.right_y);
+             pad
+         });
++        let (pad, pad_pressed, keys) = match larp_gpu::overlay::entrada::aperta() {
++            Some(a) => (pad.map(|_| PadState { buttons: if a { A } else { 0 }, ..Default::default() }), false, Vec::new()),
++            None => (pad, pad_pressed, keys),
++        };
+         let events = self.state().poll(&self.devices, pad, pad_pressed, keys);
+         if was_open != mnk::menu_open() {
+             // The look has now released or reclaimed the mouse, even if it hasn't moved.
+@@ -2066,7 +2073,12 @@ impl State {
          };
          menumouse::on_keys(&keys, previous, crate::mouselook::ui_mode);
          let typed = self.taps.poll(typed, retain_taps, now);
@@ -4854,6 +5665,80 @@ index 8c82f56..06c0435 100644
          self.update(devices, KEYBOARD, Some(Value::Keys(keys)), now, &mut events);
          events
      }
+diff --git a/crates/larp-hle/src/modules/gameinput/haptics.rs b/crates/larp-hle/src/modules/gameinput/haptics.rs
+index 0d50e0c..6ee89b0 100644
+--- a/crates/larp-hle/src/modules/gameinput/haptics.rs
++++ b/crates/larp-hle/src/modules/gameinput/haptics.rs
+@@ -59,6 +59,8 @@ const GROUP_BUFFERS: usize = 0x670;
+ const GROUP_CHANNELS: usize = 0x7d0;
+ const GROUP_OUTPUT: usize = 0x7b0;
+ const GROUP_SENDS: usize = 0x7cc;
++/// As many buffer pointers as fit before the group's next known field.
++const MOST_CHANNELS: usize = 12;
+ 
+ /// Samples per channel in a mixer frame.
+ const FRAME: usize = 256;
+@@ -251,6 +253,8 @@ unsafe extern "system" fn output_step(group: usize) -> usize {
+     unsafe {
+         cadence::observe(group);
+     }
++    // SAFETY: the title's live group, on its mixer thread, after its mix.
++    unsafe { hush(group, larp_gpu::overlay::entrada::som_do_jogo()) };
+     let feedback = super::Feedback::current();
+     if feedback.enabled() && ACTIVE.load(Ordering::Relaxed) {
+         let base = IMAGE.load(Ordering::Relaxed);
+@@ -266,6 +270,29 @@ unsafe extern "system" fn output_step(group: usize) -> usize {
+     unsafe { std::mem::transmute::<usize, unsafe extern "system" fn(usize) -> usize>(original)(group) }
+ }
+ 
++/// Dimas Vodka's entrance has its own music: the title's stays quiet until the player is in the city.
++///
++/// # Safety
++/// `group` is one of the title's mix groups, during its output step.
++unsafe fn hush(group: usize, gain: f32) {
++    if gain >= 1.0 {
++        return;
++    }
++    // SAFETY: as in [`take`]; the step only reads these samples after us.
++    unsafe {
++        let channels = std::ptr::read_volatile((group + GROUP_CHANNELS) as *const u32) as usize;
++        let buffers = (group + GROUP_BUFFERS) as *const *mut f32;
++        for i in 0..channels.min(MOST_CHANNELS) {
++            let samples = *buffers.add(i);
++            if !samples.is_null() {
++                for s in std::slice::from_raw_parts_mut(samples, FRAME) {
++                    *s *= gain;
++                }
++            }
++        }
++    }
++}
++
+ /// Copies the group's frame into the ring.
+ ///
+ /// # Safety
+@@ -504,7 +531,9 @@ pub(super) unsafe fn apply_asked(base: usize, size: usize) {
+         MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READWRITE, VirtualAlloc, VirtualProtect,
+     };
+     let setting = parse_haptics_setting(std::env::var("LARP_DS_HAPTICS").ok().as_deref());
+-    match hook_disabled_by(setting, super::playstation::mode) {
++    // The entrance needs the hook even when nobody wants haptics.
++    let wanted = larp_gpu::overlay::entrada::pasta().is_none();
++    match hook_disabled_by(setting, super::playstation::mode).filter(|_| wanted) {
+         Some(HookDisabledBy::Haptics) => {
+             #[cfg(feature = "diagnostics")]
+             cadence::on_hook(Err(
+@@ -598,7 +627,9 @@ pub(super) unsafe fn apply_asked(base: usize, size: usize) {
+     HOOKED.store(true, Ordering::Release);
+     #[cfg(feature = "diagnostics")]
+     cadence::on_hook(Ok(()));
+-    if setting == HapticsSetting::ForceOn || super::playstation::present() {
++    if hook_disabled_by(setting, super::playstation::mode).is_some() {
++        LIVE_DISABLED.store(true, Ordering::Release);
++    } else if setting == HapticsSetting::ForceOn || super::playstation::present() {
+         start_player();
+     } else {
+         tracing::info!(
 diff --git a/crates/larp-hle/src/modules/gameinput/mnk.rs b/crates/larp-hle/src/modules/gameinput/mnk.rs
 index 8923a74..0299874 100644
 --- a/crates/larp-hle/src/modules/gameinput/mnk.rs

@@ -6,6 +6,7 @@
 
 | O que fazer | Como |
 |---|---|
+| Criar usuário ou entrar | Abre sozinho quando a cidade carrega. A conta vale só naquela cidade |
 | Criar o personagem | Abre sozinho na primeira entrada |
 | Conversar com todos | **T**, escreva e aperte Enter |
 | Abrir o painel | **F3** |
@@ -29,6 +30,17 @@
 - Guarde dinheiro no **banco**: se a polícia do próprio jogo prender você, ela leva o que está na carteira.
 - Se o carro da garagem sumir ou for destruído, use **Guardar**. O seguro o devolve e a conta vai para **Contas**.
 
+## Lista de servidores
+
+Em **GTA6 RP → Servidores** aparecem os seus servidores, as cidades em que você já entrou e as abertas a todos. Clique em **Entrar**, ou use um código.
+
+**Criar servidor** pede nome, vagas, rua e quem pode ver:
+
+- **Só com código:** o servidor não aparece na lista dos outros. É o padrão.
+- **Todos:** qualquer pessoa vê o nome e entra sem convite. Quem entra pode ver o seu endereço de internet.
+
+O PC de quem cria fica com o servidor, e ele precisa estar aberto para os outros entrarem. Só um fica aberto por vez em cada PC. **Tirar da lista** não apaga a pasta; **Já tenho uma pasta** traz de volta ou recebe um servidor de outro PC. A lista pode levar até 10 minutos para mostrar uma mudança.
+
 ## Para quem abre a cidade
 
 Escreva na janela do servidor, ou na conversa do jogo com uma barra na frente (`/hora 21:30`). Na conversa, só administradores podem. Quem joga no mesmo PC do servidor já é administrador.
@@ -44,6 +56,7 @@ Escreva na janela do servidor, ou na conversa do jogo com uma barra na frente (`
 | `admin NOME` | Dá ou tira a administração |
 | `dar NOME 500`, `tirar NOME 500` | Muda o dinheiro, e fica anotado |
 | `extrato NOME` | Últimos ganhos e gastos |
+| `senha USUARIO NOVA` | Troca a senha de quem esqueceu |
 | `soltar NOME` | Tira da cadeia |
 | `ir NOME`, `trazer NOME`, `cadeia` | Só no jogo. `cadeia` faz do seu lugar a nova cadeia |
 | `copia` | Guarda uma cópia agora |
@@ -52,11 +65,12 @@ Escreva na janela do servidor, ou na conversa do jogo com uma barra na frente (`
 
 ### Arquivos
 
-Ficam na pasta do servidor, que você escolhe em **Mudar pasta**:
+Ficam na pasta do servidor, que você escolhe ao criar:
 
 - `servidor.cfg`: nome, vagas (de 1 a 12), duração do dia, clima e `pvp = sim` ou `nao`. Feche e abra o servidor depois de mudar.
   - A rua é do servidor e igual para todos: `carros_andando`, `carros_parados` e `pedestres` valem para cada grupo de jogadores próximos, e `populacao_total` é o teto da cidade inteira (até 128). Cidade nova vem com tudo em 0, ou seja, rua vazia. Para ter movimento, use 12, 8, 12 e 96.
   - `rua = jogadores` volta ao jeito antigo, em que a rua vem do jogo de um dos jogadores.
+- `publica = sim` em `servidor.cfg` mostra a cidade na lista de todos; `nao` é o normal.
 - `cidade.db`: o banco, com jogadores, dinheiro, carros e punições. Não abra enquanto a cidade estiver no ar.
 - `copias`: cópias automáticas a cada 2 horas e ao abrir.
 - `registro.txt`: quem entrou, saiu e o que a administração fez.
@@ -72,6 +86,26 @@ Cada pasta dentro de `resources` é um script em Lua: um emprego, uma loja, um e
 - O exemplo `tesouro` (caça ao tesouro) vem desligado: escreva `ligar tesouro`.
 - Um script travado para sozinho; na terceira vez em um minuto, fica desligado até ser corrigido.
 - Os scripts não abrem arquivos nem a internet, mas podem dar e tirar dinheiro da cidade. Use só os de quem você confia.
-- Eles rodam só no servidor. Scripts prontos de FiveM precisam de adaptação.
+- Scripts prontos de FiveM precisam de adaptação.
 
-Para levar a cidade para outro PC, feche o servidor e copie a pasta inteira.
+### Mods que chegam sozinhos a quem entra
+
+Só o servidor precisa ser atualizado. Quem entra recebe os mods da cidade antes de o jogo abrir, e da segunda vez baixa apenas o que mudou.
+
+No `fxmanifest.lua` do recurso, diga o que vai para o jogo de cada pessoa:
+
+```lua
+client_scripts { 'client.lua' }
+files { 'imagens/*.png', 'util.lua' }
+```
+
+- `client_scripts` roda no jogo, em Luau, com as funções do VISE. `shared_scripts` roda no servidor e no jogo.
+- Um `.lua` em `files` vira módulo: no recurso `loja`, `util.lua` é usado com `require("cid_loja__util")`.
+- Imagens, sons e dados ficam em `cid_loja/`, com o mesmo caminho: `cid_loja/imagens/logo.png`.
+- Aceita `.lua`, `.luau`, `.png`, `.jpg`, `.json`, `.txt`, `.csv`, `.wav`, `.ogg` e `.mp3`. Use nomes sem acento nem espaço. Até 64 MB por arquivo e 256 MB por cidade.
+- Programas nunca vêm de um servidor. Se a cidade estiver numa versão mais nova do Dimas Vodka, o painel de quem entra busca a versão oficial, confere a assinatura, se atualiza e volta para a cidade.
+- Uma mudança nos mods chega a quem já está jogando na próxima vez que entrar.
+- `entrega_kb_por_segundo` em `servidor.cfg` limita quanto da sua internet os downloads usam (2000 é o normal).
+- Os mods rodam no jogo de quem entra. Entre só em cidades de quem você confia.
+
+Para levar a cidade para outro PC, feche o servidor, copie a pasta inteira e use **Criar servidor → Já tenho uma pasta**.

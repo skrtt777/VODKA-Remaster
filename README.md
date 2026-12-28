@@ -1,6 +1,6 @@
-# Dimas Vodka 1.0.15 RC
+# Dimas Vodka 1.0.23 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.15-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.23-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e o painel, baixe o EXE acima e execute. Ele atualiza a mesma pasta e preserva seus saves e ajustes.
 
@@ -50,15 +50,15 @@ O RP tem save próprio. Na primeira vez ele copia a sua campanha; depois, um mod
 
 O RP usa o [VISE 0.9.10](Pacotes/rp/licencas/VISE.txt), sob licença MIT.
 
-#### Jogar com amigos (experimental)
+#### Servidores (experimental)
 
 Um PC guarda a cidade, como em um servidor de RP, e os outros entram nela.
 
-1. Um abre **GTA6 RP → Jogar com amigos**, clica em **Abrir minha cidade** e manda o código. O código é sempre o mesmo.
-2. Os outros colam o código e clicam em **Entrar**. Cabem 8 pessoas, todas na 1.0.22; em `servidor.cfg`, dá para subir até 12.
-3. Cada um clica em **Entrar na cidade** quando quiser. Na primeira vez, cria o personagem dentro do jogo: nome, idade, sexo e visual.
+1. Um abre **GTA6 RP → Servidores**, clica em **Criar servidor** e manda o código. O código é sempre o mesmo.
+2. Os outros colam o código e clicam em **Entrar**. Cabem até 12 pessoas. Quem entra recebe sozinho os mods e a versão que o servidor usa.
+3. Cada um clica em **Entrar na cidade** quando quiser. Na primeira vez, cria usuário e senha e depois o personagem dentro do jogo: nome, idade, sexo e visual.
 
-A cidade é um servidor dedicado: abre em uma janela própria, minimizada, e continua no ar com o jogo e o painel fechados. Nela dá para escrever `jogadores`, `hora 21:30`, `clima chuva`, `expulsar NOME`, `copia`, `ajuda` e `sair`. Nome, vagas, duração do dia e clima ficam em `servidor.cfg`, na mesma pasta do banco de dados. Em **Mudar pasta**, dá para usar outro disco.
+A cidade é um servidor dedicado: abre em uma janela própria, minimizada, e continua no ar com o jogo e o painel fechados. Nela dá para escrever `jogadores`, `hora 21:30`, `clima chuva`, `expulsar NOME`, `copia`, `ajuda` e `sair`. Nome, vagas, duração do dia e clima ficam em `servidor.cfg`, na mesma pasta do banco de dados. Ao criar, dá para escolher outro disco.
 
 O servidor guarda nome, emprego, dinheiro, mochila, contas e lugar de cada um, com cópias automáticas. O RP de jogar sozinho não muda.
 

@@ -3,7 +3,7 @@
 # para o RP começar de onde o jogador está.
 $rpParts='Pacotes/rp'
 $rpDllNames='vise_core.dll','xinput1_4.dll'
-$rpEnvNames='LARP_DEVKIT','LARP_DEVKIT_NAMES','LARP_CAR_BODY','LARP_CAR_LIGHTS','DIMAS_MP'
+$rpEnvNames='LARP_DEVKIT','LARP_DEVKIT_NAMES','LARP_CAR_BODY','LARP_CAR_LIGHTS','DIMAS_MP','DIMAS_ENTRADA'
 function Read-RpList([string]$base){
     $file=Get-LocalPath $base "$rpParts/lista.json"
     if(![IO.File]::Exists($file)){throw 'As peças do GTA6 RP não estão na pasta. Reinstale a beta.'}
@@ -163,8 +163,42 @@ function Save-RpScriptData([string]$base){
         if((Get-LocalHash $f.FullName) -ne (Get-LocalHash "$to\$($f.Name)")){throw 'Os dados do personagem não foram guardados.'}
     }
 }
+# Mods da cidade: dimas-sala.exe baixa do servidor para RP\cidade e confere cada um. Aqui a lista é conferida de novo.
+# Só entram scripts do VISE, imagens, sons e dados, sempre com o prefixo cid_. Programas nunca vêm de um servidor.
+function Read-MpMods([string]$base){
+    $file=Get-LocalPath $base 'RP/cidade/lista.txt'
+    if(![IO.File]::Exists($file)){return @()}
+    $seen=@{}
+    return @(foreach($l in [IO.File]::ReadAllLines($file)){
+        if(!$l){continue}
+        if($l -cnotmatch '^([0-9a-f]{64}) (\d{1,9}) (scripts/(?:(?:lib/)?cid_[a-z0-9_]+__[a-z0-9_.-]+\.luau|cid_[a-z0-9_]+/[a-z0-9_./-]+\.(?:png|jpg|json|txt|csv|wav|ogg|mp3)))$' -or $seen[$matches[3]]){throw 'A lista de mods da cidade veio com defeito. Saia da cidade e entre de novo.'}
+        $seen[$matches[3]]=$true
+        [void](Get-LocalPath "$base\runtime" $matches[3])
+        [pscustomobject]@{sha=$matches[1];size=[long]$matches[2];path=$matches[3]}
+    })
+}
+function Remove-MpMods([string]$base){
+    foreach($d in 'scripts/lib','scripts'){
+        $dir=Get-LocalPath "$base\runtime" $d
+        if(![IO.Directory]::Exists($dir)){continue}
+        foreach($f in Get-ChildItem -LiteralPath $dir -Force -Filter 'cid_*'){
+            if($f.PSIsContainer){[IO.Directory]::Delete($f.FullName,$true)}else{[IO.File]::Delete($f.FullName)}
+        }
+    }
+}
+function Install-MpMods([string]$base){
+    if(!(Get-MpRoom $base)){return}
+    foreach($m in Read-MpMods $base){
+        $from=Get-LocalPath $base "RP/cidade/cache/$($m.sha)"
+        $target=Get-LocalPath "$base\runtime" $m.path
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target))
+        if([IO.File]::Exists($from)){[IO.File]::Copy($from,$target,$true)}
+        if((Get-LocalHash $target) -ne $m.sha){throw 'Um mod da cidade está incompleto. Saia da cidade e entre de novo para baixar outra vez.'}
+    }
+}
 function Install-RpRuntime([string]$base){
     $list=Read-RpList $base
+    Remove-MpMods $base
     foreach($n in $rpDllNames){
         if([IO.File]::Exists("$base\runtime\$n") -and !(Test-RpDll $base $n)){throw "Verifique o arquivo extra $n na pasta do VODKA."}
     }
@@ -185,6 +219,7 @@ function Install-RpRuntime([string]$base){
         if((Get-LocalHash $target) -ne $list[$n]){[IO.File]::Copy((Get-LocalPath $base "$rpParts/runtime/$n"),$target,$true)}
         if((Get-LocalHash $target) -ne $list[$n]){throw "Não consegui preparar $n."}
     }
+    Install-MpMods $base
     $data=(Get-RpFolders $base).data
     if([IO.Directory]::Exists($data)){
         [void][IO.Directory]::CreateDirectory("$base\runtime\scripts\.data")
@@ -199,6 +234,7 @@ function Remove-RpRuntime([string]$base){
     $list=Read-RpList $base
     foreach($n in $rpDllNames){if([IO.File]::Exists("$run\$n") -and !(Test-RpDll $base $n)){return}}
     Save-RpScriptData $base
+    Remove-MpMods $base
     # As DLLs saem primeiro: sem elas, o jogo normal já abre limpo.
     foreach($n in $list.Keys){
         $target=Get-LocalPath $run $n
@@ -226,6 +262,9 @@ function Get-RpEnvironment([string]$base){
     }
     $room=Get-MpRoom $base
     if($room){$set.DIMAS_MP="entrar $(if($room.mode -eq 'criar'){47660}else{47661}) $(Get-MpLook $base) $($room.name)"}
+    # A tela com a logo e a música cobre o carregamento da cidade; o jogo de sempre abre como sempre.
+    $intro="$base\Pacotes\rp\entrada"
+    if($room -and [IO.File]::Exists("$intro\entrada.img") -and [IO.File]::Exists("$intro\entrada.opus")){$set.DIMAS_ENTRADA=$intro}
     return $set
 }
 # O que a janela do RP mostra antes de jogar.
@@ -280,24 +319,153 @@ function Get-MpServer([string]$base){
     try{$f=[IO.File]::ReadAllText("$base\RP\servidor.txt").Trim();if([IO.Path]::IsPathRooted($f)){return $f}}catch{}
     return (Get-LocalPath $base 'RP/servidor')
 }
-# Leva o banco junto. O antigo fica onde está.
-function Set-MpServer([string]$base,[string]$to){
-    if((Get-MpHost $base) -or (Get-MpRoom $base)){throw 'Feche a cidade antes de mudar a pasta.'}
-    $to=[IO.Path]::GetFullPath($to).TrimEnd('\')
-    if($to.Length -le 2){throw 'Escolha uma pasta, não o disco inteiro.'}
-    $from=Get-MpServer $base
-    if($to -eq $from){return}
-    [void][IO.Directory]::CreateDirectory($to)
-    if(![IO.File]::Exists("$to\cidade.db")){
-        foreach($n in 'cidade.db-wal','cidade.db'){if([IO.File]::Exists("$from\$n")){[IO.File]::Copy("$from\$n","$to\$n",$true)}}
+# Meus servidores: cada um é uma pasta com servidor.cfg e o banco. A escolhida é a que Start-MpHost abre.
+function Read-MpJson([string]$base,[string]$file){
+    try{return @([IO.File]::ReadAllText((Get-LocalPath $base $file))|ConvertFrom-Json|ForEach-Object{$_})}catch{return @()}
+}
+function Write-MpJson([string]$base,[string]$file,$items){
+    [void][IO.Directory]::CreateDirectory("$base\RP")
+    Write-LocalText (Get-LocalPath $base $file) (ConvertTo-Json @($items) -Compress -Depth 4)
+}
+function Test-MpFolder([string]$dir){return [IO.File]::Exists("$dir\cidade.db") -or [IO.File]::Exists("$dir\servidor.cfg") -or [IO.File]::Exists("$dir\server.cfg")}
+function Get-MpConfigFile([string]$dir){
+    if(![IO.File]::Exists("$dir\servidor.cfg") -and [IO.File]::Exists("$dir\server.cfg")){return "$dir\server.cfg"}
+    return "$dir\servidor.cfg"
+}
+function Read-MpConfig([string]$dir){
+    $c=@{}
+    try{foreach($l in [IO.File]::ReadAllLines((Get-MpConfigFile $dir))){if($l -match '^\s*([a-z_]+)\s*=\s*(.*?)\s*$'){$c[$matches[1]]=$matches[2]}}}catch{}
+    return $c
+}
+# Muda só as linhas pedidas. Comentários e o resto do arquivo ficam.
+function Write-MpConfig([string]$dir,$set){
+    $file=Get-MpConfigFile $dir
+    $lines=[Collections.Generic.List[string]]::new()
+    if([IO.File]::Exists($file)){$lines.AddRange([string[]][IO.File]::ReadAllLines($file))}
+    foreach($k in $set.Keys){
+        $v=([string]$set[$k]) -replace '[\r\n]',' ';$at=-1
+        for($n=0;$n -lt $lines.Count;$n++){if($lines[$n] -match "^\s*$k\s*="){$at=$n}}
+        if($at -ge 0){$lines[$at]="$k = $v"}else{$lines.Add("$k = $v")}
     }
-    Write-LocalText (Get-LocalPath $base 'RP/servidor.txt') $to
+    Write-LocalText $file (($lines -join "`r`n")+"`r`n")
+}
+function Get-MpCities([string]$base){
+    $now=Get-MpServer $base;$open=Get-MpHost $base;$seen=@{}
+    $all=@(Read-MpJson $base 'RP/servidores.json'|ForEach-Object{[string]$_.folder})
+    if($all -notcontains $now){$all=@($now)+$all}
+    return @(foreach($d in $all){
+        if(!$d -or $seen[$d] -or !(Test-MpFolder $d)){continue}
+        $seen[$d]=$true;$c=Read-MpConfig $d
+        $n=0;$seats=if([int]::TryParse([string]$c.vagas,[ref]$n) -and $n -in 1..12){$n}else{8}
+        $on=$open -and $open.folder -eq $d
+        # O código da última vez que abriu é o mesmo de sempre.
+        $code='';try{$code=[IO.File]::ReadAllText("$d\codigo.txt").Trim()}catch{}
+        [pscustomobject]@{folder=$d;name=(ConvertTo-MpName $(if($c.nome){$c.nome}else{'Minha cidade'}));seats=$seats;public=($c.publica -eq 'sim');open=$on;code=$(if(Test-MpCode $code){$code}else{''})}
+    })
+}
+function Add-MpCity([string]$base,[string]$dir){
+    $dir=[IO.Path]::GetFullPath($dir).TrimEnd('\')
+    if($dir.Length -le 2 -or !(Test-MpFolder $dir)){throw 'Essa pasta não tem um servidor do Dimas Vodka.'}
+    # A pasta em uso só estava na lista por ser a escolhida: guarda também.
+    $list=@(Get-MpCities $base|ForEach-Object folder)
+    if($list -notcontains $dir){$list+=$dir}
+    Write-MpJson $base 'RP/servidores.json' @($list|ForEach-Object{@{folder=$_}})
+    return $dir
+}
+# Sai da lista. A pasta, com o banco e as cópias, fica onde está.
+function Remove-MpCity([string]$base,[string]$dir){
+    $open=Get-MpHost $base
+    if($open -and $open.folder -eq $dir){throw 'Feche o servidor antes de tirar da lista.'}
+    $list=@(Get-MpCities $base|ForEach-Object folder|Where-Object{$_ -ne $dir})
+    Write-MpJson $base 'RP/servidores.json' @($list|ForEach-Object{@{folder=$_}})
+    if((Get-MpServer $base) -eq $dir){
+        Write-LocalText (Get-LocalPath $base 'RP/servidor.txt') $(if($list.Count){$list[0]}else{Get-LocalPath $base 'RP/servidores/nenhum'})
+    }
+}
+function Select-MpCity([string]$base,[string]$dir){
+    if(!(Test-MpFolder $dir)){throw 'A pasta deste servidor não foi encontrada. O disco dela está ligado?'}
+    [void](Add-MpCity $base $dir)
+    Write-LocalText (Get-LocalPath $base 'RP/servidor.txt') $dir
+}
+# Servidor novo nasce vazio, em pasta própria. Nunca escreve por cima de outro.
+function New-MpCity([string]$base,[string]$root,$set){
+    $name=([string]$set.nome).Trim()
+    if(!($name -replace '[^\p{L}\p{Nd}]','')){throw 'Escolha um nome para o servidor.'}
+    $set.nome=ConvertTo-MpName $name
+    $slug=($set.nome.Normalize('FormD') -replace '\p{Mn}','' -replace '[^A-Za-z0-9]+','-').Trim('-').ToLowerInvariant()
+    if(!$slug){$slug='cidade'}
+    if(!$root){$root=Get-LocalPath $base 'RP/servidores'}
+    if(![IO.Path]::IsPathRooted($root)){throw 'Escolha a pasta do servidor.'}
+    $dir=[IO.Path]::GetFullPath((Join-Path $root "servidor-$slug"));$n=2
+    while([IO.Directory]::Exists($dir) -or [IO.File]::Exists($dir)){$dir=[IO.Path]::GetFullPath((Join-Path $root "servidor-$slug-$n"));$n++}
+    try{[void][IO.Directory]::CreateDirectory($dir)}catch{throw 'Não consegui criar a pasta do servidor. Escolha outra.'}
+    Write-LocalText "$dir\servidor.cfg" "# Servidor do Dimas Vodka. Mude, salve e abra o servidor de novo.`r`n"
+    Write-MpConfig $dir ([ordered]@{nome=$set.nome;vagas=8;publica='nao';minutos_por_dia=120;clima='automatico';pvp='sim';carros_andando=0;carros_parados=0;pedestres=0;populacao_total=0})
+    Write-MpConfig $dir $set
+    return (Add-MpCity $base $dir)
+}
+# Cidades de amigos em que já entrei: o código fica só neste PC.
+function Save-MpVisit([string]$base,[string]$code,[string]$name){
+    if(!(Test-MpCode $code) -or !$name){return}
+    $code=Format-MpCode $code;$name=ConvertTo-MpName $name
+    $list=@(Get-MpVisits $base)
+    if($list.Count -and $list[0].code -ceq $code -and $list[0].name -ceq $name){return}
+    Write-MpJson $base 'RP/visitadas.json' @(@([pscustomobject]@{code=$code;name=$name})+@($list|Where-Object{$_.code -cne $code})|Select-Object -First 20)
+}
+function Get-MpVisits([string]$base){
+    return @(Read-MpJson $base 'RP/visitadas.json'|Where-Object{Test-MpCode $_.code}|ForEach-Object{[pscustomobject]@{code=(Format-MpCode $_.code);name=(ConvertTo-MpName $_.name)}})
+}
+function Remove-MpVisit([string]$base,[string]$code){Write-MpJson $base 'RP/visitadas.json' @(Get-MpVisits $base|Where-Object{$_.code -cne $code})}
+function Format-MpCode([string]$code){$c=($code -replace '[\s-]','').ToUpperInvariant();return ($c -replace '(.{4})(?=.)','$1-')}
+# Pergunta ao quadro de avisos quem está aberto. Roda à parte e termina sozinho.
+function Start-MpSearch([string]$base){
+    $run=Copy-MpExe $base
+    $list=@('servidores')+$mpNet[0..1]
+    $codes=@(@(Get-MpVisits $base|ForEach-Object code)+@(Get-MpCities $base|Where-Object code|ForEach-Object code)|Select-Object -Unique -First 24)
+    foreach($c in $codes){$list+='--codigo',$c}
+    return Start-Process -FilePath $run -WorkingDirectory $base -ArgumentList $list -RedirectStandardOutput "$base\RP\servidores.txt" -PassThru
+}
+# O que veio da internet foi escrito por estranhos: só passa o que tem a forma certa.
+function Read-MpSearch([string]$text){
+    $seen=@{};$online=$text -match '(?m)^fim \d+\r?$'
+    $rows=@(foreach($l in $text -split "\r?\n"){
+        if($l -cmatch '^servidor ([A-HJ-NP-Z2-9]{4}(?:-[A-HJ-NP-Z2-9]{4}){3}) ([01]) (\d{1,2}) (\d{1,2}) (\d{1,4}\.\d{1,4}\.\d{1,4}|-) (\d{1,3}) (.{1,24})$' -and !$seen[$matches[1]] -and $seen.Count -lt 224){
+            $seen[$matches[1]]=$true
+            [pscustomobject]@{code=$matches[1];public=($matches[2] -eq '1');players=[int]$matches[3];seats=[int]$matches[4];version=$matches[5];mods=[int]$matches[6];name=(ConvertTo-MpName $matches[7])}
+        }
+    })
+    return [pscustomobject]@{online=$online;rows=$rows}
+}
+# Junta tudo numa lista só, sem repetir: os meus, os que visitei e os públicos.
+function Get-MpList([string]$base,$found,[string]$find=''){
+    $by=@{};foreach($f in $found.rows){$by[$f.code]=$f}
+    $used=@{}
+    $all=@(
+        foreach($c in Get-MpCities $base){
+            if($c.code){$used[$c.code]=$true};$f=if($c.code){$by[$c.code]}
+            [pscustomobject]@{kind='own';name=$c.name;code=$c.code;folder=$c.folder;public=$c.public;open=$c.open;players=$(if($f){$f.players});seats=$c.seats;mods=$(if($f){$f.mods}else{0});version=''}
+        }
+        foreach($v in Get-MpVisits $base){
+            if($used[$v.code]){continue};$used[$v.code]=$true;$f=$by[$v.code]
+            [pscustomobject]@{kind='saved';name=$(if($f){$f.name}else{$v.name});code=$v.code;folder='';public=[bool]($f -and $f.public);open=[bool]$f;players=$(if($f){$f.players});seats=$(if($f){$f.seats});mods=$(if($f){$f.mods}else{0});version=$(if($f){$f.version}else{''})}
+        }
+        foreach($f in $found.rows){
+            if($used[$f.code] -or !$f.public){continue}
+            [pscustomobject]@{kind='public';name=$f.name;code=$f.code;folder='';public=$true;open=$true;players=$f.players;seats=$f.seats;mods=$f.mods;version=$f.version}
+        }
+    )
+    # Os meus primeiro; depois os que estão abertos.
+    $all=@($all|Where-Object kind -eq 'own')+@($all|Where-Object{$_.kind -ne 'own' -and $_.open})+@($all|Where-Object{$_.kind -ne 'own' -and !$_.open})
+    $find=$find.Trim()
+    if($find){$all=@($all|Where-Object{$_.name.IndexOf($find,[StringComparison]::CurrentCultureIgnoreCase) -ge 0})}
+    return ,$all
 }
 # Outro código: quem só tem o antigo não entra mais. Os personagens continuam.
 function Reset-MpCode([string]$base){
     Stop-MpRoom $base;Stop-MpHost $base
     $out=& (Copy-MpExe $base) trocar-codigo --banco (Get-MpServer $base)|Out-String
-    if($out -notmatch '^codigo '){throw "Não consegui trocar o código. $($out.Trim())"}
+    if($out -notmatch '^codigo (\S+)'){throw "Não consegui trocar o código. $($out.Trim())"}
+    Write-LocalText "$(Get-MpServer $base)\codigo.txt" $matches[1]
 }
 # Sala para jogar com amigos. dimas-sala.exe leva os pacotes cifrados; o jogo só conversa com este PC.
 $mpExe='Pacotes/rp/dimas-sala.exe'
@@ -317,7 +485,7 @@ function Get-MpRoom([string]$base){
         $r=[IO.File]::ReadAllText((Get-LocalPath $base 'RP/sala.json'))|ConvertFrom-Json
         $p=[Diagnostics.Process]::GetProcessById([int]$r.id)
         if($p.ProcessName -ne 'dimas-sala' -or $p.HasExited -or $p.StartTime.Ticks.ToString() -ne $r.start -or $r.mode -notin 'criar','entrar'){return}
-        return [pscustomobject]@{id=$p.Id;mode=$r.mode;name=(ConvertTo-MpName $r.name);own=[bool]$r.own}
+        return [pscustomobject]@{id=$p.Id;mode=$r.mode;name=(ConvertTo-MpName $r.name);own=[bool]$r.own;code=[string]$r.code}
     }catch{}
 }
 # Servidor dedicado: roda na pasta dele, com janela própria, e continua aberto quando o jogo e este painel fecham.
@@ -341,6 +509,7 @@ function Start-MpHost([string]$base){
     $hash=Get-LocalHash $exe
     if(!$hash -or ![IO.File]::Exists($sum) -or $hash -ne [IO.File]::ReadAllText($sum).Trim()){throw 'Falta a peça do servidor. Reinstale a beta.'}
     $dir=Get-MpServer $base
+    if(!(Test-MpFolder $dir)){throw 'Crie um servidor primeiro.'}
     $r=Get-MpHost $base
     # Uma atualizacao local passa a valer na proxima abertura da cidade. Quem entra nao derruba a sessao atual.
     if($r){if($r.folder -eq $dir){return $r};Stop-MpHost $base}
@@ -379,6 +548,27 @@ function Copy-MpExe([string]$base){
     if((Get-LocalHash $run) -ne (Get-LocalHash $exe)){[IO.File]::Copy($exe,$run,$true)}
     return $run
 }
+function Get-MpVersion([string]$base){
+    try{$v=[IO.File]::ReadAllText("$base\versao.txt").Trim();if($v -match '^\d{1,4}\.\d{1,4}\.\d{1,4}$'){return $v}}catch{}
+    return '0.0.0'
+}
+# Depois de se atualizar, o painel volta sozinho para a mesma cidade. Vale uma vez, por 15 minutos.
+function Save-MpReturn([string]$base){
+    $r=Get-MpRoom $base
+    if(!$r -or (!$r.own -and !$r.code)){return}
+    Write-LocalText (Get-LocalPath $base 'RP/voltar.json') (@{own=$r.own;code=$r.code;name=$r.name;at=[datetime]::UtcNow.Ticks.ToString()}|ConvertTo-Json -Compress)
+}
+function Read-MpReturn([string]$base){
+    $f=Get-LocalPath $base 'RP/voltar.json'
+    if(![IO.File]::Exists($f)){return}
+    try{
+        $r=[IO.File]::ReadAllText($f)|ConvertFrom-Json
+        $age=[datetime]::UtcNow.Ticks-[long]$r.at
+        if($age -ge 0 -and $age -lt [timespan]::FromMinutes(15).Ticks -and ($r.own -eq $true -or (Test-MpCode $r.code))){
+            return [pscustomobject]@{own=($r.own -eq $true);code=[string]$r.code;name=(ConvertTo-MpName $r.name)}
+        }
+    }catch{}finally{[IO.File]::Delete($f)}
+}
 function Start-MpRoom([string]$base,[string]$mode,[string]$name,[string]$code=''){
     if($mode -notin 'criar','entrar'){throw 'Escolha criar ou entrar.'}
     if($mode -eq 'entrar' -and !(Test-MpCode $code)){throw 'Confira o código. Ele tem 16 letras e números, como ABCD-EFGH-JKLM-NPQR.'}
@@ -391,8 +581,11 @@ function Start-MpRoom([string]$base,[string]$mode,[string]$name,[string]$code=''
     Write-LocalText (Get-LocalPath $base 'RP/sala-pedido.txt') "0 $name"
     $list=@($mode,($code -replace '[\s-]','').ToUpperInvariant())
     $list+='--segredo','"RP\jogador.txt"','--dados','"RP\servidor-local\dados"','--vivo','"runtime\scripts\.data\dimas_rp.json"','--nomes','"RP\extras\nomes-modelos.txt"'
+    # A lista pronta é sempre a da cidade em que se está entrando.
+    try{[IO.File]::Delete((Get-LocalPath $base 'RP/cidade/lista.txt'))}catch{}
+    $list+='--mods','"RP\cidade"','--versao',(Get-MpVersion $base)
     $p=Start-Process -FilePath $run -WorkingDirectory $base -ArgumentList ($list+$mpNet+'--pedido','"RP\sala-pedido.txt"') -RedirectStandardOutput "$base\RP\sala.txt" -PassThru
-    Write-LocalText (Get-LocalPath $base 'RP/sala.json') (@{id=$p.Id;start=$p.StartTime.Ticks.ToString();mode=$mode;name=$name;own=$own}|ConvertTo-Json -Compress)
+    Write-LocalText (Get-LocalPath $base 'RP/sala.json') (@{id=$p.Id;start=$p.StartTime.Ticks.ToString();mode=$mode;name=$name;own=$own;code=$code}|ConvertTo-Json -Compress)
     # Se não abriu, a tela precisa dizer por quê.
     foreach($i in 1..30){
         $out='';try{$f=[IO.File]::Open("$base\RP\sala.txt",'Open','Read','ReadWrite');try{$out=[IO.StreamReader]::new($f).ReadToEnd()}finally{$f.Dispose()}}catch{}
@@ -414,26 +607,38 @@ function Set-MpReady([string]$base,[int]$state){
     $r=Get-MpRoom $base
     if($r){Write-LocalText (Get-LocalPath $base 'RP/sala-pedido.txt') "$state $($r.name)"}
 }
+function Format-MpSize([long]$n){
+    if($n -lt 1MB){return "$([math]::Ceiling($n/1KB)) KB"}
+    return ($n/1MB).ToString('0.0',[Globalization.CultureInfo]::GetCultureInfo('pt-BR'))+' MB'
+}
 function Get-MpStatus([string]$base){
     $r=Get-MpRoom $base
     if(!$r){
         # Expulso ou banido: a ligação terminou e deixou o motivo.
         $why='';try{if([IO.File]::ReadAllText((Get-LocalPath $base 'RP/sala.txt')) -match '(?m)^fora ([^\r\n]{1,160})'){$why=$matches[1].Trim()}}catch{}
-        return [pscustomobject]@{on=$false;mode='';own=$false;city='';code='';text=$why;people=@();go=0;ready=$false;canReady=$false;alone=$false}
+        return [pscustomobject]@{on=$false;mode='';own=$false;city='';code='';text=$why;people=@();go=0;ready=$false;canReady=$false;alone=$false;newer='';loading=$false;got=0;total=0}
     }
     $lines=@()
     try{$f=[IO.File]::Open("$base\RP\sala.txt",'Open','Read','ReadWrite');try{$lines=@([IO.StreamReader]::new($f).ReadToEnd() -split "\r?\n"|Where-Object{$_})}finally{$f.Dispose()}}catch{}
     $last=if($lines.Count){[string]$lines[-1]}else{''}
-    $code='';$go=0;$people=@()
+    $code='';$go=0;$people=@();$newer='';$mods='';$count=0;$got=0;$total=0;$modsBad=''
     foreach($l in $lines){
         if($l -match '^codigo ([A-Z2-9-]{19})$'){$code=$matches[1]}
+        # Cada ligação confere os mods de novo.
+        elseif($l -eq 'dentro'){$mods='';$got=0;$total=0;$modsBad=''}
+        elseif($l -match '^cidade-versao (\d{1,4}\.\d{1,4}\.\d{1,4})$'){$newer=if([version]$matches[1] -gt [version](Get-MpVersion $base)){$matches[1]}else{''}}
+        elseif($l -match '^mods (\d{1,4}) (\d{1,10})$'){$mods='wait';$count=[int]$matches[1];$total=[long]$matches[2];$got=0;$modsBad=''}
+        elseif($l -match '^baixando (\d{1,10}) (\d{1,10})$'){$mods='wait';$got=[long]$matches[1];$total=[long]$matches[2]}
+        elseif($l -match '^mods-prontos (\d{1,4})$'){$mods='ok';$count=[int]$matches[1];$modsBad=''}
+        elseif($l -eq 'sem-mods'){$mods='ok';$count=0}
+        elseif($l -match '^mods-erro (.{1,200})$'){$mods='bad';$modsBad=$matches[1]}
         elseif($l -match '^iniciar (\d{1,9})$'){$go++}
         elseif($l -match '^lobby (\d)\|(.+)$'){
             $me=[int]$matches[1];$i=0
             $people=@(foreach($x in $matches[2].Split('|')){if($x -match '^([0-2])(.{1,24})$'){[pscustomobject]@{state=[int]$matches[1];name=$matches[2];me=($i -eq $me)}};$i++})
         }
     }
-    $last=[string]@($lines|Where-Object{$_ -notmatch '^((lobby|iniciar|codigo|banco-erro) |dados$|sem-dados$|nomes$|entrou$|saiu$)'})[-1]
+    $last=[string]@($lines|Where-Object{$_ -notmatch '^((lobby|iniciar|codigo|banco-erro|cidade-versao|mods|baixando|mods-prontos|mods-erro) |dados$|sem-dados$|sem-mods$|nomes$|entrou$|saiu$)'})[-1]
     $in=$last -eq 'dentro'
     # O personagem guardado no servidor precisa chegar antes de jogar.
     $data=[bool]@($lines|Where-Object{$_ -eq 'dados'}).Count
@@ -449,6 +654,9 @@ function Get-MpStatus([string]$base){
         if($r.own -and !(Get-MpHost $base)){$text='Sua cidade foi fechada. Saia e abra de novo.'}
     }
     if($in -and !$data){$text='Buscando o seu personagem no servidor...'}
+    elseif($in -and $mods -eq 'wait'){$text=if($total){"Baixando os mods da cidade: $(Format-MpSize $got) de $(Format-MpSize $total)"}else{'Conferindo os mods da cidade...'}}
+    elseif($in -and $mods -eq 'bad'){$text="Os mods da cidade não chegaram. $modsBad"}
+    elseif($in -and $mods -eq 'ok' -and $count){$text+=" Mods da cidade prontos."}
     if($bad){$text="O banco de dados não gravou ($($bad.Substring(11))). Confira o espaço no disco."}
-    return [pscustomobject]@{on=$true;mode=$r.mode;own=$r.own;city=$city;code=$code;text=$text;people=$people;go=$go;ready=[bool]@($people|Where-Object{$_.me -and $_.state -eq 1}).Count;canReady=($data -and $people.Count -gt 0);alone=($people.Count -eq 1)}
+    return [pscustomobject]@{on=$true;mode=$r.mode;own=$r.own;city=$city;code=$code;text=$text;people=$people;go=$go;ready=[bool]@($people|Where-Object{$_.me -and $_.state -eq 1}).Count;canReady=($data -and $mods -eq 'ok' -and $people.Count -gt 0);alone=($people.Count -eq 1);newer=$(if($in){$newer}else{''});loading=($in -and $mods -eq 'wait');got=$got;total=$total}
 }
