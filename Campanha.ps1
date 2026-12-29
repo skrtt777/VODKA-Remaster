@@ -42,19 +42,39 @@ function Set-NativeModSelection($settings,[string]$base,[string]$runtimeDir,[str
 
 $script:mode=1
 $script:record=$false
-# 0 = motor novo (gravação direta), 1 = motor antigo (o mesmo arquivo da 1.0.2),
-# 2 = GTA6 RP: motor novo com o VISE, o mod do RP e todos os extras do HUD.
-$engineFiles=@('motores\novo.exe','motores\remaster.exe')
-function Get-DefaultEngine([string]$gpu){
-    if($gpu -match '\bNVIDIA\b|GeForce'){return 0}
-    return 1
+# 0 = motor padrão, 1 = motor novo (base Vodka Continued),
+# 2 = GTA6 RP: motor padrão com o VISE, o mod do RP e todos os extras do HUD.
+$engineFiles=@('motores\remaster.exe','motores\novo.exe')
+# Até a 1.0.23, 0 era o motor que hoje é o padrão e 1 era o antigo, que saiu.
+# EngineSet=2 marca as escolhas feitas depois da troca.
+function Convert-EngineChoice($o){
+    if($o -and $o.EngineSet -ne 2){
+        if($o.EngineBuild -eq 1){$o.EngineBuild=0}
+        $o|Add-Member -NotePropertyName EngineSet -NotePropertyValue 2 -Force
+    }
+    return $o
+}
+# Cada motor tem o próprio cache: os shaders são diferentes e um não pode limpar o do outro.
+# O novo parte da lista do que o jogo já desenhou neste PC, para preparar só o necessário.
+function Get-CacheDir($o){
+    if($o.EngineBuild -ne 1){return "$runner\cache"}
+    $own="$runner\cache-novo"
+    foreach($n in 'drawn-pipelines.txt','quad-pipelines.txt'){
+        $from="$runner\cache\pipelines\$n";$to="$own\pipelines\$n"
+        if([IO.File]::Exists($from) -and ![IO.File]::Exists($to)){[void][IO.Directory]::CreateDirectory("$own\pipelines");[IO.File]::Copy($from,$to)}
+    }
+    return $own
+}
+# A gravação direta só foi testada em NVIDIA. O Modo seguro também fica sem ela.
+function Test-DirectWrites($o,[string]$gpu){
+    return $gpu -match '\bNVIDIA\b|GeForce' -and !($o.Scale -eq 4 -and $o.Frames -eq 3 -and $o.Display -eq 2)
 }
 function Sync-EngineFile($o) {
     if($script:mode -notin 1,2,3){throw 'Selecione um perfil do Dimas Vodka.'}
     $pick=if($o.EngineBuild -eq 1){1}else{0}
     $source=Join-Path $PSScriptRoot $engineFiles[$pick]
     if(!(Test-Path $source)){
-        if($pick -eq 0){throw 'O motor novo não está na pasta. Escolha Motor antigo em Início ou reinstale a beta.'}
+        if($pick -eq 1){throw 'O motor novo não está na pasta. Escolha Motor padrão em Início ou reinstale a beta.'}
         throw "Motor ausente: $source"
     }
     if(!(Test-Path $exe) -or (Get-FileHash $exe).Hash -ne (Get-FileHash $source).Hash){Copy-Item $source $exe -Force}
@@ -194,17 +214,17 @@ function Write-SessionMetadata($o){
         record=[bool]$script:record
         antilag=[bool]$o.AntiLag
         scenario=$script:scenario
-        motor=$(if($o.EngineBuild -eq 1){'antigo'}else{'novo'})
+        motor=$(if($o.EngineBuild -eq 1){'continued'}else{'novo'})   # 'novo' é o padrão de hoje: mantém o histórico comparável
         rp=($o.EngineBuild -eq 2)
         mfg=[bool](Get-MfgLaunch $PSScriptRoot $script:graphics.GPU.Name (Read-IniMap "$script:runFile.ini"))
         pipelineMode=[int]$o.PipelineMode
         fsrPacing=[int]$o.FsrPacing
-        nucleos=$(if($o.EngineBuild -eq 1){0}else{[int]$o.CoreSpread})
-        velocimetroHud=$(if($o.EngineBuild -eq 1){0}elseif($o.EngineBuild -eq 2){1}else{[int]$o.HudMeter})
-        avisosHud=$(if($o.EngineBuild -eq 1){0}elseif($o.EngineBuild -eq 2){1}else{[int]$o.HudWarnings})
-        viagemHud=$(if($o.EngineBuild -eq 1){0}elseif($o.EngineBuild -eq 2){1}else{[int]$o.HudTrip})
-        giroHud=$(if($o.EngineBuild -eq 1){0}elseif($o.EngineBuild -eq 2){1}else{[int]$o.HudRevs})
-        cronometroHud=$(if($o.EngineBuild -eq 1){0}elseif($o.EngineBuild -eq 2){1}else{[int]$o.HudSprint})
+        nucleos=[int]$o.CoreSpread
+        velocimetroHud=$(if($o.EngineBuild -eq 2){1}else{[int]$o.HudMeter})
+        avisosHud=$(if($o.EngineBuild -eq 2){1}else{[int]$o.HudWarnings})
+        viagemHud=$(if($o.EngineBuild -eq 2){1}else{[int]$o.HudTrip})
+        giroHud=$(if($o.EngineBuild -eq 2){1}else{[int]$o.HudRevs})
+        cronometroHud=$(if($o.EngineBuild -eq 2){1}else{[int]$o.HudSprint})
         telaHud=[int]$o.HudHost
         fsrNativeS=[int]($o.FsrNativeS -eq 1 -and $o.ConsoleModel -ceq 'series-s')
         fsrVersion=$(if($o.Scale -in 6,7,8,9,12,13){[int]$o.FsrVersion}else{0})
@@ -247,27 +267,27 @@ function Get-LaunchSettings($o,[switch]$BeforeInstall){
     # for an in-game provider switch or automatic fallback from DLSS.
     $fsrTiming=if($o.FsrPacing -eq 1){'1'}else{'0'}
     $fsrImage=$o.Scale -in 6,7,8,9,12,13
-    $directWrites=if($o.EngineBuild -eq 1){'0'}else{'1'}
+    $directWrites=if(Test-DirectWrites $o $script:graphics.GPU.Name){'1'}else{'0'}
     $roleplay=$o.EngineBuild -eq 2
     $launch=[ordered]@{
         LARP_NO_MODS='1'
         LARP_HEAP_DIRECT_FREE=$directWrites
         LARP_HEAP_DIRECT_NOWAIT=$directWrites
-        LARP_SPREAD=$(if($o.EngineBuild -eq 1){'0'}else{@('0','2','1')[[int]$o.CoreSpread]})
-        LARP_HUD_METER=$(if($roleplay -or ($o.EngineBuild -ne 1 -and $o.HudMeter -eq 1)){'1'}else{'0'})
-        LARP_HUD_TRIP=$(if($roleplay -or ($o.EngineBuild -ne 1 -and $o.HudTrip -eq 1)){'1'}else{'0'})
-        LARP_HUD_REVS=$(if($roleplay -or ($o.EngineBuild -ne 1 -and $o.HudRevs -eq 1)){'1'}else{'0'})
-        LARP_HUD_SPRINT=$(if($roleplay -or ($o.EngineBuild -ne 1 -and $o.HudSprint -eq 1)){'1'}else{'0'})
-        LARP_HUD_WARNINGS=$(if($roleplay -or ($o.EngineBuild -ne 1 -and $o.HudWarnings -eq 1)){'1'}else{'0'})
+        LARP_SPREAD=@('0','2','1')[[int]$o.CoreSpread]
+        LARP_HUD_METER=$(if($roleplay -or $o.HudMeter -eq 1){'1'}else{'0'})
+        LARP_HUD_TRIP=$(if($roleplay -or $o.HudTrip -eq 1){'1'}else{'0'})
+        LARP_HUD_REVS=$(if($roleplay -or $o.HudRevs -eq 1){'1'}else{'0'})
+        LARP_HUD_SPRINT=$(if($roleplay -or $o.HudSprint -eq 1){'1'}else{'0'})
+        LARP_HUD_WARNINGS=$(if($roleplay -or $o.HudWarnings -eq 1){'1'}else{'0'})
         LARP_HUD_METER_HOST=$(if($o.HudHost -eq 1){'1'}else{'auto'})
-        LARP_LAZY_PIPELINES=$(if($o.PipelineMode -in 1,2){'1'}else{'0'})
+        LARP_LAZY_PIPELINES=$(if($o.PipelineMode -in 1,2 -or ($o.EngineBuild -eq 1 -and $o.PipelineMode -eq 0)){'1'}else{'0'})
         LARP_LAZY_DRAWN_REPLAY=$(if($o.PipelineMode -eq 2){'1'}else{'0'})
         REMASTER_FSR_NATIVE_S=$(if($o.FsrNativeS -eq 1 -and $o.ConsoleModel -ceq 'series-s'){'1'}else{'0'})
         REMASTER_FSR_EARLY_PAIR=$fsrTiming
         REMASTER_FSR_SKIP_MISSED=$fsrTiming
         REMASTER_QUAD_HISTORY=$(if($o.PipelineMode -eq 3){'1'}else{'0'})
         LARP_DATA_DIR=$data
-        LARP_CACHE_DIR="$runner\cache"
+        LARP_CACHE_DIR=Get-CacheDir $o
         LARP_RESOLUTION=$res[$o.Resolution]
         LARP_FRAME_RATE=$fps[$o.Frames]
         LARP_DISPLAY_MODE=$windowModes[$o.Display]

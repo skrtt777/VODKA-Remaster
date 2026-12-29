@@ -534,7 +534,7 @@ function Update-RpState {
     $w.FindName('Who').Text=if($s.name){$s.name}else{'Ainda sem documento'}
     $w.FindName('When').Text=if($s.own){'Último save do RP: '+$s.ownDate.ToString('dd/MM/yyyy HH:mm')}else{'Aperte F3 no jogo para criar.'}
     $rows=@(
-        @($s.engine,$(if($s.engine){'Motor novo instalado'}else{'Falta o motor novo. Reinstale a beta.'})),
+        @($s.engine,$(if($s.engine){'Motor instalado'}else{'Falta o motor. Reinstale a beta.'})),
         @($s.parts,$(if($s.parts){'Mod do RP, setas, painel e VISE instalados'}else{$s.partsNote})),
         @(($s.own -or $s.campaign),$(if($s.own){'Save do RP pronto'}elseif($s.campaign){'Campanha encontrada. O RP começa a partir dela.'}else{'Sem save. O RP abre no começo da história.'}))
     )
@@ -591,7 +591,7 @@ function New-RpWindow {
         [void]$w.FindName('Rail').Children.Add($b)
     }
     $n=0
-    foreach($s in @('Clique em Jogar GTA6 RP','O jogo abre pelo motor novo, com os mods já ligados.'),@('Entre na cidade','Continue o jogo e espere poder andar pela rua.'),@('Aperte F3 e faça seu documento','Digite seu nome. O painel do cidadão guarda tudo.'),@('Comece a trabalhar','Em Trabalho, escolha Entregador e bata o ponto. A rota aparece no mapa.')){
+    foreach($s in @('Clique em Jogar GTA6 RP','O jogo abre pelo motor padrão, com os mods já ligados.'),@('Entre na cidade','Continue o jogo e espere poder andar pela rua.'),@('Aperte F3 e faça seu documento','Digite seu nome. O painel do cidadão guarda tudo.'),@('Comece a trabalhar','Em Trabalho, escolha Entregador e bata o ponto. A rota aparece no mapa.')){
         $n++;[void]$w.FindName('Steps').Children.Add((New-RpCard "$n" $s[0] $s[1]))
     }
     foreach($c in $rpCitizen){[void]$w.FindName('Tabs').Children.Add((New-RpCard $c[0] $c[1] $c[2]))}

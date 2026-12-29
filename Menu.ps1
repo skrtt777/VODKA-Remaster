@@ -153,19 +153,19 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
        <TextBlock Name="Title" FontSize="17" FontWeight="Bold" Foreground="#F2F5FC" Text="{TemplateBinding Content}"/>
        <TextBlock Name="Mark" DockPanel.Dock="Right" Text="&#xE73E;" FontFamily="Segoe MDL2 Assets" FontSize="15" Foreground="#5CE1F2" VerticalAlignment="Center" Visibility="Hidden"/>
       </DockPanel>
-      <TextBlock Name="About" Text="A campanha com mais FPS." TextWrapping="Wrap" FontSize="13.5" LineHeight="19" Foreground="#A3AAC8" Margin="0,9,0,0"/>
+      <TextBlock Name="About" Text="A campanha no motor mais testado." TextWrapping="Wrap" FontSize="13.5" LineHeight="19" Foreground="#A3AAC8" Margin="0,9,0,0"/>
      </StackPanel>
     </Grid>
    </Border>
    <ControlTemplate.Triggers>
-    <Trigger Property="Content" Value="Motor antigo"><Setter TargetName="Icon" Property="Text" Value="&#xE81C;"/><Setter TargetName="About" Property="Text" Value="A campanha, se o novo falhar."/></Trigger>
+    <Trigger Property="Content" Value="Motor novo"><Setter TargetName="Icon" Property="Text" Value="&#xE945;"/><Setter TargetName="About" Property="Text" Value="A próxima geração, em teste."/></Trigger>
     <Trigger Property="Content" Value="GTA6 RP"><Setter TargetName="Icon" Property="Text" Value="&#xE77B;"/><Setter TargetName="Icon" Property="Foreground" Value="#FFB02E"/><Setter TargetName="Mark" Property="Foreground" Value="#FFB02E"/><Setter TargetName="About" Property="Text" Value="Emprego, fome, mochila e carros."/></Trigger><Trigger Property="IsMouseOver" Value="True"><Trigger.EnterActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To=".04" Duration="0:0:0.130"/></Storyboard></BeginStoryboard></Trigger.EnterActions><Trigger.ExitActions><BeginStoryboard><Storyboard><DoubleAnimation Storyboard.TargetName="Hover" Storyboard.TargetProperty="Opacity" To="0" Duration="0:0:0.200"/></Storyboard></BeginStoryboard></Trigger.ExitActions></Trigger>
     <Trigger Property="IsSelected" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="#5CE1F2"/><Setter TargetName="Card" Property="Background" Value="#12263A"/><Setter TargetName="Mark" Property="Visibility" Value="Visible"/><Setter TargetName="About" Property="Foreground" Value="#D3D8EC"/></Trigger>
     <MultiTrigger><MultiTrigger.Conditions><Condition Property="Content" Value="GTA6 RP"/><Condition Property="IsSelected" Value="True"/></MultiTrigger.Conditions><Setter TargetName="Card" Property="BorderBrush" Value="#FFB02E"/><Setter TargetName="Card" Property="Background" Value="#2C2030"/></MultiTrigger>
     <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Card" Property="BorderBrush" Value="#FFFFFF"/></Trigger>
    </ControlTemplate.Triggers>
   </ControlTemplate></Setter.Value></Setter>
-  <Style.Triggers><Trigger Property="Content" Value="Motor antigo"><Setter Property="Grid.Column" Value="1"/></Trigger><Trigger Property="Content" Value="GTA6 RP"><Setter Property="Grid.Column" Value="2"/></Trigger></Style.Triggers>
+  <Style.Triggers><Trigger Property="Content" Value="Motor novo"><Setter Property="Grid.Column" Value="1"/></Trigger><Trigger Property="Content" Value="GTA6 RP"><Setter Property="Grid.Column" Value="2"/></Trigger></Style.Triggers>
  </Style>
  <Style x:Key="Choice" TargetType="Button">
   <Setter Property="Height" Value="76"/><Setter Property="Background" Value="#111428"/><Setter Property="BorderBrush" Value="#20253F"/><Setter Property="Cursor" Value="Hand"/><Setter Property="FocusVisualStyle" Value="{x:Null}"/>
@@ -450,7 +450,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
        <StackPanel>
         <TextBlock Text="Núcleos do processador" FontSize="15" FontWeight="SemiBold"/>
         <ComboBox Name="CoreSpread" AutomationProperties.Name="Distribuição dos núcleos do processador" Margin="0,9,0,0" FontSize="13"/>
-        <TextBlock Text="Só no motor novo e em processadores com 8 ou mais núcleos econômicos, como o i9-14900K. Nos outros não muda nada. Equilibrado rendeu 0,4 FPS. Mais FPS rendeu 1,5, com mais oscilações. Se sentir travadas, use Padrão." TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,7,0,0" Foreground="#A3AAC8"/>
+        <TextBlock Text="Só em processadores com 8 ou mais núcleos econômicos, como o i9-14900K. Nos outros não muda nada. Equilibrado rendeu 0,4 FPS. Mais FPS rendeu 1,5, com mais oscilações. Se sentir travadas, use Padrão." TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,7,0,0" Foreground="#A3AAC8"/>
        </StackPanel>
       </Border><Border BorderBrush="#20253F" BorderThickness="1" Background="#111428" CornerRadius="14" Padding="18,16" Margin="0,0,0,14">
        <StackPanel>
@@ -576,7 +576,7 @@ $appVersion=[IO.File]::ReadAllText("$PSScriptRoot\versao.txt").Trim()
         <ComboBox Name="HudHost" DockPanel.Dock="Right" Width="230" AutomationProperties.Name="Tela do HUD no HUD do jogo" FontSize="13"/>
         <TextBlock Text="Tela do HUD" FontSize="14" VerticalAlignment="Center" Foreground="#A3AAC8"/>
        </DockPanel>
-       <TextBlock Text="O próprio jogo desenha, quando você está em um veículo. Os avisos só aparecem com pouco combustível ou motor danificado. A autonomia aparece após uns 300 metros. Precisa do motor novo. Só foi testado em uma RTX 4090. Se a tela ficar preta, feche o jogo e desligue. Se nada aparecer, troque a tela." TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,9,0,0" Foreground="#A3AAC8"/>
+       <TextBlock Text="O próprio jogo desenha, quando você está em um veículo. Os avisos só aparecem com pouco combustível ou motor danificado. A autonomia aparece após uns 300 metros. Só foi testado em uma RTX 4090. Se a tela ficar preta, feche o jogo e desligue. Se nada aparecer, troque a tela." TextWrapping="Wrap" FontSize="13" LineHeight="19" Margin="0,9,0,0" Foreground="#A3AAC8"/>
       </StackPanel>
      </Border></StackPanel></ScrollViewer>
 <Grid Grid.Row="1" Margin="32,0,32,8" Name="Advanced" Visibility="Collapsed">
@@ -898,14 +898,14 @@ $labels=@{
  HudSprint=@('Desligado','Ligado')
  HudHost=@('Automática','Alternativa')
  CoreSpread=@('Padrão   ·   Recomendado','Equilibrado   ·   Experimental','Mais FPS   ·   Experimental')
- EngineBuild=@('Motor novo','Motor antigo','GTA6 RP')
+ EngineBuild=@('Motor padrão','Motor novo','GTA6 RP')
  FsrPacing=@('Padrão','Recuperar quadros   ·   Experimental')
  FsrVersion=@('Automática','Preferir FSR 4','Preferir FSR 3.1')
  PipelineMode=@('Padrão   ·   Antecipado','Sob demanda   ·   Experimental','Sob demanda com histórico   ·   Experimental','Seletivo   ·   Experimental')
  PadBackend=@('Automático','XInput')
  PadTouch=@('Completo','Só mapa','Dividido','Desligado')
  PadTriggers=@('Automático','Desligados')
- CardBudget=@(foreach($mb in $cardMiB){if($mb){"$($mb/1024) GiB"}else{'Automático'}})
+ CardBudget=@(foreach($mb in $cardMiB){if($mb){"$($mb/1024) GiB"}else{'Automático   ·   Máximo da placa'}})
  StreamBudget=@(foreach($mb in $streamMiB){if($mb){"$($mb/1024) GiB"}else{'Automático'}})
  Resolution=@('3840 × 2160   ·   4K','2560 × 1440   ·   QHD','1920 × 1080   ·   Full HD','1280 × 720   ·   HD','1280 × 800','1664 × 936','1680 × 1050','1920 × 1200','2560 × 1600','3440 × 1440   ·   Ultrawide','3840 × 2400')
  Display=@('Padrão do jogo','Sem bordas','Janela')
@@ -980,8 +980,6 @@ function Read-MenuOptions {
         $o.Generation=$initialGraphics.Generation
     }
     if($SemFG){$o.Generation=1}
-    # Quem ainda não escolheu começa no motor novo apenas em NVIDIA, onde ele foi testado.
-    if($null -eq (Read-Preferences).EngineBuild){$o.EngineBuild=Get-DefaultEngine $script:graphics.GPU.Name}
     return $o
 }
 $choice=Read-MenuOptions

@@ -1,6 +1,6 @@
-# Dimas Vodka 1.0.23 RC
+# Dimas Vodka 1.0.24 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.23-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.24-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e o painel, baixe o EXE acima e execute. Ele atualiza a mesma pasta e preserva seus saves e ajustes.
 
@@ -20,24 +20,30 @@ Ao fechar o jogo, responda se funcionou bem. O programa cria um arquivo na Área
 
 Para atualizar, use **Verificar atualização** dentro do programa ou execute o EXE novo.
 
-### Motor novo ou motor antigo
+### Motor padrão ou motor novo
 
 A tela **Início** tem três passos: escolha o motor, escolha como quer jogar e clique em **Jogar campanha**.
 
 ![Tela Início com a escolha do motor e quatro perfis prontos](docs/inicio.png)
 
-- **Motor novo** grava os dados dos objetos direto na memória da placa e divide o envio sem esperar. É o padrão em placas NVIDIA.
-- **Motor antigo** é o mesmo arquivo da 1.0.2. É o padrão em AMD e Intel, onde o novo ainda não foi testado. **Modo seguro** também usa o antigo.
+- **Motor padrão** é o que se chamava "motor novo" até a 1.0.23. É o mais testado, vem escolhido em todas as placas e é usado pelo **GTA6 RP** e pelo **Modo seguro**.
+- **Motor novo** está em teste. Ele parte do [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) 1.1.4 Beta 2 (GPL-3.0), com os recursos do Dimas Vodka por cima. A primeira abertura demora mais, porque ele prepara os próprios shaders.
 
-Para trocar, feche o jogo, escolha o outro cartão e clique em **Jogar campanha**. Os saves são os mesmos. Se o motor novo falhar, volte ao antigo.
+O motor antigo, da 1.0.2, saiu. Quem o usava passa para o padrão.
 
-Na RTX 4090, em 1440p com DLAA e sem geração de quadros, a média passou de cerca de 45 para 48 FPS. O 1% low passou de cerca de 30 para 37. Medimos uma única rota, a pé e de dia. **O motor novo não chega a 60 FPS constantes.** Ainda faltam testes ao dirigir, à noite, em interiores, em sessões longas e em outras placas. Veja [Resultados](RESULTADOS.md).
+Para trocar, feche o jogo, escolha o outro cartão e clique em **Jogar campanha**. Os saves são os mesmos. Se o motor novo falhar, volte ao padrão.
+
+O motor padrão ainda não foi testado em AMD e Intel. Nessas placas e no Modo seguro, a gravação direta na memória da placa fica desligada.
+
+Na RTX 4090, em 1440p com DLAA e sem geração de quadros, o motor padrão faz cerca de 49,5 FPS em média e o motor novo, 48,8. O novo varia menos entre um quadro e o seguinte. Medimos uma única rota, a pé e de dia. **Ele não chega a 60 FPS constantes.** Veja [Resultados](RESULTADOS.md).
+
+Em placas de 10 GB ou mais, os dois motores guardam mais texturas enquanto houver memória livre, até cerca de 75% do que o Windows libera. O uso começa menor e cresce conforme você anda pelo mapa.
 
 ### GTA6 RP (experimental)
 
 ![Página do GTA6 RP](docs/gta6-rp.png)
 
-O terceiro cartão de **Início** abre o jogo como uma vida em Leonida, para um jogador: documento, emprego de entregador, fome, sede, mochila, contas, gasolina, setas e pisca-alerta. Ele usa o motor novo e liga sozinho todos os mods do HUD.
+O terceiro cartão de **Início** abre o jogo como uma vida em Leonida, para um jogador: documento, emprego de entregador, fome, sede, mochila, contas, gasolina, setas e pisca-alerta. Ele usa o motor padrão e liga sozinho todos os mods do HUD.
 
 1. Em **Início**, escolha **GTA6 RP** e clique em **Jogar GTA6 RP**.
 2. Na cidade, aperte **F3** e faça seu documento.
@@ -100,7 +106,7 @@ O **cronômetro** mede o tempo de **0 a 100 km/h** em uma largada: com o carro p
 
 Quando o personagem morre, o conjunto some junto com o resto do HUD.
 
-Todos são adicionados ao HUD do próprio jogo, em vez de desenhados por cima da imagem. Só funcionam com o motor novo. Por enquanto só foram testados em uma RTX 4090, por isso vêm desligados.
+Todos são adicionados ao HUD do próprio jogo, em vez de desenhados por cima da imagem. Funcionam nos dois motores. Por enquanto só foram testados em uma RTX 4090, por isso vêm desligados.
 
 1. Abra **Mods → HUD do jogo** e ligue o que quiser.
 2. Jogue a campanha, entre em um carro e dirija por um ou dois minutos.
@@ -111,7 +117,7 @@ Se a tela ficar preta ou o HUD sumir, feche o jogo e desligue todos. Os arquivos
 
 ### Núcleos do processador (experimental)
 
-Em **Ajustes → Sistema → Núcleos do processador**, você escolhe onde o jogo e a tradução dos comandos rodam. A opção vem em **Padrão**. Ela só age no motor novo e em processadores com 8 ou mais núcleos econômicos. Nos demais, incluindo AMD, nada muda.
+Em **Ajustes → Sistema → Núcleos do processador**, você escolhe onde o jogo e a tradução dos comandos rodam. A opção vem em **Padrão**. Ela só age em processadores com 8 ou mais núcleos econômicos. Nos demais, incluindo AMD, nada muda.
 
 Medido em um i9-14900K com RTX 4090, 1440p com DLAA, sem geração, em uma rota a pé e de dia:
 
@@ -288,7 +294,7 @@ O DLSS 5 usa IA para refazer a luz e os detalhes da imagem. **Ele não aumenta o
 1. Abra **Desempenho → Placa e PC**. Em **DLSS 5**, clique em **Baixar**, leia o aviso e confirme. São 710 MB, e só o modelo de cerca de 270 MB fica no PC.
 2. Jogue com DLSS, DLAA, FSR ou XeSS na imagem. O DLSS 5 precisa de um deles.
 3. Se o jogo ficar pesado, diminua a qualidade no mesmo cartão: 75%, 50% ou 25%.
-4. Escolha o estilo: **Original**, **Natural**, **Cinema** ou **Fotorrealista**, a mistura feita para este jogo. A força vai de 50% a 150%; acima de 100% a imagem pode ficar artificial. No jogo, aperte **F10** e abra **Graphics**: as mesmas opções ficam no fim da lista, em **Experimental**. O motor antigo usa só o estilo original.
+4. Escolha o estilo: **Original**, **Natural**, **Cinema** ou **Fotorrealista**, a mistura feita para este jogo. A força vai de 50% a 150%; acima de 100% a imagem pode ficar artificial. No jogo, aperte **F10** e abra **Graphics**: as mesmas opções ficam no fim da lista, em **Experimental**.
 
 O driver da NVIDIA precisa ser o 610.88 ou mais novo. Com o Universal MFG em 3× ou 4×, o jogo pausa o DLSS 5, porque os dois juntos podem travar a placa.
 

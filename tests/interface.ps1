@@ -24,36 +24,44 @@ Save-GamePath "$PSScriptRoot\game_scarlett_master.exe"
 Check ((Read-GamePath) -eq "$PSScriptRoot\game_scarlett_master.exe") 'Localizar jogo'
 Check ($ui.stage -eq 'Home' -and $win.FindName('Home').Visibility -eq 'Visible' -and $win.FindName('General').Visibility -eq 'Collapsed') 'Abrir em Início'
 $motor=$win.FindName('EngineBuild')
-$expected=Get-DefaultEngine $script:graphics.GPU.Name
+$expected=0
 Check ($motor.Items.Count -eq 3 -and $motor.SelectedIndex -eq $expected) 'Motor inicial conforme a placa'
-Check ((Get-DefaultEngine 'NVIDIA GeForce RTX 4090') -eq 0 -and (Get-DefaultEngine 'AMD Radeon RX 7600') -eq 1 -and (Get-DefaultEngine '') -eq 1) 'Motor inicial por fabricante'
+$plain=@{Scale=3;Frames=0;Display=0};$safe=@{Scale=4;Frames=3;Display=2}
+Check ((Test-DirectWrites $plain 'NVIDIA GeForce RTX 4090') -and !(Test-DirectWrites $plain 'AMD Radeon RX 7600') -and !(Test-DirectWrites $plain '') -and !(Test-DirectWrites $safe 'NVIDIA GeForce RTX 4090')) 'Gravação direta só em NVIDIA e fora do Modo seguro'
+foreach($case in @(0,0),@(1,0),@(2,2)){
+    $moved=Convert-EngineChoice ([pscustomobject]@{EngineBuild=$case[0]})
+    Check ($moved.EngineBuild -eq $case[1] -and $moved.EngineSet -eq 2) "Escolha antiga $($case[0]) vira $($case[1])"
+}
+Check ((Convert-EngineChoice ([pscustomobject]@{EngineBuild=1;EngineSet=2})).EngineBuild -eq 1) 'Escolha nova do motor novo fica'
 $motor.SelectedIndex=0
 Update-Home
 Check ($win.FindName('HomeSummary').Text -match '×' -and $win.FindName('HomeSummary').ActualWidth -gt 0) 'Resumo da partida'
 Capture 'novo'
 $cfg=Get-LaunchSettings (Get-FormProfile) -BeforeInstall
-Check ($cfg.LARP_HEAP_DIRECT_FREE -eq '1' -and $cfg.LARP_HEAP_DIRECT_NOWAIT -eq '1') 'Motor novo liga a gravação direta'
+$direct=if(Test-DirectWrites (Get-FormProfile) $script:graphics.GPU.Name){'1'}else{'0'}
+Check ($cfg.LARP_HEAP_DIRECT_FREE -eq $direct -and $cfg.LARP_HEAP_DIRECT_NOWAIT -eq $direct) 'Gravação direta no motor padrão'
 [void][IO.Directory]::CreateDirectory("$PSScriptRoot\motores")
 [IO.File]::WriteAllText("$PSScriptRoot\motores\novo.exe",'novo')
-[IO.File]::WriteAllText("$PSScriptRoot\motores\remaster.exe",'antigo')
+[IO.File]::WriteAllText("$PSScriptRoot\motores\remaster.exe",'padrao')
 Sync-EngineFile (Get-FormProfile)
-Check ([IO.File]::ReadAllText($exe) -eq 'novo') 'Copiar o motor novo'
+Check ([IO.File]::ReadAllText($exe) -eq 'padrao') 'Copiar o motor padrão'
 $motor.SelectedIndex=1
 $cfg=Get-LaunchSettings (Get-FormProfile) -BeforeInstall
-Check ($cfg.LARP_HEAP_DIRECT_FREE -eq '0' -and $cfg.LARP_HEAP_DIRECT_NOWAIT -eq '0') 'Motor antigo desliga a gravação direta'
+Check ($cfg.LARP_HEAP_DIRECT_FREE -eq $direct -and $cfg.LARP_HEAP_DIRECT_NOWAIT -eq $direct) 'Gravação direta no motor novo'
 Sync-EngineFile (Get-FormProfile)
-Check ([IO.File]::ReadAllText($exe) -eq 'antigo') 'Voltar ao motor antigo'
+Check ([IO.File]::ReadAllText($exe) -eq 'novo') 'Copiar o motor novo'
 SimulateClick 'HomeBalanced'
 Check ($ui.stage -eq 'Home' -and $script:scenario -eq 'recommended' -and (Get-FormProfile).EngineBuild -eq 1) 'Perfil pronto mantém o motor'
-$motor.SelectedIndex=0
+$motor.SelectedIndex=1
 SimulateClick 'HomeSafe'
-Check ($ui.stage -eq 'Home' -and (Get-FormProfile).EngineBuild -eq 1 -and (Get-FormProfile).Frames -eq 3) 'Modo seguro usa o motor antigo'
+Check ($ui.stage -eq 'Home' -and (Get-FormProfile).EngineBuild -eq 0 -and (Get-FormProfile).Frames -eq 3) 'Modo seguro usa o motor padrão'
 # GTA6 RP: terceira opção, variáveis e janela própria.
 $motor.SelectedIndex=2
 Check ([string]$win.FindName('Play').Content -match 'RP' -or $inGame) 'Botão Jogar do RP'
 $rpForm=Get-FormProfile
 $cfg=Get-LaunchSettings $rpForm -BeforeInstall
-foreach($k in 'LARP_HEAP_DIRECT_FREE','LARP_HUD_METER','LARP_HUD_WARNINGS','LARP_HUD_TRIP','LARP_HUD_REVS','LARP_HUD_SPRINT'){Check ($cfg[$k] -ceq '1') "RP liga $k"}
+Check ($cfg.LARP_HEAP_DIRECT_FREE -ceq $(if(Test-DirectWrites $rpForm $script:graphics.GPU.Name){'1'}else{'0'})) 'Gravação direta no RP'
+foreach($k in 'LARP_HUD_METER','LARP_HUD_WARNINGS','LARP_HUD_TRIP','LARP_HUD_REVS','LARP_HUD_SPRINT'){Check ($cfg[$k] -ceq '1') "RP liga $k"}
 Check ($rpForm.EngineBuild -eq 2 -and $rpForm.HudMeter -eq 0) 'O RP não muda as escolhas de Mods'
 Capture 'rp-inicio'
 $w=New-RpWindow
@@ -680,13 +688,12 @@ $setupWin.Close()
 Set-SetupChoice 'rp'
 Check ($win.FindName('EngineBuild').SelectedIndex -eq 2 -and $script:scenario -ceq 'recommended' -and $ui.stage -eq 'Home') 'Assistente leva ao RP'
 Set-SetupChoice 'story'
-$wantedEngine=Get-DefaultEngine $script:graphics.GPU.Name
-Check ($win.FindName('EngineBuild').SelectedIndex -eq $wantedEngine -and $win.FindName('HudMeter').SelectedIndex -eq (1-$wantedEngine)) 'Assistente leva à campanha'
+Check ($win.FindName('EngineBuild').SelectedIndex -eq 0 -and $win.FindName('HudMeter').SelectedIndex -eq 1) 'Assistente leva à campanha'
 Set-SafeReopen $true
 Check ($win.FindName('EngineBuild').SelectedIndex -eq 2 -and $win.FindName('Display').SelectedIndex -eq 2) 'Reabrir o RP com cuidado'
 Capture 'reabrir'
 Set-SafeReopen $false
-Check ($win.FindName('EngineBuild').SelectedIndex -eq 1 -and $script:scenario -ceq 'safe') 'Reabrir a campanha com cuidado'
+Check ($win.FindName('EngineBuild').SelectedIndex -eq 0 -and $script:scenario -ceq 'safe') 'Reabrir a campanha com cuidado'
 Check (Test-SetupNeeded "$disk") 'Primeira vez'
 Write-LocalText "$disk\.dimas-assistente" '1';Check (!(Test-SetupNeeded "$disk")) 'Só uma vez'
 # Uma atualização trava todas as páginas e todos os botões do menu.

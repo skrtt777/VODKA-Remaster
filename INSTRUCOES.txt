@@ -1,4 +1,4 @@
-Dimas Vodka 1.0.23 RC • Canal beta • Windows x64
+Dimas Vodka 1.0.24 RC • Canal beta • Windows x64
 
 Para olhar para cima ao mover o mouse para cima, deixe Inverter eixo vertical do mouse desmarcado em Ajustes. Durante a partida, use F4 → Câmera → Inverter eixo vertical → Não e aplique.
 
@@ -13,7 +13,7 @@ Para abrir os arquivos recebidos, clique em Desempenho → Ler resumos. A págin
 1. Feche o jogo. Abra Dimas-Vodka.exe, leia o aviso e clique em Instalar ou atualizar.
 2. Se precisar localizar a campanha, selecione game_scarlett_master.exe na pasta Game\game da sua cópia compatível. Se mudar de pasta, use Desempenho → Placa e PC → Localizar jogo.
 3. Se a instalação anterior for encontrada, você pode copiar os saves. A beta usa uma pasta própria. Os novos saves não são enviados à versão anterior.
-4. Na área de trabalho, abra Dimas Vodka Beta. Em Jogar, escolha Motor novo ou Motor antigo. Se o novo falhar, volte ao antigo. Clique em Ajuda → Cidade com FG 2× → Jogar campanha. Se o botão de cidade não aparecer, escolha Usar recomendado.
+4. Na área de trabalho, abra Dimas Vodka Beta. Em Jogar, use o Motor padrão. O Motor novo está em teste: se falhar, volte ao padrão. Clique em Ajuda → Cidade com FG 2× → Jogar campanha. Se o botão de cidade não aparecer, escolha Usar recomendado.
 5. Aguarde os shaders. Pode haver mais de uma etapa. Na tela do jogador, use Enter ou A no controle com os comandos padrão.
 6. Quando puder andar, aperte F4 ou F10. Abra AMD ou NVIDIA e selecione Geração de quadros. Depois de alguns segundos, veja os quadros reais e gerados. ANTERIOR mostra a última leitura completa com o horário. Um traço indica que falta uma medição.
 7. Para trocar um ajuste, use + ou – e clique em Aplicar. Volte ao jogo com Esc. As opções com seta circular passam a valer na próxima abertura.

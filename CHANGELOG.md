@@ -2,6 +2,16 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.24 RC • canal beta
+
+- **O F3 voltou a abrir na cidade.** Na 1.0.23, depois do login, o fundo desfocava e o painel não aparecia.
+- **Troca dos motores.** O antigo saiu. O que era novo virou o **Motor padrão**, e a cidade continua nele.
+- **Motor novo, em teste,** baseado no [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) 1.1.4 Beta 2 (GPL-3.0). O F10, os avisos, o visual e os mods são os do Dimas Vodka. Na RTX 4090, em 1440p nativo, o FPS ficou empatado com o padrão (48,8 contra 49,5), com menos variação entre um quadro e o seguinte.
+- Na primeira vez, o motor novo demora mais para abrir: ele prepara os próprios gráficos, separados dos do padrão.
+- **Mais memória de vídeo em placas de 10 GB ou mais.** As texturas já usadas ficam guardadas enquanto houver folga, até cerca de 75% do que o Windows libera. Em placas menores, nada muda.
+- **Logo do Dimas Vodka** no medidor da F9.
+- Ainda falta confirmar: placas além da RTX 4090 e DLSS 5 no motor novo.
+
 ## 1.0.23 RC • canal beta
 
 - **Mods que chegam sozinhos.** Quem entra em uma cidade baixa os mods dela antes de jogar e, depois, só o que mudou. Quem abre a cidade é o único que precisa atualizá-los. [Como oferecer mods](docs/CIDADE.md).

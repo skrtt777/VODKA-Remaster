@@ -54,7 +54,6 @@ function Get-OptionHint($k){
         elseif($def.group -eq 'Experimentais' -or $k -in 'frame_warp','depth_of_field','vignette','aim_vignette','dark_edges','heat_haze'){'Experimental. O resultado depende da cena e do motor.'}
         if($k -eq 'neural_rendering'){'DLSS 5 experimental: a IA refaz a luz e os detalhes. Baixe e ligue em Desempenho, em Recursos da placa. Precisa de DLSS, DLAA, FSR ou XeSS.'}
         if($k -like 'neural_rendering_?*'){'Só afeta o DLSS 5 ligado.'}
-        if($k -in $newOptions){'Vale no motor novo e no GTA6 RP. O motor antigo usa sempre o estilo original.'}
         if($k -eq 'frame_warp_reach'){'Requer Frame Warp ativo.'}
         if($k -eq 'reflex'){'Latência NVIDIA. Desligado quando o AMD Anti-Lag 2 está em uso.'}
         if($k -eq 'gamma'){'Ajuste de brilho em SDR.'}
@@ -246,10 +245,10 @@ function Update-Forecast {
     $cfg.resolution=$res[$win.FindName('Resolution').SelectedIndex]
     $cfg.console=Get-ConsoleChoice
     $cfg.engine=[string]($engine.SelectedIndex+1)
-    $cfg.motor=if($win.FindName('EngineBuild').SelectedIndex -eq 1){'antigo'}else{'novo'}
+    $cfg.motor=if($win.FindName('EngineBuild').SelectedIndex -eq 1){'continued'}else{'novo'}
     $cfg.pipelineMode=$win.FindName('PipelineMode').SelectedIndex
     $cfg.fsrPacing=$win.FindName('FsrPacing').SelectedIndex
-    $cfg.nucleos=if($cfg.motor -ceq 'antigo'){0}else{$win.FindName('CoreSpread').SelectedIndex}
+    $cfg.nucleos=$win.FindName('CoreSpread').SelectedIndex
     $cfg.fsrNativeS=[int]($cfg.console -ceq 'series-s' -and $win.FindName('FsrNativeS').SelectedIndex -eq 1)
     $cfg.fsrVersion=if($sc -in 6,7,8,9,12,13){$win.FindName('FsrVersion').SelectedIndex}else{0}
     $cfg.cardMiB=$cardMiB[$win.FindName('CardBudget').SelectedIndex]
@@ -656,10 +655,10 @@ function Update-Home {
     $win.FindName('HeroTitle').Text=if($pick -eq 2){'GTA6 RP'}else{'Campanha'}
     $win.FindName('SaveDate').Visibility=if($pick -eq 2){'Collapsed'}else{'Visible'}
     $win.FindName('EngineNote').Text=if($pick -eq 2){'Liga todos os mods do RP. O save é separado: sua campanha não muda.'}
-        elseif($pick -eq 1){'Você pode voltar ao motor novo quando quiser. Seus saves são os mesmos.'}
-        elseif($gpu -match 'RTX 4090' -and $gpu -notmatch 'Laptop'){'O motor novo rende mais na sua RTX 4090: de 45 para 48 FPS em média, em 1440p nativo.'}
-        elseif($gpu -match 'NVIDIA|GeForce'){'Medido só na RTX 4090. Na sua placa, compare os dois motores.'}
-        else{'Ainda não testado nesta placa. Se algo falhar, volte ao motor antigo.'}
+        elseif($pick -eq 1){'Em teste. A primeira abertura demora mais, para preparar os shaders. Se falhar, volte ao padrão: os saves são os mesmos.'}
+        elseif($gpu -match 'RTX 4090' -and $gpu -notmatch 'Laptop'){'O motor mais testado na sua RTX 4090: 48 FPS em média, em 1440p nativo.'}
+        elseif($gpu -match 'NVIDIA|GeForce'){'O motor mais testado, medido na RTX 4090. Na sua placa, compare os dois.'}
+        else{'Ainda não testado nesta placa. Se algo falhar, use o Modo seguro.'}
     $clean={param($id) $v=[string]$win.FindName($id).SelectedItem;($v -replace '\s+·\s+',' ').Trim()}
     $size=([string]$win.FindName('Resolution').SelectedItem -split '\s+·\s+')[0]
     $extra=if($mapping.Generation[$win.FindName('Generation').SelectedIndex] -eq 1){'sem quadros extras'}else{'com quadros extras'}
@@ -684,7 +683,7 @@ $win.FindName('HomeSharp').IsEnabled=$win.FindName('GuideNative').IsEnabled
 $win.FindName('HomeSharp').ToolTip=$win.FindName('NativeSpec').Text
 $win.FindName('HomeSmooth').IsEnabled=$support.Generation -ne 1
 $win.FindName('HomeSmooth').ToolTip='Prepara 1080p com geração de quadros 2×. Funciona melhor quando a placa já chega perto de 60 FPS reais.'
-$win.FindName('HomeSafe').ToolTip='Janela, 30 FPS, sem mods e com o motor antigo.'
+$win.FindName('HomeSafe').ToolTip='Janela, 30 FPS, sem mods e com o motor padrão.'
 $win.FindName('HomeAdjust').Add_Click({Open-Page 'General'})
 $win.FindName('HomeTab').Add_Click({Open-Page 'Home'})
 $win.FindName('EngineBuild').Add_SelectionChanged({Update-Home;Update-NrCard;Request-Forecast})

@@ -270,7 +270,7 @@ function Get-RpEnvironment([string]$base){
 # O que a janela do RP mostra antes de jogar.
 function Get-RpStatus([string]$base){
     $p=Get-RpFolders $base
-    $s=[ordered]@{engine=[IO.File]::Exists("$base\motores\novo.exe");parts=$false;partsNote='';own=$false;ownDate=$null;campaign=$false;name='';uno=[bool](Get-RpCar $base);names=[IO.File]::Exists("$($p.extras)\nomes-modelos.txt");copies=@(Get-RpCopies $base).Count}
+    $s=[ordered]@{engine=[IO.File]::Exists("$base\motores\remaster.exe");parts=$false;partsNote='';own=$false;ownDate=$null;campaign=$false;name='';uno=[bool](Get-RpCar $base);names=[IO.File]::Exists("$($p.extras)\nomes-modelos.txt");copies=@(Get-RpCopies $base).Count}
     try{
         $list=Read-RpList $base
         foreach($n in $list.Keys){if(![IO.File]::Exists((Get-LocalPath $base "$rpParts/runtime/$n"))){throw "Falta $n. Reinstale a beta."}}

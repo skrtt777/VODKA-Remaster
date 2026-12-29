@@ -12,7 +12,7 @@ function Read-Preferences {
         foreach($k in $fields.Keys){
             if($null -ne $old.$k -and ("$($old.$k)" -notmatch '^\d{1,2}$' -or [int]$old.$k -ge $fields[$k])){throw 'Escolha inválida.'}
         }
-        return $old
+        return (Convert-EngineChoice $old)
     }catch{$script:profileInvalid=$true}
 }
 function Get-ProfileRecoveryNote([string]$session,[bool]$invalid,[bool]$missing){
@@ -76,6 +76,7 @@ function Save-LocalProfile($o,$settings){
     $stage=Join-Path $PSScriptRoot ('.dimas-profile-'+[guid]::NewGuid().ToString('N'))
     try{
         $o.Engine=$script:mode
+        $o.EngineSet=2
         $o.Record=$script:record
         $o.SkipMods=if($script:onceClean){[bool]$win.FindName('SkipMods').IsChecked}else{$script:skipNativeMods}
         $o.Adapter=$script:graphics.GPU.Name

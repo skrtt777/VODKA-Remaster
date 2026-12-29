@@ -1,5 +1,7 @@
-﻿$ErrorActionPreference="Stop"
-Push-Location "$PSScriptRoot\upstream"
+﻿param([switch]$Novo)
+$ErrorActionPreference="Stop"
+# -Novo compila o Motor novo (fontes em motor-novo); sem ele, o Motor padrão (fontes em upstream).
+Push-Location "$PSScriptRoot\$(if($Novo){'motor-novo'}else{'upstream'})"
 try{
     $env:Path="$env:USERPROFILE\.cargo\bin;$env:Path"
     $env:RUSTFLAGS="--remap-path-prefix=$env:USERPROFILE=Remaster"
@@ -10,9 +12,10 @@ try{
     if($LASTEXITCODE -ne 0){throw "Falha de compilação"}
     $built="target\x86_64-pc-windows-msvc\release\vodka.exe"
     $manifest=& $built shader-key
-    if($LASTEXITCODE -ne 0 -or "$manifest" -notmatch "f7ddeb45223fe888"){throw "Verifique o manifesto de shaders"}
-    $name=if(Test-Path "crates\larp-gpu\src\heapfeed\free.rs"){"novo.exe"}else{"remaster.exe"}
-    Copy-Item $built "$PSScriptRoot\motores\$name" -Force
+    if($LASTEXITCODE -ne 0 -or "$manifest" -notmatch $(if($Novo){"14772a471806fe9d"}else{"f7ddeb45223fe888"})){throw "Verifique o manifesto de shaders"}
+    Copy-Item $built "$PSScriptRoot\motores\$(if($Novo){'novo.exe'}else{'remaster.exe'})" -Force
+    # O motor novo usa os shaders substitutos da própria compilação.
+    if($Novo){[void][IO.Directory]::CreateDirectory("$PSScriptRoot\motores\shaders-novo");Copy-Item "target\shader-replace\*" "$PSScriptRoot\motores\shaders-novo" -Recurse -Force}
 }finally{Pop-Location}
 
 

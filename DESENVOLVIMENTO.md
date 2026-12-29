@@ -20,9 +20,11 @@ git -C upstream apply ../motor-novo.patch
 
 Para obter a cópia completa dos fontes da versão baixada, use `.\Dimas-Vodka.exe --fontes`. O ZIP inclui o subdiretório `Fontes/upstream` com as alterações já aplicadas. Para reconstruir o motor a partir dele, rode `Recompilar.ps1` na pasta `Fontes`. Para o painel use o checkout da versão com `logo.ico`, `Padrao` e `opcoes.json`.
 
-O pacote leva dois motores. `motores/remaster.exe` é o antigo, da base com `remaster.patch`. `motores/novo.exe` é o novo, com `motor-novo.patch` aplicado por cima. `Recompilar.ps1` escolhe o nome de saída conforme o código encontrado. Para refazer o antigo a partir dos fontes do ZIP, rode `git apply --reverse ../motor-novo.patch` em `upstream`. O painel liga `LARP_HEAP_DIRECT_FREE` e `LARP_HEAP_DIRECT_NOWAIT` só no motor novo. Sem memória da placa mapeada para a CPU, a gravação direta não inicia e o motor usa a fila. `LARP_SPREAD` vai em `0` no padrão, `2` em Equilibrado e `1` em Mais FPS. `LARP_REPEAT_STATS=1` e `LARP_PLACE_LOG=1` só registram diagnósticos e o painel não os usa.
+O pacote leva dois motores. `motores/remaster.exe` é o **Motor padrão**: a base com `remaster.patch` e `motor-novo.patch` aplicados. `motores/novo.exe` é o **Motor novo**: o [Vodka Continued](https://git.gtahub.st/ClemEsBot1/vodka-continued) 1.1.4 Beta 2 (GPL-3.0) com as mudanças do Dimas Vodka. Os fontes completos dele estão em `Fontes/motor-novo.zip`. Para refazê-lo, extraia esse ZIP em `Fontes/motor-novo` e rode `Recompilar.ps1 -Novo`. Ele leva os próprios shaders substitutos em `motores/shaders-novo` e guarda o cache em `runtime/cache-novo`, separado do padrão.
 
-O identificador de cada compilação é único. A chave do conjunto de shaders desta versão é `f7ddeb45223fe888`. O instalador não leva caches prontos. Os cálculos de desempenho precisam de preparação e repetição a quente no hardware real.
+O painel liga `LARP_HEAP_DIRECT_FREE` e `LARP_HEAP_DIRECT_NOWAIT` só em placas NVIDIA e fora do Modo seguro. No Motor novo, a primeira aciona a gravação direta dele e a segunda não tem efeito. Sem memória da placa mapeada para a CPU, a gravação direta não inicia e o motor usa a fila. `LARP_SPREAD` vai em `0` no padrão, `2` em Equilibrado e `1` em Mais FPS. `LARP_REPEAT_STATS=1` e `LARP_PLACE_LOG=1` só registram diagnósticos e o painel não os usa.
+
+O identificador de cada compilação é único. A chave do conjunto de shaders é `f7ddeb45223fe888` no Motor padrão e `14772a471806fe9d` no Motor novo. O instalador não leva caches prontos. Os cálculos de desempenho precisam de preparação e repetição a quente no hardware real.
 
 ## Testar
 

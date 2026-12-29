@@ -140,7 +140,6 @@ function Update-NrCard {
     }elseif($on){
         $action.Content='Desligar';$action.Tag='disable'
         $label.Text='Ligado para a próxima partida. Se o jogo ficar pesado, diminua a qualidade. Durante o jogo, compare os estilos no F10, em Experimental.'
-        if($win.FindName('EngineBuild').SelectedIndex -eq 1){$label.Text+=' O motor antigo usa só o estilo original.'}
     }elseif($ready){
         $action.Content='Ligar';$action.Tag='enable'
         $label.Text='Pronto e desligado. Ligue para ver a imagem com a luz e os detalhes refeitos por IA.'

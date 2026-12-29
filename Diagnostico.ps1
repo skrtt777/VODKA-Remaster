@@ -823,7 +823,7 @@ function Get-SessionSummary([string]$base,[string]$id,[object[]]$windows,[hashta
         modo=[int]$id.Substring($id.Length-1)
         cenario=Get-SessionScenario $meta $ini ([bool]$state.profileChanged)
         mods=$(if($meta.mods -is [bool]){$meta.mods}else{$null})
-        motor=if($meta.motor -cin 'novo','antigo'){$meta.motor}else{$null}
+        motor=if($meta.motor -cin 'novo','antigo','continued'){$meta.motor}else{$null}
         universalMFG=$(if($meta.mfg -is [bool]){$meta.mfg}else{$null})
         modsNoHud=$(if($meta.velocimetroHud -eq 1 -or $meta.avisosHud -eq 1 -or $meta.viagemHud -eq 1 -or $meta.giroHud -eq 1 -or $meta.cronometroHud -eq 1){[ordered]@{velocimetro=$meta.velocimetroHud -eq 1;avisos=$meta.avisosHud -eq 1;hodometro=$meta.viagemHud -eq 1;marchaGiro=$meta.giroHud -eq 1;cronometro=$meta.cronometroHud -eq 1;tela=$(if($meta.telaHud -eq 1){'alternativa'}else{'automática'});resultado=Get-HudMeterReport $log}}else{$null})
         carregamento=$(if($meta.pipelineMode -eq 1){'sob demanda'}elseif($meta.pipelineMode -eq 2){'sob demanda com histórico'}elseif($meta.pipelineMode -eq 3){'seletivo'}else{'padrão'})
@@ -1039,7 +1039,7 @@ function Format-SessionSummary($summary) {
         }
         if($summary.foraDaCampanha){"Fora da campanha ou em transição   ·   $($summary.foraDaCampanha) amostras excluídas"}
         if($summary.cenaIndefinida){"Estado da campanha indisponível   ·   $($summary.cenaIndefinida) amostras excluídas"}
-        if($summary.motor){"Motor escolhido   ·   $($summary.motor)"}
+        if($summary.motor){"Motor escolhido   ·   $(@{novo='padrão';antigo='antigo';continued='novo'}[$summary.motor])"}
         if($summary.universalMFG){'Componente de geração   ·   Universal MFG 1.7.3'}
         if($summary.modsNoHud){
             "Mods no HUD, tela $($summary.modsNoHud.tela)   ·   $(@{funcionou='O HUD do jogo os executou. Confira se apareceram na tela.';adicionado='Entregues ao jogo, mas o HUD não chegou a executá-los.';recusado='O HUD do jogo não aceitou a alteração.';'sem-hud'='O HUD esperado não foi carregado nesta partida.'}[$summary.modsNoHud.resultado])"
@@ -1210,7 +1210,7 @@ function Get-RecentSessions([string]$homeDir,$gpu){
         $cfg.console=if(Test-Path "$folder\$id.console"){[IO.File]::ReadAllText("$folder\$id.console")}else{'series-s'}
         $cfg.engine=$id.Substring($id.Length-1)
         $cfg.antilag=[bool]$meta.antilag
-        $cfg.motor=if($meta.motor -ceq 'novo'){'novo'}else{'antigo'}
+        $cfg.motor=if($meta.motor -cin 'novo','continued'){$meta.motor}else{'antigo'}
         $cfg.pipelineMode=[int]$meta.pipelineMode
         $cfg.fsrNativeS=[int]($meta.fsrNativeS -is [int] -and $meta.fsrNativeS -eq 1 -and $cfg.console -ceq 'series-s')
         $cfg.fsrPacing=[int]($meta.fsrPacing -is [int] -and $meta.fsrPacing -eq 1)

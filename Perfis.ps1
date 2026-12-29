@@ -7,6 +7,7 @@ function Get-FormProfile {
         $o[$k]=if($k -in 'Scale','Generation'){$mapping[$k][$idx]}else{$idx}
     }
     $o.Engine=$engine.SelectedIndex+1
+    $o.EngineSet=2
     $o.Record=[bool]$win.FindName('Record').IsChecked
     $o.SkipMods=[bool]$win.FindName('SkipMods').IsChecked
     $o.AntiLag=[bool]$win.FindName('AntiLag').IsChecked
@@ -32,6 +33,7 @@ function Read-PortableProfile([string]$path){
     if($o.ConsoleModel -cnotin 'series-s','series-x' -or $o.ConsoleModel -isnot [string] -or $o.Engine -isnot [int] -or $o.Engine -notin 1,2,3 -or $o.Record -isnot [bool] -or $o.AntiLag -isnot [bool]){throw 'Perfil geral inválido.'}
     # Perfis anteriores à 1.0.3 não escolhem motor. A escolha atual continua.
     if(!$o.PSObject.Properties['EngineBuild']){$o|Add-Member -NotePropertyName EngineBuild -NotePropertyValue ([int]$win.FindName('EngineBuild').SelectedIndex)}
+    else{$o=Convert-EngineChoice $o}
     foreach($k in $optionalSelectors){
         if(!$o.PSObject.Properties[$k]){$o|Add-Member -NotePropertyName $k -NotePropertyValue 0}
     }
@@ -58,7 +60,7 @@ function Set-FormProfile($o,$advanced,[string]$kind='custom'){
         }
         foreach($k in $fields.Keys){
             if($k -eq 'EngineBuild'){
-                $choice[$k]=if($kind -eq 'safe'){1}elseif("$($o.$k)" -match '^[012]$'){[int]$o.$k}else{[int]$win.FindName($k).SelectedIndex}
+                $choice[$k]=if($kind -eq 'safe'){0}elseif("$($o.$k)" -match '^[012]$'){[int]$o.$k}else{[int]$win.FindName($k).SelectedIndex}
                 continue
             }
             if($k -in $optionalSelectors -and $null -eq $o.$k){$choice[$k]=0;continue}

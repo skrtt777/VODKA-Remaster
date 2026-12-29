@@ -56,9 +56,9 @@ function Update-Setup {
     $w=$script:setup.win
     $gpu=[string]$script:graphics.GPU.Name
     $ok=[string][char]0x2713;$bad='!'
-    $w.FindName('CardLine').Text=if($gpu){"$ok   $gpu. "+$(if((Get-DefaultEngine $gpu) -eq 0){'Vou usar o motor novo.'}else{'Na campanha, vou usar o motor antigo, o mais testado nesta marca.'})}else{"$bad   Não reconheci a placa de vídeo. Vou usar ajustes leves."}
+    $w.FindName('CardLine').Text=if($gpu){"$ok   $gpu. Vou usar o motor padrão."+$(if($gpu -notmatch '\bNVIDIA\b|GeForce'){' Ele ainda não foi testado nesta marca.'})}else{"$bad   Não reconheci a placa de vídeo. Vou usar ajustes leves."}
     $rp=Get-RpStatus $PSScriptRoot
-    $w.FindName('PartsLine').Text=if($rp.engine -and $rp.parts){"$ok   Motor e mods instalados."}elseif($rp.partsNote){"$bad   $($rp.partsNote)"}else{"$bad   Falta o motor novo. Reinstale a beta."}
+    $w.FindName('PartsLine').Text=if($rp.engine -and $rp.parts){"$ok   Motor e mods instalados."}elseif($rp.partsNote){"$bad   $($rp.partsNote)"}else{"$bad   Falta o motor. Reinstale a beta."}
     $path=Read-GamePath
     $found=[IO.File]::Exists($path) -and [IO.Path]::GetFileName($path) -ieq 'game_scarlett_master.exe'
     $w.FindName('GameLine').Text=if($found){"$ok   Jogo encontrado."}else{"$bad   Não achei o jogo. Aponte o arquivo game_scarlett_master.exe, na pasta Game\game."}
@@ -98,8 +98,8 @@ function Set-SetupChoice([string]$pick){
     # A escolha do modo faz parte do perfil: não vira um ajuste personalizado.
     $ui.settingProfile=$true
     try{
-        $win.FindName('EngineBuild').SelectedIndex=if($pick -eq 'rp'){2}else{Get-DefaultEngine $script:graphics.GPU.Name}
-        Set-HudExtras ($pick -ne 'rp' -and $win.FindName('EngineBuild').SelectedIndex -eq 0)
+        $win.FindName('EngineBuild').SelectedIndex=if($pick -eq 'rp'){2}else{0}
+        Set-HudExtras ($pick -ne 'rp')
     }finally{$ui.settingProfile=$false}
     Open-Page 'Home'
     Update-Home

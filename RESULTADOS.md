@@ -2,6 +2,19 @@
 
 [Guia para testar na RX 7600](VALIDACAO.md) · [Roteiro da 1.0](ROADMAP.md) · [Voltar ao painel](README.md)
 
+## Motor padrão e motor novo na 1.0.24 RC
+
+i9-14900K e RTX 4090, 2560 × 1440, DLAA, sem geração e sem mods. Mesma rota a pé e de dia. Janela de 116 segundos por passagem.
+
+| Motor | FPS por passagem | P99 | Diferença típica entre quadros seguidos |
+|---|---|---:|---:|
+| Padrão | 49,50 · 49,53 · 49,63 · 49,54 | 23,5 a 23,8 ms | 1,3 ms |
+| Novo, otimizado para o processador | 49,06 · 48,65 · 48,74 | 23,1 ms | 0,4 ms |
+
+O FPS ficou praticamente igual, e o motor novo foi mais regular. Os dois são limitados pelo processador nessa cena. Nenhum chega a 60 FPS constantes. Faltam testes ao dirigir, à noite, em interiores e em outras placas.
+
+Com a nova reserva de texturas, o uso de memória de vídeo passou de cerca de 8,9 GB para 9,0 a 9,5 GB no mesmo lugar e chegou a 10,8 GB em uma caminhada longa, ainda subindo.
+
 ## Núcleos do processador na 1.0.5 RC
 
 i9-14900K e RTX 4090, 2560 × 1440, DLAA, sem geração e sem mods. Mesma rota a pé e de dia, passagens alternadas. Cada opção foi comparada ao padrão medido na mesma série.
