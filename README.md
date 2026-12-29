@@ -1,6 +1,6 @@
-# Dimas Vodka 1.0.24 RC
+# Dimas Vodka 1.0.25 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.24-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.25-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e o painel, baixe o EXE acima e execute. Ele atualiza a mesma pasta e preserva seus saves e ajustes.
 
@@ -43,12 +43,14 @@ Em placas de 10 GB ou mais, os dois motores guardam mais texturas enquanto houve
 
 ![Página do GTA6 RP](docs/gta6-rp.png)
 
-O terceiro cartão de **Início** abre o jogo como uma vida em Leonida, para um jogador: documento, emprego de entregador, fome, sede, mochila, contas, gasolina, setas e pisca-alerta. Ele usa o motor padrão e liga sozinho todos os mods do HUD.
+O terceiro cartão de **Início** abre o jogo como uma vida em Leonida, para um jogador: documento, banco, fome, sede, gasolina, setas e pisca-alerta. Ele usa o motor padrão e liga sozinho todos os mods do HUD.
 
 1. Em **Início**, escolha **GTA6 RP** e clique em **Jogar GTA6 RP**.
 2. Na cidade, aperte **F3** e faça seu documento.
-3. Em **Trabalho**, escolha Entregador e bata o ponto.
-4. Em **Emergência**, chame polícia, ambulância ou bombeiros. O 911 do celular abre a mesma tela.
+3. Daí em diante, **F3** faz o personagem pegar o celular. Os aplicativos do RP ficam nele: **Documento**, **Banco**, **Mensagens** e **Garagem**.
+4. Coma e beba. Os medidores de fome e sede ficam no canto da tela.
+
+Mensagens e Garagem só funcionam em um servidor.
 
 **Como jogar e testar teclas** abre uma janela com o guia, o teste do teclado e do controle Xbox e as cópias do progresso.
 
@@ -66,11 +68,11 @@ Um PC guarda a cidade, como em um servidor de RP, e os outros entram nela.
 
 A cidade é um servidor dedicado: abre em uma janela própria, minimizada, e continua no ar com o jogo e o painel fechados. Nela dá para escrever `jogadores`, `hora 21:30`, `clima chuva`, `expulsar NOME`, `copia`, `ajuda` e `sair`. Nome, vagas, duração do dia e clima ficam em `servidor.cfg`, na mesma pasta do banco de dados. Ao criar, dá para escolher outro disco.
 
-O servidor guarda nome, emprego, dinheiro, mochila, contas e lugar de cada um, com cópias automáticas. O RP de jogar sozinho não muda.
+O servidor guarda nome, dinheiro, banco, mensagens, carros, roupas, fome, sede e lugar de cada um, com cópias automáticas. O RP de jogar sozinho não muda.
 
 Personagens, hora, clima, trânsito, pedestres e os carros que vocês dirigem são os mesmos para quem está perto. Perto do carro de um amigo, aperte **G** para ir de carona. Tiros, dano e morte também valem na tela de todos. As missões da história ficam de fora, e a cor do carro pode ser diferente em cada tela.
 
-Dentro da cidade, **B** abre os gestos, **T** abre a conversa e **F3** abre o painel, com pagamentos entre jogadores, grupo, empregos (entregador, taxista, mecânico, policial e paramédico) e garagem com placa. Para trocar de roupa, vá a uma das 9 lojas marcadas no mapa. Quem decide o dinheiro é o servidor. O [guia da cidade](docs/CIDADE.md) explica tudo, inclusive como administrar, banir e voltar uma cópia.
+Dentro da cidade, **B** abre os gestos, **T** abre a conversa e **F3** pega o celular, com documento, banco e transferências, mensagens entre jogadores e garagem. Empregos ainda não existem no RP novo. Para trocar de roupa, vá a uma das 9 lojas marcadas no mapa. Quem decide o dinheiro é o servidor. O [guia da cidade](docs/CIDADE.md) explica tudo, inclusive como administrar, banir e voltar uma cópia.
 
 Mande o código só para quem você confia. Os PCs falam direto entre si, com cifra, e quem entra pode ver o seu endereço de internet. Para se acharem, usam ntfy.sh, Cloudflare e Google, que veem esse endereço, mas não o código nem a conversa. Se a internet de um dos lados bloquear a ligação direta, o painel avisa.
 

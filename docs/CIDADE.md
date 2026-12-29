@@ -9,26 +9,24 @@
 | Criar usuário ou entrar | Abre sozinho quando a cidade carrega. A conta vale só naquela cidade |
 | Criar o personagem | Abre sozinho na primeira entrada |
 | Conversar com todos | **T**, escreva e aperte Enter |
-| Abrir o painel | **F3** |
+| Pegar ou guardar o celular | **F3** |
 | Fazer gestos, sentar ou dançar | **B** |
 | Trocar de roupa | Vá a uma loja de roupa marcada no mapa e siga o aviso na tela |
 | Criar carro, objeto, pessoa ou arma | **F5** |
 | Pegar carona | **G** perto do carro de um amigo |
-| Pagar, cobrar ou convidar para o grupo | F3 → **Cidade** → escolha a pessoa |
-| Responder convite ou cobrança | **Y** aceita, **N** recusa |
-| Render-se | F3 → **Cidade**. Aparece “(rendido)” no seu nome |
-| Comprar, tirar ou guardar um carro | F3 → **Garagem** |
-| Escolher emprego e começar o turno | F3 → **Trabalho** |
+| Mostrar RG ou passaporte | F3 → **Documento** → **Mostrar a alguém**, a até 5 metros |
+| Depositar, sacar ou transferir | F3 → **Banco** |
+| Escrever para outro jogador | F3 → **Mensagens** |
+| Guardar, chamar ou consertar um carro | F3 → **Garagem** |
+| Matar a sede de graça | Chegue a um bebedouro e siga o aviso na tela |
 
-- **Entregador:** pegue o pacote e entregue no lugar marcado. Em grupo, quem estiver junto também recebe.
-- **Policial:** chegue perto de quem está procurado ou se rendeu para algemar. Depois de algemado, dá para prender.
-- **Paramédico:** chegue perto de quem está ferido para atender.
-- **Mecânico:** conserta o carro de outro jogador que estiver perto.
-- **Taxista:** combine a corrida pela conversa e use **Cobrar** no fim.
+- **Fome e sede:** a sede acaba em 60 minutos de jogo e a fome em 90. Coma e beba o que o jogo vende. Com a reserva em zero, a saúde cai até certo ponto; comer e beber a devolvem.
+- **Garagem:** crie um carro no F5, sente ao volante, pare e escolha **Guardar este carro**. **Chamar** o traz para a rua mais próxima, com uma marca no mapa. Cabem 10 carros por pessoa.
+- Carro destruído volta para a garagem como danificado, e o conserto custa $ 500. Se você sair da cidade, o carro vazio é recolhido depois de 5 minutos.
+- A cor e a placa do carro podem mudar quando ele volta. O estado do motor é o mesmo.
 - **Roupas:** experimentar é grátis. Cada peça custa de $20 a $360, sai da carteira e fica sua: usar de novo não custa nada. **Só as minhas** mostra o que você já comprou.
-- Só o turno aberto paga salário.
 - Guarde dinheiro no **banco**: se a polícia do próprio jogo prender você, ela leva o que está na carteira.
-- Se o carro da garagem sumir ou for destruído, use **Guardar**. O seguro o devolve e a conta vai para **Contas**.
+- Ainda não há empregos. Cada pessoa começa com $ 500; quem administra pode usar `dar NOME 500`, e os scripts da cidade também podem pagar.
 
 ## Lista de servidores
 
@@ -57,8 +55,7 @@ Escreva na janela do servidor, ou na conversa do jogo com uma barra na frente (`
 | `dar NOME 500`, `tirar NOME 500` | Muda o dinheiro, e fica anotado |
 | `extrato NOME` | Últimos ganhos e gastos |
 | `senha USUARIO NOVA` | Troca a senha de quem esqueceu |
-| `soltar NOME` | Tira da cadeia |
-| `ir NOME`, `trazer NOME`, `cadeia` | Só no jogo. `cadeia` faz do seu lugar a nova cadeia |
+| `ir NOME`, `trazer NOME` | Só no jogo |
 | `copia` | Guarda uma cópia agora |
 | `restaurar` | Lista as cópias; `restaurar 1` volta para a mais nova e fecha a cidade |
 | `codigo`, `sair` | Mostra o código; fecha a cidade |
@@ -71,7 +68,7 @@ Ficam na pasta do servidor, que você escolhe ao criar:
   - A rua é do servidor e igual para todos: `carros_andando`, `carros_parados` e `pedestres` valem para cada grupo de jogadores próximos, e `populacao_total` é o teto da cidade inteira (até 128). Cidade nova vem com tudo em 0, ou seja, rua vazia. Para ter movimento, use 12, 8, 12 e 96.
   - `rua = jogadores` volta ao jeito antigo, em que a rua vem do jogo de um dos jogadores.
 - `publica = sim` em `servidor.cfg` mostra a cidade na lista de todos; `nao` é o normal.
-- `cidade.db`: o banco, com jogadores, dinheiro, carros e punições. Não abra enquanto a cidade estiver no ar.
+- `cidade.db`: o banco, com jogadores, dinheiro, mensagens, carros e punições. Não abra enquanto a cidade estiver no ar.
 - `copias`: cópias automáticas a cada 2 horas e ao abrir.
 - `registro.txt`: quem entrou, saiu e o que a administração fez.
 

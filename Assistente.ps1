@@ -18,7 +18,7 @@
  </StackPanel></Border>
  <TextBlock Text="O que você quer jogar?" FontSize="16" FontWeight="SemiBold" Margin="0,20,0,10"/>
  <UniformGrid Columns="2">
-  <Button Name="PickRp" Height="104" Margin="0,0,6,0" HorizontalContentAlignment="Left" BorderThickness="2"><StackPanel Width="300"><TextBlock Text="GTA6 RP" FontSize="18" FontWeight="Bold" Foreground="#FFB02E"/><TextBlock Text="Viva como um cidadão: documento, emprego, fome e contas. O jogo ensina os primeiros passos." FontSize="13" FontWeight="Normal" Foreground="#C3C9E2" TextWrapping="Wrap" Margin="0,5,0,0"/></StackPanel></Button>
+  <Button Name="PickRp" Height="104" Margin="0,0,6,0" HorizontalContentAlignment="Left" BorderThickness="2"><StackPanel Width="300"><TextBlock Text="GTA6 RP" FontSize="18" FontWeight="Bold" Foreground="#FFB02E"/><TextBlock Text="Viva como um cidadão: documento, banco, fome e sede. O jogo ensina os primeiros passos." FontSize="13" FontWeight="Normal" Foreground="#C3C9E2" TextWrapping="Wrap" Margin="0,5,0,0"/></StackPanel></Button>
   <Button Name="PickStory" Height="104" Margin="6,0,0,0" HorizontalContentAlignment="Left" BorderThickness="2"><StackPanel Width="300"><TextBlock Text="Campanha" FontSize="18" FontWeight="Bold" Foreground="#5CE1F2"/><TextBlock Text="A história do jogo, com velocímetro, gasolina e avisos do carro na tela." FontSize="13" FontWeight="Normal" Foreground="#C3C9E2" TextWrapping="Wrap" Margin="0,5,0,0"/></StackPanel></Button>
  </UniformGrid>
  <TextBlock Name="Hint" FontSize="13.5" Foreground="#A3AAC8" TextWrapping="Wrap" MinHeight="38" Margin="0,12,0,0"/>

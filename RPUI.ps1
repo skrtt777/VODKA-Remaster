@@ -1,9 +1,9 @@
 ﻿# Janela do GTA6 RP: guia, teste de teclas, estado das peças e cópias do progresso.
 $script:rpUi=@{win=$null;page='';keys=@{};pads=@{};hit=@{};timer=$null;play=$false}
 $rpPages=[ordered]@{
-    Start=@('Começar',0xE768,'Quatro passos até a sua primeira entrega.')
+    Start=@('Começar',0xE768,'Quatro passos para entrar na cidade.')
     Friends=@('Servidores',0xE716,'Entre em uma cidade ou crie a sua. O servidor guarda o progresso de cada um.')
-    Citizen=@('Painel do cidadão',0xE77B,'Aperte F3 no jogo. O jogo continua, mas a câmera fica parada.')
+    Citizen=@('Celular',0xE8EA,'Aperte F3 no jogo: o personagem pega o celular, e os aplicativos do RP estão nele.')
     Hotkeys=@('Teclas',0xE765,'Aperte cada tecla aqui para conferir se o seu teclado envia o comando.')
     Street=@('Na rua',0xE804,'O que muda no volante e no mapa.')
     Maker=@('Criador',0xE710,'Carros, pessoas e objetos do jogo, para testar e brincar.')
@@ -11,7 +11,7 @@ $rpPages=[ordered]@{
 }
 $rpKeyGroups=@(
     @('A qualquer hora','Left',@(
-        @(0x72,'F3','Abre e fecha o painel do cidadão'),
+        @(0x72,'F3','Pega e guarda o celular'),
         @(0x73,'F4','Ajustes de imagem do Dimas Vodka'),
         @(0x74,'F5','Criador de carros, pessoas e objetos'),
         @(0x75,'F6','Solta ou prende o mouse'),
@@ -21,39 +21,29 @@ $rpKeyGroups=@(
         @(0xBC,',','Seta para a esquerda'),
         @(0xBE,'.','Seta para a direita'),
         @(0x4D,'M','Pisca-alerta'))),
-    @('Com o painel F3 aberto','Right',@(
-        @(0x51,'Q','Aba anterior'),
-        @(0x45,'E','Próxima aba'),
+    @('Com o celular aberto','Right',@(
         @(0x26,'↑ ↓ ← →','Movem a seleção'),
         @(0x0D,'Enter','Escolhe'),
-        @(0x46,'F','Joga o item fora, na mochila'),
         @(0x08,'Backspace','Volta e fecha')))
 )
 $rpPadGroup=@(
-    @(0x300,'LB / RB','Trocam de aba'),
     @(0x000F,'Direcional','Move a seleção'),
     @(0x1000,'A','Escolhe'),
-    @(0x8000,'Y','Joga o item fora'),
     @(0x2000,'B','Volta e fecha')
 )
 $rpCitizen=@(
-    @(0xE80F,'Início','Nome e RG, fome, sede e o botão que salva o jogo.'),
-    @(0xE7B8,'Mochila','Leva até 10 kg. Escolha um item para comer, beber ou jogar fora.'),
-    @(0xE719,'Pedir comida','Paga o preço mais $ 5 de taxa. O pedido chega em menos de 1 minuto.'),
-    @(0xE821,'Trabalho','Vire Entregador e bata o ponto. Entrega rápida rende gorjeta.'),
-    @(0xE8C7,'Contas','Chegam a cada 45 minutos. Pague em até 20 minutos ou leve 10% de multa.'),
-    @(0xE804,'Veículo','Tanque, motor e lataria. Também liga o pisca-alerta e pede um galão.'),
-    @(0xE717,'Emergência','Chame polícia, ambulância ou bombeiros. O 911 também está nos contatos do celular.')
+    @(0xE779,'Documento','RG e passaporte. Dá para mostrar a quem está a até 5 metros. É aqui também que se salva o jogo.'),
+    @(0xE8C7,'Banco','Deposite, saque e veja o extrato. Em um servidor, transfira para outra pessoa.'),
+    @(0xE8BD,'Mensagens','Converse com quem joga no mesmo servidor. Quem está fora recebe quando voltar.'),
+    @(0xE804,'Garagem','Só em servidores. Guarde o carro que você criou no F5 e chame de volta quando quiser.')
 )
 $rpStreet=@(
     @(0xEC4A,'Velocímetro completo','Velocidade, marcha, giro, gasolina e saúde do motor aparecem sozinhos ao dirigir.'),
     @(0xE7BA,'Avisos','A tela avisa com 15% de gasolina ou com o motor em 65%.'),
     @(0xE72A,'Setas e pisca-alerta','A seta desliga depois da curva. O alerta fica até você apertar M de novo.'),
-    @(0xE945,'Gasolina de verdade','O tanque esvazia. Vá a um posto ou peça um galão por $ 60, que enche 30%.'),
+    @(0xE945,'Gasolina de verdade','O tanque esvazia. Quando estiver no fim, vá a um posto.'),
     @(0xE916,'0 a 100 e hodômetro','Segure o freio de mão, acelere e solte. O hodômetro mostra a autonomia.'),
-    @(0xEB51,'Fome e sede','A sede acaba em 35 minutos e a fome em 50. Sem comer nem beber, a saúde cai.'),
-    @(0xE730,'Polícia e ficha','Fugir: $ 60 por estrela. Prisão: fiança e ficha. Limpar a ficha: $ 500.'),
-    @(0xE95E,'Ambulância e hospital','Ambulância: $ 90. Hospital, se desmaiar: $ 180. Tudo vai para Contas.')
+    @(0xEB51,'Fome e sede','A sede acaba em 60 minutos e a fome em 90. Compre comida nas lojas do jogo ou beba água de graça em um bebedouro.')
 )
 $rpMaker=@(
     @('F5','Abre e fecha'),@('↑ ↓ ← →','Escolhem categoria e modelo'),@('Letras','Buscam pelo nome ou ID'),@('Enter','Cria na sua frente'),
@@ -150,12 +140,12 @@ $rpMaker=@(
      </StackPanel></Border>
      <TextBlock Name="MpError" FontSize="13.5" Foreground="#FFB02E" TextWrapping="Wrap" Margin="0,12,0,0"/>
      <StackPanel Name="MpHelp"><TextBlock Text="Como funciona hoje" FontSize="16" FontWeight="SemiBold" Margin="0,10,0,6"/>
-     <TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="O servidor guarda nome, emprego, dinheiro, mochila, roupas, contas e lugar de cada um. O RP de jogar sozinho não muda. Hora, clima, trânsito, pedestres e os carros que vocês dirigem são os mesmos para quem está perto, e tiros ferem na tela de todos. As missões da história ficam de fora. Os mods e as atualizações da cidade chegam sozinhos quando você entra."/>
+     <TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="O servidor guarda nome, dinheiro, banco, mensagens, carros, roupas, fome, sede e lugar de cada um. O RP de jogar sozinho não muda. Hora, clima, trânsito, pedestres e os carros que vocês dirigem são os mesmos para quem está perto, e tiros ferem na tela de todos. As missões da história ficam de fora. Os mods e as atualizações da cidade chegam sozinhos quando você entra."/>
      <TextBlock FontSize="12.5" Foreground="#8A92B2" TextWrapping="Wrap" LineHeight="18" Margin="0,10,0,0" Text="Os PCs falam direto entre si: quem entra na sua cidade pode ver o seu endereço de internet, e o servidor em que você entra pode ver o seu. Para se acharem, usam serviços públicos (ntfy.sh, Cloudflare e Google), que veem esse endereço, mas não a conversa. O código de uma cidade aberta a todos também fica visível. Se o Windows perguntar, permita dimas-sala.exe e dimas-servidor.exe."/></StackPanel>
     </StackPanel></ScrollViewer>
     <ScrollViewer Name="Citizen" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel Margin="0,0,10,12">
      <UniformGrid Name="Tabs" Columns="2"/>
-     <Border CornerRadius="12" Background="#2A1E10" Padding="16,12" Margin="0,4,10,0"><TextBlock FontSize="13.5" Foreground="#FFDFA8" TextWrapping="Wrap" Text="Sem teclado por perto? Abra o celular do jogo e escolha o aplicativo Cidadão. O mouse também funciona no painel."/></Border>
+     <Border CornerRadius="12" Background="#2A1E10" Padding="16,12" Margin="0,4,10,0"><TextBlock FontSize="13.5" Foreground="#FFDFA8" TextWrapping="Wrap" Text="Se o jogo não deixar pegar o celular na hora, o F3 abre uma tela com os mesmos aplicativos."/></Border>
     </StackPanel></ScrollViewer>
     <Grid Name="Hotkeys" Visibility="Collapsed">
      <Grid.RowDefinitions><RowDefinition Height="84"/><RowDefinition/></Grid.RowDefinitions>
@@ -186,7 +176,7 @@ $rpMaker=@(
     </StackPanel></ScrollViewer>
     <ScrollViewer Name="Progress" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel Margin="0,0,10,12">
      <TextBlock FontSize="14.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="22" Text="Na primeira vez, o RP copia a sua campanha e segue daí. Depois disso, cada modo grava no seu próprio lugar. O save e os dados do cidadão são copiados antes e depois de cada partida."/>
-     <Border CornerRadius="12" Background="#111428" BorderBrush="#20253F" BorderThickness="1" Padding="16,12" Margin="0,14,10,0"><TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="Para salvar: aperte F3, abra Início e escolha salvar o jogo. Espere o aviso de jogo salvo antes de fechar."/></Border>
+     <Border CornerRadius="12" Background="#111428" BorderBrush="#20253F" BorderThickness="1" Padding="16,12" Margin="0,14,10,0"><TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="Para salvar: aperte F3, abra Documento e escolha Salvar jogo. Espere o aviso de jogo salvo antes de fechar."/></Border>
      <TextBlock Text="Voltar a uma cópia" FontSize="16" FontWeight="SemiBold" Margin="0,18,0,8"/>
      <StackPanel Name="Copies"/>
     </StackPanel></ScrollViewer>
@@ -591,7 +581,7 @@ function New-RpWindow {
         [void]$w.FindName('Rail').Children.Add($b)
     }
     $n=0
-    foreach($s in @('Clique em Jogar GTA6 RP','O jogo abre pelo motor padrão, com os mods já ligados.'),@('Entre na cidade','Continue o jogo e espere poder andar pela rua.'),@('Aperte F3 e faça seu documento','Digite seu nome. O painel do cidadão guarda tudo.'),@('Comece a trabalhar','Em Trabalho, escolha Entregador e bata o ponto. A rota aparece no mapa.')){
+    foreach($s in @('Clique em Jogar GTA6 RP','O jogo abre pelo motor padrão, com os mods já ligados.'),@('Entre na cidade','Continue o jogo e espere poder andar pela rua.'),@('Aperte F3 e faça seu documento','Digite seu nome. Depois disso, o F3 abre o celular.'),@('Cuide da fome e da sede','Os medidores ficam no canto da tela. Coma, beba e use os aplicativos do celular.')){
         $n++;[void]$w.FindName('Steps').Children.Add((New-RpCard "$n" $s[0] $s[1]))
     }
     foreach($c in $rpCitizen){[void]$w.FindName('Tabs').Children.Add((New-RpCard $c[0] $c[1] $c[2]))}

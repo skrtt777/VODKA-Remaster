@@ -74,7 +74,7 @@ foreach($id in $rpPages.Keys){
         Check (!(Invoke-RpKey 0x5A $true) -and !(Invoke-RpKey 0x09 $true)) 'Tecla sem função'
         Update-RpPad 0x1000;Check $script:rpUi.hit['p4096'] 'Botão A';Update-RpPad 0
         [void](Invoke-RpKey 0xBC $true)
-        Check ($w.FindName('Score').Text -eq '3 de 15') "Contagem $($w.FindName('Score').Text)"
+        Check ($w.FindName('Score').Text -eq '3 de 12') "Contagem $($w.FindName('Score').Text)"
     }else{Check (!(Invoke-RpKey 0x72 $true)) 'Teste só na página Teclas'}
     $w.UpdateLayout()
     $im=[Windows.Media.Imaging.RenderTargetBitmap]::new(1040,660,96,96,[Windows.Media.PixelFormats]::Pbgra32)

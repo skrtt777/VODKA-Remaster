@@ -2,6 +2,19 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.25 RC • canal beta
+
+- **O RP foi refeito.** Saíram empregos, mochila, contas, pedidos de comida e multas. Agora ele é mais simples, com espaço para crescer. Nome, dinheiro, roupas e lugar de cada um continuam.
+- **F3 pega o celular do próprio jogo,** com a animação do personagem. Os aplicativos do RP ficam na tela dele, também dentro do carro.
+- **Fome e sede** com medidores discretos no canto. Comida e bebida compradas no jogo contam, e os bebedouros do mapa servem água de graça.
+- **Banco:** depósito, saque, transferência entre jogadores e extrato.
+- **Mensagens** entre jogadores do mesmo servidor. Quem está fora recebe ao voltar.
+- **Documento:** RG e passaporte, que podem ser mostrados a quem está perto.
+- **Garagem:** guarde o carro criado no F5 e chame de volta com o motor no mesmo estado. Carro destruído pode ser consertado.
+- **Metrô:** os vagões não são mais enviados aos outros jogadores como se fossem carros.
+- **Atualizem todos juntos**, e quem abre a cidade precisa fechar e abrir o servidor pelo painel.
+- Ainda falta confirmar: dois PCs reais, controle e mouse nos aplicativos, e carro explodindo. A cor e a placa do carro podem mudar ao sair da garagem.
+
 ## 1.0.24 RC • canal beta
 
 - **O F3 voltou a abrir na cidade.** Na 1.0.23, depois do login, o fundo desfocava e o painel não aparecia.
