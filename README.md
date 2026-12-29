@@ -1,6 +1,6 @@
-# Dimas Vodka 1.0.25 RC
+# Dimas Vodka 1.0.26 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.25-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.26-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e o painel, baixe o EXE acima e execute. Ele atualiza a mesma pasta e preserva seus saves e ajustes.
 
@@ -47,10 +47,10 @@ O terceiro cartão de **Início** abre o jogo como uma vida em Leonida, para um 
 
 1. Em **Início**, escolha **GTA6 RP** e clique em **Jogar GTA6 RP**.
 2. Na cidade, aperte **F3** e faça seu documento.
-3. Daí em diante, **F3** faz o personagem pegar o celular. Os aplicativos do RP ficam nele: **Documento**, **Banco**, **Mensagens** e **Garagem**.
+3. Daí em diante, **F3** faz o personagem pegar o celular. Os aplicativos do RP ficam nele: **WhatUp**, **Banco**, **Garagem**, **Documento**, **Agenda** e **Configurações**.
 4. Coma e beba. Os medidores de fome e sede ficam no canto da tela.
 
-Mensagens e Garagem só funcionam em um servidor.
+WhatUp, Agenda e Garagem só funcionam em um servidor.
 
 **Como jogar e testar teclas** abre uma janela com o guia, o teste do teclado e do controle Xbox e as cópias do progresso.
 

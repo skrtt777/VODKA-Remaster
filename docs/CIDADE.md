@@ -16,10 +16,15 @@
 | Pegar carona | **G** perto do carro de um amigo |
 | Mostrar RG ou passaporte | F3 → **Documento** → **Mostrar a alguém**, a até 5 metros |
 | Depositar, sacar ou transferir | F3 → **Banco** |
-| Escrever para outro jogador | F3 → **Mensagens** |
+| Ver o seu número ou adicionar um contato | F3 → **Agenda** |
+| Escrever para um contato | F3 → **WhatUp** |
 | Guardar, chamar ou consertar um carro | F3 → **Garagem** |
+| Trocar papel de parede e toques, ou salvar o jogo | F3 → **Configurações** |
+| Ver o mapa ou sair | **Esc**. O jogo continua rodando atrás do menu |
 | Matar a sede de graça | Chegue a um bebedouro e siga o aviso na tela |
 
+- **Sair:** no menu do Esc, fecha o jogo na hora. Dinheiro, contatos, carros e roupas já estão no servidor.
+- **Contatos:** cada pessoa tem um número. Para conversar, os dois precisam estar na mesma cidade e você precisa ter o número da pessoa na Agenda.
 - **Fome e sede:** a sede acaba em 60 minutos de jogo e a fome em 90. Coma e beba o que o jogo vende. Com a reserva em zero, a saúde cai até certo ponto; comer e beber a devolvem.
 - **Garagem:** crie um carro no F5, sente ao volante, pare e escolha **Guardar este carro**. **Chamar** o traz para a rua mais próxima, com uma marca no mapa. Cabem 10 carros por pessoa.
 - Carro destruído volta para a garagem como danificado, e o conserto custa $ 500. Se você sair da cidade, o carro vazio é recolhido depois de 5 minutos.

@@ -2,6 +2,19 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.26 RC • canal beta
+
+- **Cada aplicativo tem a sua própria tela** no celular do jogo: Banco, Garagem, Documento, Agenda e Configurações. Antes, todos abriam como uma conversa.
+- **Número de celular e contatos.** Cada pessoa tem um número. Adicione o contato na Agenda para trocar mensagens no WhatUp.
+- **Configurações do celular:** papel de parede, toques, avisos e volume.
+- **Menu do Esc na cidade só com Mapa, Configurações e Sair.** O jogo não para mais com o menu aberto, para ninguém perder a sincronia. Sair fecha o jogo direto, porque tudo da cidade já está no servidor.
+- **Nada de Jason e Lucia no RP:** saíram do celular e das abas do mapa. As marcas da campanha ainda aparecem no mapa.
+- **Avisos com imagem.** O bloco vazio ao lado do texto foi corrigido.
+- **F3 e F5** não disputam mais as teclas, e o som de abertura do GTA não toca ao entrar no RP.
+- **Motor novo:** Enter e Backspace voltaram a funcionar com o celular na mão.
+- **Atualizem todos juntos**, e quem abre a cidade precisa fechar e abrir o servidor pelo painel.
+- Ainda falta confirmar: dois PCs reais e controle no menu e nos aplicativos.
+
 ## 1.0.25 RC • canal beta
 
 - **O RP foi refeito.** Saíram empregos, mochila, contas, pedidos de comida e multas. Agora ele é mais simples, com espaço para crescer. Nome, dinheiro, roupas e lugar de cada um continuam.

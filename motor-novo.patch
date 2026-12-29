@@ -11,7 +11,7 @@ index 22a4acd..b6c034b 100644
      impl Drop for LogFlushGuard {
          fn drop(&mut self) {
 diff --git a/apps/larp/src/run.rs b/apps/larp/src/run.rs
-index fc403aa..7eeaa1b 100644
+index fc403aa..bae5168 100644
 --- a/apps/larp/src/run.rs
 +++ b/apps/larp/src/run.rs
 @@ -253,6 +253,15 @@ pub fn run(
@@ -30,6 +30,37 @@ index fc403aa..7eeaa1b 100644
                  SelectedPrompts::Off => {}
              }
          }
+@@ -293,6 +302,7 @@ pub fn run(
+     // Before any hook: it aims the title's instructions at moved arrays, and a detour's copy of some would not follow.
+     crate::subrender::recording_threads(&hash, image.base());
+     bvh_builder(&image, &hash)?;
++    opening_movies(&image)?;
+     crate::hooks::constant_uploads(&hash, image.base());
+     crate::hooks::fence_wait(&hash, image.base());
+     crate::hooks::spatial_audio_init(&hash, image.base());
+@@ -369,6 +379,22 @@ pub fn run(
+     Ok(())
+ }
+ 
++/// Under Dimas Vodka's entrance the title's opening movies make no sound: they play it past the mixer that
++/// the entrance already keeps quiet. Nothing is touched without the entrance.
++fn opening_movies(image: &larp_loader::LoadedImage) -> Result<()> {
++    use larp_hle::entrada::videos;
++    if larp_gpu::overlay::entrada::pasta().is_none() {
++        return Ok(());
++    }
++    let Some((_, original @ 1..)) = image.bound_import(videos::DLL, videos::REGISTRAR) else {
++        tracing::warn!("hook: none for the opening movies: no bound import");
++        return Ok(());
++    };
++    videos::original(original);
++    image.hook_import(videos::DLL, videos::REGISTRAR, videos::registrar as *const () as usize)?;
++    Ok(())
++}
++
+ /// The title's calls into the console's ray-tracing structure builder
+ /// (`XboxBvhBuilder.dll`) go to `larp_gpu::bvh`, which answers the prebuild with the host's
+ /// sizes and the build, rehydrate and copy calls with host structures alone (the prebuild with
 diff --git a/crates/larp-formats/src/gfx.rs b/crates/larp-formats/src/gfx.rs
 index fdbfbb7..5afdfaf 100644
 --- a/crates/larp-formats/src/gfx.rs
@@ -4555,10 +4586,10 @@ index 53584f9..327e02a 100644
      }
 diff --git a/crates/larp-gpu/src/overlay/entrada.rs b/crates/larp-gpu/src/overlay/entrada.rs
 new file mode 100644
-index 0000000..f5232ff
+index 0000000..5e3a26b
 --- /dev/null
 +++ b/crates/larp-gpu/src/overlay/entrada.rs
-@@ -0,0 +1,361 @@
+@@ -0,0 +1,384 @@
 +//! A tela de entrada do Dimas Vodka: a arte com a logo cobre o carregamento do jogo desde o primeiro quadro,
 +//! e a música (tocada por `larp-hle`, que pergunta o volume aqui) vai até a pessoa entrar na cidade.
 +//!
@@ -4577,7 +4608,7 @@ index 0000000..f5232ff
 +
 +use super::places::{self, Place};
 +
-+/// Tela sem notícia do script: some depois disto.
++/// Tela sem notícia do script nem shader novo: some depois disto. A primeira vez pode montar shaders por dez minutos.
 +const LIMITE: f32 = 240.0;
 +/// Menu ou jogo já à vista e nenhum aviso de fim: a música para e o som do jogo volta.
 +const LIMITE_MENU: f32 = 1800.0;
@@ -4602,6 +4633,8 @@ index 0000000..f5232ff
 +static FIM: AtomicU64 = AtomicU64::new(0);
 +/// Parte dos shaders já pronta (f32), ou menos de zero sem contagem.
 +static SHADERS: AtomicU32 = AtomicU32::new(0xbf80_0000);
++/// Quantos shaders faltam.
++static FALTAM: AtomicU64 = AtomicU64::new(0);
 +static BARRA: AtomicU32 = AtomicU32::new(0);
 +
 +fn agora() -> u64 {
@@ -4642,7 +4675,7 @@ index 0000000..f5232ff
 +
 +fn acompanhar() {
 +    let (mut frase, mut dita, mut barra) = (String::new(), String::new(), 0f32);
-+    let mut coberta = true;
++    let (mut coberta, mut novidade, mut faltavam, mut escrita) = (true, 0f32, 0, 0f32);
 +    loop {
 +        std::thread::sleep(Duration::from_millis(33));
 +        let fase = std::env::var("DIMAS_ENTRADA_FASE").unwrap_or_default();
@@ -4656,7 +4689,11 @@ index 0000000..f5232ff
 +            _ => {}
 +        }
 +        let aberta = desde(&ABRIU).unwrap_or(0.0);
-+        if coberta && desde(&MENU).is_none() && aberta > LIMITE {
++        let faltam = FALTAM.load(Ordering::Relaxed);
++        if faltam != faltavam {
++            (faltavam, novidade) = (faltam, aberta);
++        }
++        if coberta && desde(&MENU).is_none() && aberta - novidade > LIMITE {
 +            tracing::warn!("Dimas Vodka: a cidade não respondeu; a tela de entrada sai");
 +            marcar(&MENU);
 +            marcar(&FIM);
@@ -4667,14 +4704,16 @@ index 0000000..f5232ff
 +        if coberta {
 +            let shaders = f32::from_bits(SHADERS.load(Ordering::Relaxed));
 +            let texto = if !frase.is_empty() {
-+                frase.as_str()
++                frase.clone()
 +            } else if shaders >= 0.0 {
-+                "Preparando os gráficos"
++                preparando(faltam)
 +            } else {
-+                "Carregando a cidade"
++                "Carregando a cidade".to_owned()
 +            };
-+            if texto != dita {
-+                dita = texto.to_owned();
++            // Só a contagem espera: ela muda a cada quadro.
++            if texto != dita && (faltam == 0 || aberta - escrita >= 0.5) {
++                escrita = aberta;
++                dita = texto;
 +                places::show_status(dita.clone());
 +            }
 +            barra = avancar(barra, aberta, shaders, desde(&MENU).is_some());
@@ -4701,10 +4740,19 @@ index 0000000..f5232ff
 +    barra.max(barra + (alvo - barra) * 0.08)
 +}
 +
++/// Poucos shaders passam sem número; muitos são a primeira abertura, e a espera precisa de explicação.
++fn preparando(faltam: u64) -> String {
++    if faltam < 300 {
++        return "Preparando os gráficos".into();
++    }
++    format!("Preparando os gráficos, só na primeira vez · faltam {}", larp_overlay::count(faltam).replace(',', "."))
++}
++
 +/// Quantos shaders já estão prontos, para a barra e para a frase. O aviso próprio deles fica escondido.
 +pub(super) fn shaders(feitos: Option<(u64, u64)>) {
 +    let parte = feitos.map_or(-1.0, |(a, b)| (a as f32 / b.max(1) as f32).clamp(0.0, 1.0));
 +    SHADERS.store(parte.to_bits(), Ordering::Relaxed);
++    FALTAM.store(feitos.map_or(0, |(a, b)| b.saturating_sub(a)), Ordering::Relaxed);
 +}
 +
 +fn opacidade() -> f32 {
@@ -4911,9 +4959,15 @@ index 0000000..f5232ff
 +    }
 +
 +    #[test]
++    fn a_contagem_so_aparece_na_primeira_vez() {
++        assert_eq!(preparando(12), "Preparando os gráficos");
++        assert_eq!(preparando(9_059), "Preparando os gráficos, só na primeira vez · faltam 9.059");
++    }
++
++    #[test]
 +    fn a_frase_cabe_e_fica_no_meio() {
 +        for size in [(1280, 720), (1920, 1080), (2560, 1440), (3440, 1440), (3840, 2160), (1280, 1024)] {
-+            let (p, x, y) = status("Preparando os gráficos", size).unwrap();
++            let (p, x, y) = status(&preparando(12_345), size).unwrap();
 +            assert!(x + p.width <= size.0 && y + p.height <= size.1);
 +            assert!((x * 2 + p.width).abs_diff(size.0) <= 1);
 +            assert!(p.alpha.iter().any(|a| *a > 200) && p.alpha[0] == 0);
@@ -5545,10 +5599,10 @@ index 0000000..f0d052b
 +}
 diff --git a/crates/larp-hle/src/entrada.rs b/crates/larp-hle/src/entrada.rs
 new file mode 100644
-index 0000000..98f00ce
+index 0000000..78a75a9
 --- /dev/null
 +++ b/crates/larp-hle/src/entrada.rs
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,226 @@
 +//! A música da tela de entrada do Dimas Vodka (a tela está em `larp_gpu::overlay::entrada`): lê `entrada.opus`, toca
 +//! em laço na saída padrão do Windows e acaba quando a pessoa entra na cidade.
 +
@@ -5591,6 +5645,105 @@ index 0000000..98f00ce
 +        }
 +    }
 +    (som.len() > TAXA as usize).then_some(som)
++}
++
++/// Os vídeos da abertura do jogo têm som próprio, que não passa pelo misturador: enquanto a tela de entrada está por
++/// cima, eles tocam em silêncio. O som não pode ser desligado, porque é ele que marca o tempo do vídeo, e o jogo ignora
++/// o volume pedido à biblioteca; por isso o silêncio entra em cada bloco, antes de o jogo receber.
++pub mod videos {
++    use super::entrada::som_do_jogo;
++    use std::ffi::c_void;
++    use std::sync::atomic::{AtomicUsize, Ordering};
++
++    pub const DLL: &str = "bink2";
++    /// Recebe do jogo a função que devolve a [`Saida`] dele.
++    pub const REGISTRAR: &str = "BinkSetSoundSystem";
++
++    /// Na saída de som de um vídeo: a função que diz onde fica o bloco livre e a que recebe o bloco cheio.
++    const BLOCO: usize = 0x178;
++    const ENTREGAR: usize = 0x180;
++
++    type Registrar = unsafe extern "system" fn(usize, *mut c_void) -> i32;
++    type Sistema = unsafe extern "system" fn(*mut c_void) -> usize;
++    type Saida = unsafe extern "system" fn(*mut u8, u32, u32, u32, *mut c_void) -> i32;
++    type Bloco = unsafe extern "system" fn(*mut u8, *mut *mut i16, *mut u32) -> i32;
++    type Entregar = unsafe extern "system" fn(*mut u8, u32) -> i32;
++
++    // As funções verdadeiras. O jogo tem uma só de cada.
++    static O_REGISTRAR: AtomicUsize = AtomicUsize::new(0);
++    static O_SISTEMA: AtomicUsize = AtomicUsize::new(0);
++    static A_SAIDA: AtomicUsize = AtomicUsize::new(0);
++    static O_ENTREGAR: AtomicUsize = AtomicUsize::new(0);
++
++    /// A função verdadeira, antes de a nossa entrar no lugar.
++    pub fn original(registrar: usize) {
++        O_REGISTRAR.store(registrar, Ordering::Release);
++    }
++
++    /// # Safety
++    /// Só o jogo chama, com os argumentos da função verdadeira.
++    pub unsafe extern "system" fn registrar(do_jogo: usize, dado: *mut c_void) -> i32 {
++        O_SISTEMA.store(do_jogo, Ordering::Release);
++        let nossa = if do_jogo == 0 { 0 } else { sistema as *const () as usize };
++        // SAFETY: a função verdadeira, guardada antes de o jogo rodar.
++        unsafe { std::mem::transmute::<usize, Registrar>(O_REGISTRAR.load(Ordering::Acquire))(nossa, dado) }
++    }
++
++    unsafe extern "system" fn sistema(dado: *mut c_void) -> usize {
++        // SAFETY: a função que o jogo registrou, com o dado que ele deu.
++        let dele = unsafe { std::mem::transmute::<usize, Sistema>(O_SISTEMA.load(Ordering::Acquire))(dado) };
++        if dele == 0 {
++            return 0;
++        }
++        A_SAIDA.store(dele, Ordering::Release);
++        saida as *const () as usize
++    }
++
++    unsafe extern "system" fn saida(som: *mut u8, taxa: u32, canais: u32, modo: u32, video: *mut c_void) -> i32 {
++        // SAFETY: a saída do jogo, que preenche `som`; dela em diante só trocamos quem recebe os blocos.
++        unsafe {
++            let abriu = std::mem::transmute::<usize, Saida>(A_SAIDA.load(Ordering::Acquire))(som, taxa, canais, modo, video);
++            if abriu != 0 && som_do_jogo() < 1.0 {
++                let lugar = som.add(ENTREGAR).cast::<usize>();
++                O_ENTREGAR.store(lugar.read_unaligned(), Ordering::Release);
++                lugar.write_unaligned(entregar as *const () as usize);
++            }
++            abriu
++        }
++    }
++
++    unsafe extern "system" fn entregar(som: *mut u8, cheio: u32) -> i32 {
++        let ganho = som_do_jogo();
++        // SAFETY: `som` é uma saída aberta; perguntar de novo pelo bloco livre só devolve o mesmo, que ainda não foi entregue.
++        unsafe {
++            if ganho < 1.0 {
++                let bloco = std::mem::transmute::<usize, Bloco>(som.add(BLOCO).cast::<usize>().read_unaligned());
++                let (mut onde, mut cabe) = (std::ptr::null_mut(), 0);
++                if bloco(som, &mut onde, &mut cabe) != 0 && !onde.is_null() {
++                    abaixar(std::slice::from_raw_parts_mut(onde, cheio.min(cabe) as usize / 2), ganho);
++                }
++            }
++            std::mem::transmute::<usize, Entregar>(O_ENTREGAR.load(Ordering::Acquire))(som, cheio)
++        }
++    }
++
++    fn abaixar(bloco: &mut [i16], ganho: f32) {
++        for s in bloco {
++            *s = (f32::from(*s) * ganho) as i16;
++        }
++    }
++
++    #[cfg(test)]
++    mod tests {
++        #[test]
++        fn o_bloco_acompanha_o_som_do_jogo() {
++            let mut bloco = [i16::MIN, -2, 0, 2, i16::MAX];
++            super::abaixar(&mut bloco, 0.5);
++            assert_eq!(bloco, [-16384, -1, 0, 1, 16383]);
++            super::abaixar(&mut bloco, 0.0);
++            assert_eq!(bloco, [0; 5]);
++        }
++    }
 +}
 +
 +#[cfg(windows)]
@@ -5677,7 +5830,7 @@ index 0000000..98f00ce
 +    }
 +}
 diff --git a/crates/larp-hle/src/lib.rs b/crates/larp-hle/src/lib.rs
-index 528c71e..684ccb8 100644
+index 528c71e..3a33b7f 100644
 --- a/crates/larp-hle/src/lib.rs
 +++ b/crates/larp-hle/src/lib.rs
 @@ -11,6 +11,10 @@
@@ -5687,7 +5840,7 @@ index 528c71e..684ccb8 100644
 +mod carlights;
 +mod devkit;
 +mod spawner;
-+mod entrada;
++pub mod entrada;
  pub mod firstperson;
  mod host;
  pub mod modules;

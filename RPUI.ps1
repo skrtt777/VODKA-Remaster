@@ -32,10 +32,12 @@ $rpPadGroup=@(
     @(0x2000,'B','Volta e fecha')
 )
 $rpCitizen=@(
-    @(0xE779,'Documento','RG e passaporte. Dá para mostrar a quem está a até 5 metros. É aqui também que se salva o jogo.'),
+    @(0xE779,'Documento','RG e passaporte. Dá para mostrar a quem está a até 5 metros.'),
     @(0xE8C7,'Banco','Deposite, saque e veja o extrato. Em um servidor, transfira para outra pessoa.'),
-    @(0xE8BD,'Mensagens','Converse com quem joga no mesmo servidor. Quem está fora recebe quando voltar.'),
-    @(0xE804,'Garagem','Só em servidores. Guarde o carro que você criou no F5 e chame de volta quando quiser.')
+    @(0xE77B,'Agenda','O seu número e os contatos. Adicione alguém pelo número para poder conversar.'),
+    @(0xE8BD,'WhatUp','Converse com os seus contatos. Quem está fora do servidor recebe quando voltar.'),
+    @(0xE804,'Garagem','Só em servidores. Guarde o carro que você criou no F5 e chame de volta quando quiser.'),
+    @(0xE713,'Configurações','Papel de parede, toques e avisos do celular. É aqui também que se salva o jogo.')
 )
 $rpStreet=@(
     @(0xEC4A,'Velocímetro completo','Velocidade, marcha, giro, gasolina e saúde do motor aparecem sozinhos ao dirigir.'),
@@ -176,7 +178,7 @@ $rpMaker=@(
     </StackPanel></ScrollViewer>
     <ScrollViewer Name="Progress" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel Margin="0,0,10,12">
      <TextBlock FontSize="14.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="22" Text="Na primeira vez, o RP copia a sua campanha e segue daí. Depois disso, cada modo grava no seu próprio lugar. O save e os dados do cidadão são copiados antes e depois de cada partida."/>
-     <Border CornerRadius="12" Background="#111428" BorderBrush="#20253F" BorderThickness="1" Padding="16,12" Margin="0,14,10,0"><TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="Para salvar: aperte F3, abra Documento e escolha Salvar jogo. Espere o aviso de jogo salvo antes de fechar."/></Border>
+     <Border CornerRadius="12" Background="#111428" BorderBrush="#20253F" BorderThickness="1" Padding="16,12" Margin="0,14,10,0"><TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="Para salvar: aperte F3, abra Configurações e escolha Salvar jogo. Espere o aviso de jogo salvo antes de fechar."/></Border>
      <TextBlock Text="Voltar a uma cópia" FontSize="16" FontWeight="SemiBold" Margin="0,18,0,8"/>
      <StackPanel Name="Copies"/>
     </StackPanel></ScrollViewer>
