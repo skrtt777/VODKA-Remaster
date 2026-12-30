@@ -41,7 +41,7 @@ try{
         $o.EngineBuild=$case[0];$o.CoreSpread=$case[1]
         Check ((Get-LaunchSettings $o -BeforeInstall).LARP_SPREAD -ceq $case[2]) "Núcleos $($case[1]) no motor $($case[0])"
     }
-    foreach($case in @(0,0,'cache','0'),@(2,0,'cache','0'),@(1,0,'cache-novo','1'),@(1,3,'cache-novo','0'),@(0,1,'cache','1')){
+    foreach($case in @(0,0,'cache','0'),@(2,0,'cache','1'),@(1,0,'cache-novo','1'),@(1,3,'cache-novo','0'),@(0,1,'cache','1')){
         $o.EngineBuild=$case[0];$o.PipelineMode=$case[1];$l=Get-LaunchSettings $o -BeforeInstall
         Check ([IO.Path]::GetFileName($l.LARP_CACHE_DIR) -ceq $case[2] -and $l.LARP_LAZY_PIPELINES -ceq $case[3]) "Cache e preparo do motor $($case[0]), modo $($case[1])"
     }

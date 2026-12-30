@@ -7,6 +7,7 @@
 | Entrar, ver quem está, sair | Verificado |
 | Contas da cidade, dinheiro, carros, contatos | Verificados no servidor e no jogo |
 | Mods e atualização entregues pelo servidor | Verificados no servidor e no jogo |
+| Instalação nova até a tela de criar usuário, pelo aplicativo | Verificada no jogo real, em uma RTX 4090 |
 | Dois PCs em redes diferentes, pelo aplicativo | **Falta provar** |
 | Controle nos menus do celular | **Falta provar** |
 | Voz | A fazer |
@@ -18,5 +19,7 @@
 
 - Quem abre o servidor precisa manter o PC ligado e uma rede que aceite ligação direta. Algumas operadoras bloqueiam.
 - A lista depende de um serviço público de terceiros. Se ele cair, os servidores continuam funcionando com o código.
+- Para entrar, o PC precisa de um save da campanha: o mundo carrega a partir dele.
+- A primeira entrada prepara os gráficos por alguns minutos (cerca de 7 no PC de teste).
 - Só Windows 10 e 11 de 64 bits.
 - Todos precisam estar na mesma versão do Dimas Vodka.
