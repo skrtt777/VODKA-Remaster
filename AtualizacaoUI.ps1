@@ -42,9 +42,9 @@ function Test-UnsavedSettings {
 function Start-UpdateCheck([bool]$install){
     if($updateState.busy -or $modTask.busy -or $script:rtxTask.job){return}
     if($install){
-        if(Get-Process vodka,Painel -ErrorAction SilentlyContinue){
+        if(Get-Process vodka,Painel,dimas-online -ErrorAction SilentlyContinue){
             if($updateState.city){$updateState.note="A cidade usa a versão $($updateState.city). Feche o jogo e entre de novo para atualizar.";$updateState.city=''}
-            else{[void][Windows.MessageBox]::Show('Feche o jogo e o painel F4 antes de atualizar.','Dimas Vodka')}
+            else{[void][Windows.MessageBox]::Show('Feche o jogo, o painel F4 e o Dimas Vodka Online antes de atualizar.','Dimas Vodka')}
             return
         }
         if(!$updateState.city){

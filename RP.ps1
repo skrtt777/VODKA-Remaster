@@ -360,7 +360,7 @@ function Get-MpCities([string]$base){
         $on=$open -and $open.folder -eq $d
         # O código da última vez que abriu é o mesmo de sempre.
         $code='';try{$code=[IO.File]::ReadAllText("$d\codigo.txt").Trim()}catch{}
-        [pscustomobject]@{folder=$d;name=(ConvertTo-MpName $(if($c.nome){$c.nome}else{'Minha cidade'}));seats=$seats;public=($c.publica -eq 'sim');open=$on;code=$(if(Test-MpCode $code){$code}else{''})}
+        [pscustomobject]@{folder=$d;name=(ConvertTo-MpName $(if($c.nome){$c.nome}else{'Minha cidade'}));seats=$seats;public=($c.publica -in 'sim','convite');look=$(if($c.publica -in 'sim','convite'){$c.publica}else{'nao'});open=$on;code=$(if(Test-MpCode $code){$code}else{''})}
     })
 }
 function Add-MpCity([string]$base,[string]$dir){
@@ -429,9 +429,9 @@ function Start-MpSearch([string]$base){
 function Read-MpSearch([string]$text){
     $seen=@{};$online=$text -match '(?m)^fim \d+\r?$'
     $rows=@(foreach($l in $text -split "\r?\n"){
-        if($l -cmatch '^servidor ([A-HJ-NP-Z2-9]{4}(?:-[A-HJ-NP-Z2-9]{4}){3}) ([01]) (\d{1,2}) (\d{1,2}) (\d{1,4}\.\d{1,4}\.\d{1,4}|-) (\d{1,3}) (.{1,24})$' -and !$seen[$matches[1]] -and $seen.Count -lt 224){
+        if($l -cmatch '^(?:servidor|vitrine) ([A-HJ-NP-Z2-9]{4}(?:-[A-HJ-NP-Z2-9]{4}){3}) ([01]) (\d{1,2}) (\d{1,2}) (\d{1,4}\.\d{1,4}\.\d{1,4}|-) (\d{1,3}) (.{1,24})$' -and !$seen[$matches[1]] -and $seen.Count -lt 224){
             $seen[$matches[1]]=$true
-            [pscustomobject]@{code=$matches[1];public=($matches[2] -eq '1');players=[int]$matches[3];seats=[int]$matches[4];version=$matches[5];mods=[int]$matches[6];name=(ConvertTo-MpName $matches[7])}
+            [pscustomobject]@{code=$matches[1];locked=($l -clike 'vitrine *');public=($matches[2] -eq '1');players=[int]$matches[3];seats=[int]$matches[4];version=$matches[5];mods=[int]$matches[6];name=(ConvertTo-MpName $matches[7])}
         }
     })
     return [pscustomobject]@{online=$online;rows=$rows}
@@ -443,7 +443,7 @@ function Get-MpList([string]$base,$found,[string]$find=''){
     $all=@(
         foreach($c in Get-MpCities $base){
             if($c.code){$used[$c.code]=$true};$f=if($c.code){$by[$c.code]}
-            [pscustomobject]@{kind='own';name=$c.name;code=$c.code;folder=$c.folder;public=$c.public;open=$c.open;players=$(if($f){$f.players});seats=$c.seats;mods=$(if($f){$f.mods}else{0});version=''}
+            [pscustomobject]@{kind='own';name=$c.name;code=$c.code;folder=$c.folder;public=$c.public;look=$c.look;open=$c.open;players=$(if($f){$f.players});seats=$c.seats;mods=$(if($f){$f.mods}else{0});version=''}
         }
         foreach($v in Get-MpVisits $base){
             if($used[$v.code]){continue};$used[$v.code]=$true;$f=$by[$v.code]
@@ -451,7 +451,8 @@ function Get-MpList([string]$base,$found,[string]$find=''){
         }
         foreach($f in $found.rows){
             if($used[$f.code] -or !$f.public){continue}
-            [pscustomobject]@{kind='public';name=$f.name;code=$f.code;folder='';public=$true;open=$true;players=$f.players;seats=$f.seats;mods=$f.mods;version=$f.version}
+            # Com cadeado: o que veio não é o código, é só um número da vitrine.
+            [pscustomobject]@{kind=$(if($f.locked){'locked'}else{'public'});name=$f.name;code=$(if($f.locked){''}else{$f.code});show=$(if($f.locked){$f.code}else{''});folder='';public=$true;open=$true;players=$f.players;seats=$f.seats;mods=$f.mods;version=$f.version}
         }
     )
     # Os meus primeiro; depois os que estão abertos.
@@ -500,7 +501,12 @@ function Get-MpHost([string]$base){
 }
 function Stop-MpHost([string]$base){
     $r=Get-MpHost $base
-    if($r){try{$p=[Diagnostics.Process]::GetProcessById($r.id);$p.Kill();[void]$p.WaitForExit(3000)}catch{}}
+    # Fecha com calma: o servidor grava, avisa a lista que saiu e termina. Só insiste se ele não responder.
+    if($r){try{
+        $p=[Diagnostics.Process]::GetProcessById($r.id)
+        try{[IO.File]::WriteAllText("$($r.folder)\fechar.txt",'1');[void]$p.WaitForExit(6000)}catch{}
+        if(!$p.HasExited){$p.Kill();[void]$p.WaitForExit(3000)}
+    }catch{}}
     try{[IO.File]::Delete("$base\RP\servidor-aberto.json")}catch{}
 }
 function Start-MpHost([string]$base){
@@ -568,6 +574,11 @@ function Read-MpReturn([string]$base){
             return [pscustomobject]@{own=($r.own -eq $true);code=[string]$r.code;name=(ConvertTo-MpName $r.name)}
         }
     }catch{}finally{[IO.File]::Delete($f)}
+}
+# O mundo da cidade carrega a partir de um save da campanha. Sem nenhum, o jogo para nos avisos legais por trás da abertura.
+function Assert-MpSave([string]$base){
+    foreach($d in (Get-RpFolders $base $true).saves,(Get-RpFolders $base $false).saves,"$base\runtime\data\7952987A\saves"){if(Test-RpSave $d){return}}
+    throw 'Este PC ainda não tem um save do jogo. Abra o painel Dimas Vodka, jogue a campanha até o primeiro salvamento e entre de novo.'
 }
 function Start-MpRoom([string]$base,[string]$mode,[string]$name,[string]$code=''){
     if($mode -notin 'criar','entrar'){throw 'Escolha criar ou entrar.'}
@@ -659,4 +670,10 @@ function Get-MpStatus([string]$base){
     elseif($in -and $mods -eq 'ok' -and $count){$text+=" Mods da cidade prontos."}
     if($bad){$text="O banco de dados não gravou ($($bad.Substring(11))). Confira o espaço no disco."}
     return [pscustomobject]@{on=$true;mode=$r.mode;own=$r.own;city=$city;code=$code;text=$text;people=$people;go=$go;ready=[bool]@($people|Where-Object{$_.me -and $_.state -eq 1}).Count;canReady=($data -and $mods -eq 'ok' -and $people.Count -gt 0);alone=($people.Count -eq 1);newer=$(if($in){$newer}else{''});loading=($in -and $mods -eq 'wait');got=$got;total=$total}
+}
+# O aplicativo dos servidores tem atalho próprio na área de trabalho.
+function Add-MpShortcut([string]$base,[string]$desk=[Environment]::GetFolderPath('Desktop')){
+    $exe="$base\dimas-online.exe";if(![IO.File]::Exists($exe)){return}
+    $link=(New-Object -ComObject WScript.Shell).CreateShortcut("$desk\Dimas Vodka Online.lnk")
+    $link.TargetPath=$exe;$link.WorkingDirectory=$base;$link.IconLocation="$exe,0";$link.Save()
 }

@@ -1,6 +1,6 @@
-# Dimas Vodka 1.0.26 RC
+# Dimas Vodka 1.0.27 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.26-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.27-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e o painel, baixe o EXE acima e execute. Ele atualiza a mesma pasta e preserva seus saves e ajustes.
 
@@ -62,9 +62,11 @@ O RP usa o [VISE 0.9.10](Pacotes/rp/licencas/VISE.txt), sob licença MIT.
 
 Um PC guarda a cidade, como em um servidor de RP, e os outros entram nela.
 
-1. Um abre **GTA6 RP → Servidores**, clica em **Criar servidor** e manda o código. O código é sempre o mesmo.
-2. Os outros colam o código e clicam em **Entrar**. Cabem até 12 pessoas. Quem entra recebe sozinho os mods e a versão que o servidor usa.
-3. Cada um clica em **Entrar na cidade** quando quiser. Na primeira vez, cria usuário e senha e depois o personagem dentro do jogo: nome, idade, sexo e visual.
+1. Um abre o atalho **Dimas Vodka Online**, clica em **Meu servidor → Criar servidor** e manda o código. O código é sempre o mesmo.
+2. Os outros acham o servidor na lista, ou clicam em **Entrar com código**, e colam o código. Cabem até 12 pessoas. Quem entra recebe sozinho os mods e a versão que o servidor usa.
+3. O jogo começa quando a ligação fica pronta. Na primeira vez, cria usuário e senha e depois o personagem dentro do jogo: nome, idade, sexo e visual.
+
+O painel tem as mesmas opções em **GTA6 RP → Servidores**. Como o aplicativo funciona: [plataforma](plataforma/README.md).
 
 A cidade é um servidor dedicado: abre em uma janela própria, minimizada, e continua no ar com o jogo e o painel fechados. Nela dá para escrever `jogadores`, `hora 21:30`, `clima chuva`, `expulsar NOME`, `copia`, `ajuda` e `sair`. Nome, vagas, duração do dia e clima ficam em `servidor.cfg`, na mesma pasta do banco de dados. Ao criar, dá para escolher outro disco.
 

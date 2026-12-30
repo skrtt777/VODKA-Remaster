@@ -5,6 +5,8 @@ $repo=Split-Path $PSScriptRoot -Parent
 $base=Join-Path ([IO.Path]::GetTempPath()) ('DV-City-'+[guid]::NewGuid().ToString('N'))
 try{
     foreach($sub in 'runtime\data\7952987A\saves','resultados','Mods','Padrao','RP'){[void][IO.Directory]::CreateDirectory("$base\$sub")}
+    # Entrar na cidade exige um save da campanha: aqui, um de mentira com as partes que o painel confere.
+    $save="$base\runtime\data\7952987A\saves\1\SARC0015\v1";[void][IO.Directory]::CreateDirectory($save);foreach($n in 'manifest','blobs','0','1'){[IO.File]::WriteAllText("$save\$n",'x')}
     foreach($n in 'runtime\data\7952987A','Padrao'){Copy-Item "$repo\Padrao\settings.ini" "$base\$n\settings.ini"}
     Copy-Item "$repo\Pacotes" $base -Recurse
     Copy-Item "$repo\*.ps1","$repo\opcoes.json","$repo\versao.txt","$repo\tema.png","$repo\logo.ico","$repo\logo.png","$repo\assinatura.pub" $base
@@ -61,9 +63,10 @@ $tick.Add_Tick({
                 Update-MpPage
                 if(!$t.made){
                     if(!$script:rpUi.search.done){return}
-                    if($w.FindName('MpCities').Children.Count -ne 4){throw "Lista: $($w.FindName('MpCities').Children.Count)"}
+                    if($w.FindName('MpCities').Children.Count -ne 4 -or $w.FindName('MpMine').Children.Count -ne 1){throw "Lista: $($w.FindName('MpCities').Children.Count)"}
                     $w.FindName('MpFind').Text='leonida';if($w.FindName('MpCities').Children.Count -ne 1){throw 'Busca'};$w.FindName('MpFind').Text=''
                     Photo 'lista'
+                    $w.FindName('MpName').Text='';Invoke-MpRoom 'entrar';if($t.joined -or $w.FindName('MpError').Text -notmatch 'nome'){throw 'Entrou sem nome'};$w.FindName('MpName').Text='Teste'
                     Open-MpForm
                     Save-MpForm;if($w.FindName('MpError').Text -notmatch 'nome'){throw 'Aceitou servidor sem nome'}
                     Show-MpError '';$w.FindName('MpCityName').Text='Vice Real';Set-MpChoice 'MpPublic' 'sim';Set-MpChoice 'MpStreet' 'viva';$w.UpdateLayout();Photo 'criar'
@@ -75,6 +78,7 @@ $tick.Add_Tick({
                     if($x.nome -cne 'Vice Real' -or $x.publica -ne 'sim' -or $x.carros_andando -ne '12' -or $x.vagas -ne '8'){throw 'Configuração do servidor novo'}
                     Open-MpForm $c;Set-MpChoice 'MpPublic' 'nao';Photo 'configurar';Save-MpForm
                     if((Read-MpConfig $c.folder).publica -ne 'nao'){throw 'Configurar'}
+                    if($w.FindName('MpMine').Children.Count -ne 1){throw 'Meu servidor'};if((Get-MpList $PSScriptRoot $script:rpUi.search.found)[0].public){throw 'Dono fora da lista'}
                     Photo 'lista2';return
                 }
                 $w.Close();$t.joined='';$t.step=1;Save-Return;[void]$win.Dispatcher.BeginInvoke([Action]{Resume-MpCity});return

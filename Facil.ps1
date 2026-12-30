@@ -80,7 +80,7 @@ try{
             }
             [IO.File]::Delete("$dest\versao.txt")
             & "$PSScriptRoot\Instalar.ps1" -Destino $dest -Teste
-            if([IO.File]::ReadAllText("$dest\versao.txt").Trim() -cne '1.0.26'){throw 'Reparo da versão'}
+            if([IO.File]::ReadAllText("$dest\versao.txt").Trim() -cne '1.0.27'){throw 'Reparo da versão'}
             foreach($sub in 'saves','storage'){
                 $rel="runtime\data\7952987A\$sub\origem\progresso"
                 if([IO.File]::ReadAllText("$dest\$rel") -ne 'novo' -or [IO.File]::ReadAllText("$prior\$rel") -ne 'anterior'){throw "Reinstalação alterou $sub"}
@@ -110,6 +110,8 @@ try{
     $link.WindowStyle=7
     $link.IconLocation="$dest\logo.ico,0"
     $link.Save()
+    . "$dest\RP.ps1"
+    Add-MpShortcut $dest $desktop
     if(!$Teste){
         . "$PSScriptRoot\Arquivos\Transacao.ps1"
         Save-DiagnosticNotice $dest
@@ -117,6 +119,7 @@ try{
     if($Teste){
         $check=$shell.CreateShortcut("$desktop\Dimas Vodka Beta.lnk")
         if($check.Arguments -ne $link.Arguments -or ![IO.File]::Exists("$dest\AMD\amd_fidelityfx_framegeneration_dx12.dll")){throw 'Atalho ou AMD ausente'}
+        if($shell.CreateShortcut("$desktop\Dimas Vodka Online.lnk").TargetPath -ne "$dest\dimas-online.exe" -or ![IO.File]::Exists("$dest\dimas-online.exe")){throw 'Dimas Vodka Online ausente'}
         if($check.Arguments -match 'RX7600' -or !(Test-Path "$dest\runtime\dlss\nvngx_dlss.dll") -or !(Test-Path "$dest\runtime\streamline\nvngx_dlssg.dll")){throw 'Atalho ou NVIDIA ausente'}
         & $ps -NoProfile -STA -File "$dest\Menu.ps1" -Teste
         if($LASTEXITCODE){throw 'Erro no perfil'}

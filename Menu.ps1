@@ -1,4 +1,4 @@
-﻿param([switch]$Teste,[switch]$Estabilidade,[switch]$RX7600,[switch]$SemFG,[switch]$Seguro,[switch]$Rp)
+﻿param([switch]$Teste,[switch]$Estabilidade,[switch]$RX7600,[switch]$SemFG,[switch]$Seguro,[switch]$Rp,[switch]$Cidade)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName PresentationFramework
 . "$PSScriptRoot\Transacao.ps1"
@@ -1438,4 +1438,13 @@ $win.Add_ContentRendered({
     }
 })
 
+# Aberto pelo Dimas Vodka Online: a pessoa já está na cidade, então a partida começa sem mostrar o painel.
+if($Cidade){
+    if($startup -eq 'opening'){try{Complete-LocalWrite $PSScriptRoot}finally{$bootLock.Dispose()}}
+    if(!(Get-MpRoom $PSScriptRoot)){return}
+    $win.FindName('EngineBuild').SelectedIndex=2
+    Invoke-Options $false
+    if(!(Get-Process vodka -ErrorAction SilentlyContinue)){Set-MpReady $PSScriptRoot 0}
+    return
+}
 [void]$win.ShowDialog()

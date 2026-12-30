@@ -2,6 +2,21 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.27 RC • canal beta
+
+- **Dimas Vodka Online:** um aplicativo só para os servidores, com lista, busca, favoritos, criar servidor e entrar. Ele começa o jogo sozinho, com os gráficos que você já escolheu no painel. No painel, o botão fica em **GTA6 RP → Servidores → Abrir o aplicativo**.
+- **Servidor na lista com cadeado.** Antes só dava para esconder ou abrir a qualquer pessoa. Agora ele aparece para todos e só entra quem tem o código. Se a sua cidade já existe, clique em **Mostrar na lista**.
+- **A lista responde na hora** quando um servidor abre, fecha ou muda de jogadores.
+- **Primeira entrada no RP em minutos.** Em uma instalação nova, a tela de abertura preparava todos os gráficos do jogo antes de deixar entrar e podia levar horas. Agora prepara só o necessário e completa o resto durante o jogo, com possíveis engasgos na primeira sessão.
+- **Aviso claro para quem ainda não tem save da campanha.** Antes, a abertura ficava parada por quatro minutos.
+- **Fome e sede só sobem no gole ou na mordida.** Comprar ou segurar a lata não alimenta mais.
+- **Lojas:** o balcão e os depósitos ficam trancados. A porta por onde você entrou nunca tranca.
+- **Sem procurado:** o nível e a polícia do jogo não aparecem na cidade. Vozes e carros da campanha que sobravam foram retirados.
+- **Borda vermelha:** some quando a pessoa volta a comer e beber.
+- **Fiat Uno:** as portas abrem com a lataria no lugar, inclusive depois de batido.
+- **Atualizem todos juntos**, e quem abre a cidade precisa fechar e abrir o servidor.
+- Ainda falta confirmar: dois PCs em redes diferentes pelo aplicativo e controle nos menus do celular.
+
 ## 1.0.26 RC • canal beta
 
 - **Cada aplicativo tem a sua própria tela** no celular do jogo: Banco, Garagem, Documento, Agenda e Configurações. Antes, todos abriam como uma conversa.

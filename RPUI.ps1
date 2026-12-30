@@ -108,13 +108,16 @@ $rpMaker=@(
     </StackPanel></ScrollViewer>
     <ScrollViewer Name="Friends" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel Margin="0,0,10,12">
      <StackPanel Name="MpIdle">
-      <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="170"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-       <StackPanel><TextBlock Text="Seu nome na cidade" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/><TextBox Name="MpName" MaxLength="24" Height="40" FontSize="15" Padding="10,0" VerticalContentAlignment="Center" Background="#111428" Foreground="#F2F5FC" CaretBrush="#F2F5FC" BorderBrush="#3A4270"/></StackPanel>
-       <StackPanel Grid.Column="1" Margin="14,0"><TextBlock Text="Tem um código?" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/>
-        <DockPanel><Button Name="MpJoin" DockPanel.Dock="Right" Content="Entrar" Height="40" MinWidth="80" FontSize="14.5" Margin="8,0,0,0" Background="#1C2140"/><TextBox Name="MpCode" MaxLength="40" CharacterCasing="Upper" FontFamily="Consolas" Height="40" FontSize="15" Padding="10,0" VerticalContentAlignment="Center" Background="#111428" Foreground="#F2F5FC" CaretBrush="#F2F5FC" BorderBrush="#3A4270"/></DockPanel></StackPanel>
-       <Button Name="MpNew" Grid.Column="2" Content="+  Criar servidor" VerticalAlignment="Bottom" Height="40" MinWidth="160" FontSize="15" Background="#F0246B"/></Grid>
-      <DockPanel Margin="0,16,0,8"><Button Name="MpRefresh" DockPanel.Dock="Right" Content="Atualizar" Height="40" MinWidth="104" FontSize="13.5" Background="#1C2140"/>
-       <Grid Margin="0,0,10,0"><TextBox Name="MpFind" MaxLength="24" Height="40" FontSize="15" Padding="10,0" VerticalContentAlignment="Center" Background="#111428" Foreground="#F2F5FC" CaretBrush="#F2F5FC" BorderBrush="#3A4270" AutomationProperties.Name="Buscar servidor"/><TextBlock Name="MpFindHint" Text="Buscar pelo nome" FontSize="15" Foreground="#5C6486" Margin="13,0" VerticalAlignment="Center" IsHitTestVisible="False"/></Grid></DockPanel>
+      <Border CornerRadius="14" Background="#111428" BorderBrush="#20253F" BorderThickness="1" Padding="20,16">
+       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="200"/><ColumnDefinition Width="22"/><ColumnDefinition/></Grid.ColumnDefinitions>
+        <StackPanel><TextBlock Text="1. Seu nome na cidade" FontSize="13" Foreground="#A3AAC8" Margin="0,0,0,6"/><Grid><TextBox Name="MpName" MaxLength="24" Height="40" FontSize="15" Padding="10,0" VerticalContentAlignment="Center" Background="#090B17" Foreground="#F2F5FC" CaretBrush="#F2F5FC" BorderBrush="#3A4270"/><TextBlock Name="MpNameHint" Text="Como vão te chamar" FontSize="14" Foreground="#5C6486" Margin="13,0" VerticalAlignment="Center" IsHitTestVisible="False" Visibility="Collapsed"/></Grid></StackPanel>
+        <StackPanel Grid.Column="2"><TextBlock Text="2. Código que o seu amigo mandou" FontSize="13" Foreground="#A3AAC8" Margin="0,0,0,6"/>
+         <DockPanel><Button Name="MpJoin" DockPanel.Dock="Right" Content="Entrar" Height="40" MinWidth="104" FontSize="15" Margin="8,0,0,0" Background="#F0246B"/><Grid><TextBox Name="MpCode" MaxLength="40" CharacterCasing="Upper" FontFamily="Consolas" Height="40" FontSize="15" Padding="10,0" VerticalContentAlignment="Center" Background="#090B17" Foreground="#F2F5FC" CaretBrush="#F2F5FC" BorderBrush="#3A4270"/><TextBlock Name="MpCodeHint" Text="XXXX-XXXX-XXXX-XXXX" FontFamily="Consolas" FontSize="15" Foreground="#3A4270" Margin="13,0" VerticalAlignment="Center" IsHitTestVisible="False"/></Grid></DockPanel></StackPanel></Grid></Border>
+      <DockPanel Margin="0,20,0,10"><Button Name="MpNew" DockPanel.Dock="Right" Content="+  Criar servidor" Height="36" MinWidth="140" FontSize="13.5" Background="#1C2140"/><TextBlock Text="Meus servidores" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
+      <StackPanel Name="MpMine"/>
+      <DockPanel Margin="0,16,0,10"><Button Name="MpRefresh" DockPanel.Dock="Right" Content="Atualizar" Height="36" MinWidth="104" FontSize="13.5" Background="#1C2140"/><Button Name="MpApp" DockPanel.Dock="Right" Content="Abrir o aplicativo" Height="36" MinWidth="150" Margin="0,0,8,0" FontSize="13.5" Background="#1C2140" ToolTip="Servidores em uma janela própria, com atalho na área de trabalho"/>
+       <Grid DockPanel.Dock="Right" Width="230" Margin="12,0,8,0"><TextBox Name="MpFind" MaxLength="24" Height="36" FontSize="14" Padding="10,0" VerticalContentAlignment="Center" Background="#111428" Foreground="#F2F5FC" CaretBrush="#F2F5FC" BorderBrush="#3A4270" AutomationProperties.Name="Buscar servidor"/><TextBlock Name="MpFindHint" Text="Buscar pelo nome" FontSize="14" Foreground="#5C6486" Margin="13,0" VerticalAlignment="Center" IsHitTestVisible="False"/></Grid>
+       <TextBlock Text="Lista de servidores" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel>
       <StackPanel Name="MpCities"/>
      </StackPanel>
      <Border Name="MpForm" Visibility="Collapsed" CornerRadius="14" Background="#111428" BorderBrush="#20253F" BorderThickness="1" Padding="22,18"><StackPanel>
@@ -123,14 +126,14 @@ $rpMaker=@(
        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="14"/><RowDefinition Height="Auto"/><RowDefinition Height="14"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
        <StackPanel><TextBlock Text="Nome do servidor" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/><TextBox Name="MpCityName" MaxLength="24" Height="40" FontSize="15" Padding="10,0" VerticalContentAlignment="Center" Background="#111428" Foreground="#F2F5FC" CaretBrush="#F2F5FC" BorderBrush="#3A4270"/></StackPanel>
        <Border Grid.Column="2"><StackPanel><TextBlock Text="Vagas" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/><UniformGrid Rows="1"><Button Name="MpSeats4" Content="4" Height="38" FontSize="13.5" Margin="0,0,8,0" Background="#1C2140"/><Button Name="MpSeats8" Content="8" Height="38" FontSize="13.5" Margin="0,0,8,0" Background="#1C2140"/><Button Name="MpSeats12" Content="12" Height="38" FontSize="13.5" Margin="0,0,8,0" Background="#1C2140"/></UniformGrid></StackPanel></Border>
-       <Border Grid.Row="2"><StackPanel><TextBlock Text="Quem pode ver" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/><UniformGrid Rows="1"><Button Name="MpPublicnao" Content="Só com código" Height="38" FontSize="13.5" Margin="0,0,8,0" Background="#1C2140"/><Button Name="MpPublicsim" Content="Todos" Height="38" FontSize="13.5" Margin="0,0,8,0" Background="#1C2140"/></UniformGrid></StackPanel></Border>
+       <Border Grid.Row="2"><StackPanel><TextBlock Text="Aparece na lista de servidores?" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/><UniformGrid Rows="1"><Button Name="MpPublicconvite" Content="Com código" Height="38" FontSize="13.5" Margin="0,0,8,0" Background="#1C2140"/><Button Name="MpPublicnao" Content="Não aparece" Height="38" FontSize="13.5" Margin="0,0,8,0" Background="#1C2140"/><Button Name="MpPublicsim" Content="Aberto" Height="38" FontSize="13.5" Margin="0,0,8,0" Background="#1C2140"/></UniformGrid></StackPanel></Border>
        <Border Grid.Row="2" Grid.Column="2"><StackPanel><TextBlock Text="Rua" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/><UniformGrid Rows="1"><Button Name="MpStreetvazia" Content="Vazia" Height="38" FontSize="13.5" Margin="0,0,8,0" Background="#1C2140"/><Button Name="MpStreetviva" Content="Com movimento" Height="38" FontSize="13.5" Margin="0,0,8,0" Background="#1C2140"/></UniformGrid></StackPanel></Border>
        <Border Grid.Row="4"><StackPanel><TextBlock Text="Jogadores podem se ferir" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/><UniformGrid Rows="1"><Button Name="MpPvpsim" Content="Sim" Height="38" FontSize="13.5" Margin="0,0,8,0" Background="#1C2140"/><Button Name="MpPvpnao" Content="Não" Height="38" FontSize="13.5" Margin="0,0,8,0" Background="#1C2140"/></UniformGrid></StackPanel></Border>
        <StackPanel Name="MpPlace" Grid.Row="4" Grid.Column="2"><TextBlock Text="Onde guardar" FontSize="13.5" Foreground="#A3AAC8" Margin="0,0,0,6"/>
         <DockPanel><Button Name="MpFolder" DockPanel.Dock="Right" Content="Escolher" Height="38" MinWidth="92" FontSize="13.5" Margin="0,0,8,0" Background="#1C2140"/><TextBlock Name="MpWhere" FontSize="13.5" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0"/></DockPanel></StackPanel></Grid>
       <TextBlock Name="MpFormNote" FontSize="13" Foreground="#FFDFA8" TextWrapping="Wrap" LineHeight="19" Margin="0,16,0,0"/>
       <DockPanel Margin="0,16,0,0" LastChildFill="False"><Button Name="MpFormOk" DockPanel.Dock="Right" Content="Criar servidor" Height="42" MinWidth="150" FontSize="15" Background="#F0246B"/><Button Name="MpFormBack" DockPanel.Dock="Right" Content="Voltar" Height="42" MinWidth="90" FontSize="14" Margin="0,0,10,0" Background="#1C2140"/>
-       <Button Name="MpImport" Content="Já tenho uma pasta" Height="42" FontSize="13.5" Background="#1C2140"/><Button Name="MpNewCode" Content="Trocar código" Height="42" FontSize="13.5" Background="#1C2140"/><Button Name="MpDrop" Content="Tirar da lista" Height="42" FontSize="13.5" Margin="10,0,0,0" Background="#1C2140"/></DockPanel>
+       <Button Name="MpImport" Content="Já tenho uma pasta" Height="42" FontSize="13.5" Background="#1C2140"/><Button Name="MpNewCode" Content="Trocar código" Height="42" FontSize="13.5" Background="#1C2140"/><Button Name="MpDrop" Content="Esquecer servidor" Height="42" FontSize="13.5" Margin="10,0,0,0" Background="#1C2140"/></DockPanel>
      </StackPanel></Border>
      <Border Name="MpRoom" Visibility="Collapsed" CornerRadius="14" Background="#111428" BorderBrush="#2F9C82" BorderThickness="1.5" Padding="22,20"><StackPanel>
       <StackPanel Name="MpCodeBox"><TextBlock Text="Código da cidade" FontSize="13.5" Foreground="#A3AAC8"/>
@@ -141,9 +144,9 @@ $rpMaker=@(
       <ProgressBar Name="MpBar" Visibility="Collapsed" Height="8" Margin="0,14,0,0" Minimum="0" Maximum="100" Foreground="#46F8C0" Background="#090B17" BorderThickness="0" AutomationProperties.Name="Progresso do download"/>
      </StackPanel></Border>
      <TextBlock Name="MpError" FontSize="13.5" Foreground="#FFB02E" TextWrapping="Wrap" Margin="0,12,0,0"/>
-     <StackPanel Name="MpHelp"><TextBlock Text="Como funciona hoje" FontSize="16" FontWeight="SemiBold" Margin="0,10,0,6"/>
+     <Expander Name="MpHelp" Header="Como funciona e privacidade" FontSize="14" Foreground="#A3AAC8" Margin="0,14,0,0"><StackPanel Margin="4,10,0,0">
      <TextBlock FontSize="13.5" Foreground="#C3C9E2" TextWrapping="Wrap" LineHeight="20" Text="O servidor guarda nome, dinheiro, banco, mensagens, carros, roupas, fome, sede e lugar de cada um. O RP de jogar sozinho não muda. Hora, clima, trânsito, pedestres e os carros que vocês dirigem são os mesmos para quem está perto, e tiros ferem na tela de todos. As missões da história ficam de fora. Os mods e as atualizações da cidade chegam sozinhos quando você entra."/>
-     <TextBlock FontSize="12.5" Foreground="#8A92B2" TextWrapping="Wrap" LineHeight="18" Margin="0,10,0,0" Text="Os PCs falam direto entre si: quem entra na sua cidade pode ver o seu endereço de internet, e o servidor em que você entra pode ver o seu. Para se acharem, usam serviços públicos (ntfy.sh, Cloudflare e Google), que veem esse endereço, mas não a conversa. O código de uma cidade aberta a todos também fica visível. Se o Windows perguntar, permita dimas-sala.exe e dimas-servidor.exe."/></StackPanel>
+     <TextBlock FontSize="12.5" Foreground="#8A92B2" TextWrapping="Wrap" LineHeight="18" Margin="0,10,0,0" Text="Os PCs falam direto entre si: quem entra na sua cidade pode ver o seu endereço de internet, e o servidor em que você entra pode ver o seu. Para se acharem, usam serviços públicos (ntfy.sh, Cloudflare e Google), que veem esse endereço, mas não a conversa. O código de uma cidade aberta a todos também fica visível. Se o Windows perguntar, permita dimas-sala.exe e dimas-servidor.exe."/></StackPanel></Expander>
     </StackPanel></ScrollViewer>
     <ScrollViewer Name="Citizen" VerticalScrollBarVisibility="Auto" Visibility="Collapsed"><StackPanel Margin="0,0,10,12">
      <UniformGrid Name="Tabs" Columns="2"/>
@@ -374,48 +377,85 @@ function New-MpButton([string]$text,$tag,[string]$color,[scriptblock]$go){
     $b=[Windows.Controls.Button]::new();$b.Content=$text;$b.Tag=$tag;$b.Height=36;$b.MinWidth=84;$b.FontSize=13.5;$b.Padding='14,0';$b.Margin='8,0,0,0';$b.Background=Get-RpBrush $color
     $b.Add_Click($go);return $b
 }
+function New-MpTag([string]$text,[string]$color,[string]$back){
+    $b=[Windows.Controls.Border]::new();$b.CornerRadius=9;$b.Padding='9,2,9,3';$b.Margin='0,0,8,0';$b.Background=Get-RpBrush $back;$b.VerticalAlignment='Center'
+    $b.Child=New-RpText $text 12.5 $color 'SemiBold';return $b
+}
 function New-MpRow($c){
-    $card=[Windows.Controls.Border]::new();$card.CornerRadius=12;$card.Padding='16,11';$card.Margin='0,0,0,8';$card.BorderThickness=1
-    $card.Background=Get-RpBrush '#111428';$card.BorderBrush=Get-RpBrush $(if($c.open){'#2F9C82'}else{'#20253F'})
+    $own=$c.kind -eq 'own';$q=$script:rpUi.search
+    $card=[Windows.Controls.Border]::new();$card.CornerRadius=12;$card.Padding='18,13';$card.Margin='0,0,0,8';$card.BorderThickness=1
+    $card.Background=Get-RpBrush '#111428';$card.BorderBrush=Get-RpBrush $(if($own -and $c.open){'#2F9C82'}else{'#20253F'})
     $row=[Windows.Controls.DockPanel]::new()
     $side=[Windows.Controls.StackPanel]::new();$side.Orientation='Horizontal';$side.VerticalAlignment='Center';[Windows.Controls.DockPanel]::SetDock($side,'Right')
-    if($c.kind -eq 'own'){
+    if($own){
         if($c.open){[void]$side.Children.Add((New-MpButton 'Fechar' $c '#1C2140' {Close-MpCity $this.Tag}))}
         [void]$side.Children.Add((New-MpButton 'Configurar' $c '#1C2140' {Open-MpForm $this.Tag}))
     }elseif($c.kind -eq 'saved' -and !$c.open){[void]$side.Children.Add((New-MpButton 'Tirar' $c '#1C2140' {Remove-MpVisit $PSScriptRoot $this.Tag.code;Update-MpCities}))}
-    [void]$side.Children.Add((New-MpButton $(if($c.kind -eq 'own' -and !$c.open){'Abrir'}else{'Entrar'}) $c $(if($c.open){'#F0246B'}else{'#3A1233'}) {Enter-MpCity $this.Tag}))
-    $dot=[Windows.Shapes.Ellipse]::new();$dot.Width=9;$dot.Height=9;$dot.Margin='0,0,14,0';$dot.VerticalAlignment='Center';$dot.Fill=Get-RpBrush $(if($c.open){'#46F8C0'}else{'#3A4270'})
+    elseif($c.seats){
+        # Os números ficam sempre na mesma coluna.
+        $n=New-RpText "$($c.players)/$($c.seats)" 17 $(if($c.players -ge $c.seats){'#FFB02E'}else{'#F2F5FC'}) 'SemiBold';$n.TextAlignment='Right'
+        $u=New-RpText 'jogadores' 11.5 '#8A92B2';$u.TextAlignment='Right'
+        $box=[Windows.Controls.StackPanel]::new();$box.Width=70;$box.Margin='0,0,10,0';$box.VerticalAlignment='Center';[void]$box.Children.Add($n);[void]$box.Children.Add($u);[void]$side.Children.Add($box)
+    }
+    [void]$side.Children.Add((New-MpButton $(if($own -and !$c.open){'Abrir'}else{'Entrar'}) $c $(if($c.open -or $own){'#F0246B'}else{'#3A1233'}) {Enter-MpCity $this.Tag}))
     $body=[Windows.Controls.StackPanel]::new();$body.VerticalAlignment='Center'
-    $name=New-RpText $c.name 16 '#F2F5FC' 'SemiBold';$name.TextWrapping='NoWrap';$name.TextTrimming='CharacterEllipsis'
-    $q=$script:rpUi.search
-    $bits=@($(if($c.kind -eq 'own'){'Seu servidor'}elseif($c.kind -eq 'saved'){'Você já entrou'}else{'Aberto a todos'}))
-    if($c.open){$bits+=if($null -ne $c.players -and $c.seats){"$($c.players) de $($c.seats) jogadores"}elseif($c.seats){"até $($c.seats) jogadores"}}
-    else{$bits+=if($c.kind -eq 'own'){'fechado'}elseif(!$q.done){'procurando'}elseif(!$q.found.online){'sem resposta da internet'}else{'fechado agora'}}
-    if($c.kind -eq 'own'){$bits+=if($c.public){'todos podem ver'}else{'só com código'}}
+    $name=New-RpText $c.name 16.5 '#F2F5FC' 'SemiBold';$name.TextWrapping='NoWrap';$name.TextTrimming='CharacterEllipsis'
+    $tags=[Windows.Controls.StackPanel]::new();$tags.Orientation='Horizontal';$tags.Margin='0,6,0,0'
+    [void]$tags.Children.Add($(if($c.open){New-MpTag 'Aberto' '#46F8C0' '#0F2B2A'}elseif($own -or $q.done -and $q.found.online){New-MpTag 'Fechado' '#A3AAC8' '#1C2140'}elseif(!$q.done){New-MpTag 'Procurando' '#A3AAC8' '#1C2140'}else{New-MpTag 'Sem resposta' '#FFB02E' '#2A1E10'}))
+    if($own){[void]$tags.Children.Add($(if($c.public){New-MpTag $(if($c.look -eq 'sim'){'Na lista, aberto'}else{'Na lista, com código'}) '#46F8C0' '#0F2B2A'}else{New-MpTag 'Fora da lista' '#FFB02E' '#2A1E10'}))}
+    $bits=@()
+    if($own){$bits+=if($c.open -and $null -ne $c.players){"$($c.players) de $($c.seats) jogadores"}else{"até $($c.seats) jogadores"}}
+    elseif($c.kind -eq 'locked'){$bits+='Pede código'}
+    elseif($c.kind -eq 'saved'){$bits+='Você já entrou'}
     if($c.mods){$bits+=if($c.mods -eq 1){'1 arquivo de mod'}else{"$($c.mods) arquivos de mods"}}
-    $about=New-RpText ($bits -join '   ·   ') 13 '#A3AAC8';$about.Margin='0,2,0,0';$about.TextWrapping='NoWrap';$about.TextTrimming='CharacterEllipsis'
-    [void]$body.Children.Add($name);[void]$body.Children.Add($about)
-    foreach($x in $side,$dot,$body){[void]$row.Children.Add($x)}
-    $card.Child=$row;return $card
+    if($bits){$about=New-RpText ($bits -join '   ·   ') 13 '#A3AAC8';$about.VerticalAlignment='Center';$about.TextWrapping='NoWrap';[void]$tags.Children.Add($about)}
+    [void]$body.Children.Add($name);[void]$body.Children.Add($tags)
+    foreach($x in $side,$body){[void]$row.Children.Add($x)}
+    if(!$own){$card.Child=$row;return $card}
+    # Quem é dono precisa saber por que os amigos não veem o servidor, e como chamá-los.
+    $all=[Windows.Controls.StackPanel]::new();[void]$all.Children.Add($row)
+    $line=[Windows.Controls.Border]::new();$line.Height=1;$line.Background=Get-RpBrush '#20253F';$line.Margin='0,13,0,11';[void]$all.Children.Add($line)
+    $foot=[Windows.Controls.DockPanel]::new()
+    $acts=[Windows.Controls.StackPanel]::new();$acts.Orientation='Horizontal';[Windows.Controls.DockPanel]::SetDock($acts,'Right')
+    if($c.code){[void]$acts.Children.Add((New-MpButton 'Copiar código' $c '#1C2140' {try{[Windows.Clipboard]::SetText($this.Tag.code);$this.Content='Copiado'}catch{Show-MpError 'Não consegui copiar. Tente de novo.'}}))}
+    if(!$c.public){[void]$acts.Children.Add((New-MpButton 'Mostrar na lista' $c '#1C2140' {Show-MpCityToAll $this.Tag}))}
+    $why=New-RpText $(if($c.look -eq 'convite'){'Aparece na lista enquanto estiver aberto. Para entrar, seus amigos precisam do código.'}elseif($c.public){'Aparece na lista enquanto estiver aberto. Qualquer pessoa entra.'}else{'Seus amigos não veem este servidor na lista. Mande o código ou mostre na lista.'}) 13 $(if($c.public){'#A3AAC8'}else{'#FFDFA8'});$why.VerticalAlignment='Center'
+    [void]$foot.Children.Add($acts);[void]$foot.Children.Add($why);[void]$all.Children.Add($foot)
+    $card.Child=$all;return $card
+}
+# Só o dono decide mostrar, e sabendo o que isso expõe.
+function Show-MpCityToAll($c){
+    if([Windows.MessageBox]::Show($script:rpUi.win,"Mostrar `"$($c.name)`" na lista?`n`nTodos vão ver o nome e quantos jogam. Só entra quem tiver o código, e o seu endereço de internet não aparece.",'Dimas Vodka','YesNo','Question') -ne 'Yes'){return}
+    try{
+        Write-MpConfig $c.folder ([ordered]@{publica='convite'})
+        $script:rpUi.search.key='';Update-MpCities
+        Show-MpError $(if($c.open){'Pronto. Feche e abra o servidor para ele aparecer na lista.'}else{'Pronto. Ele aparece na lista quando você abrir.'})
+    }catch{Show-MpError $_.Exception.Message}
 }
 function Update-MpCities {
     $w=$script:rpUi.win;$q=$script:rpUi.search
     $find=$w.FindName('MpFind').Text;$w.FindName('MpFindHint').Visibility=if($find){'Collapsed'}else{'Visible'}
     $w.FindName('MpRefresh').Content=if($q.job){'Buscando...'}else{'Atualizar'}
-    $list=Get-MpList $PSScriptRoot $q.found $find
-    $key="$($q.done)|$($q.found.online)|$find|"+(ConvertTo-Json $list -Compress -Depth 3)
+    # A busca vale para a lista; os meus ficam sempre à vista.
+    $mine=@((Get-MpList $PSScriptRoot $q.found)|Where-Object kind -eq 'own')
+    $list=@((Get-MpList $PSScriptRoot $q.found $find)|Where-Object kind -ne 'own')
+    $key="$($q.done)|$($q.found.online)|$find|"+(ConvertTo-Json @($mine+$list) -Compress -Depth 3)
     if($key -ceq $q.key){return}
     $q.key=$key
+    $own=$w.FindName('MpMine');$own.Children.Clear()
+    foreach($c in $mine){[void]$own.Children.Add((New-MpRow $c))}
+    if(!$mine.Count){$t=New-RpText 'Você ainda não tem um servidor. Crie um para jogar com os seus amigos.' 13.5 '#A3AAC8';$t.Margin='2,0,0,4';[void]$own.Children.Add($t)}
     $box=$w.FindName('MpCities');$box.Children.Clear()
     foreach($c in $list){[void]$box.Children.Add((New-MpRow $c))}
-    $say=if(!$list.Count){
-        if($find){"Nenhum servidor com `"$($find.Trim())`"."}else{'Nenhum servidor por aqui ainda. Crie o seu ou entre com um código.'}
-    }elseif($q.done -and !$q.found.online){'A lista da internet não respondeu. Os seus servidores e os códigos continuam funcionando.'}
-    if($say){$t=New-RpText $say 13.5 '#A3AAC8';$t.Margin='2,4,0,10';[void]$box.Children.Add($t)}
+    $say=if($q.done -and !$q.found.online){'A lista não respondeu agora. Entrar com o código continua funcionando.'}
+        elseif(!$q.done){'Procurando servidores...'}
+        elseif(!$list.Count){if($find){"Nenhum servidor com `"$($find.Trim())`"."}else{'Nenhum servidor na lista agora. Servidores fora da lista só entram com o código.'}}
+    if($say){$t=New-RpText $say 13.5 '#A3AAC8';$t.Margin='2,2,0,8';[void]$box.Children.Add($t)}
 }
 function Show-MpError([string]$text){$script:rpUi.win.FindName('MpError').Text=$text}
 function Enter-MpCity($c){
     Show-MpError ''
+    if($c.kind -eq 'locked'){Show-MpError "`"$($c.name)`" pede o código. Peça a quem abriu o servidor e escreva aqui em cima.";[void]$script:rpUi.win.FindName('MpCode').Focus();return}
     if($c.kind -ne 'own'){$script:rpUi.win.FindName('MpCode').Text=$c.code;Invoke-MpRoom 'entrar';return}
     try{
         $open=Get-MpHost $PSScriptRoot
@@ -432,7 +472,7 @@ function Close-MpCity($c){
     Stop-MpRoom $PSScriptRoot;Stop-MpHost $PSScriptRoot;Update-MpPage -Force
 }
 # O mesmo formulário cria e configura. Ao configurar, só muda o que a pessoa escolher.
-$mpChoices=[ordered]@{MpSeats=@('4','8','12');MpPublic=@('nao','sim');MpStreet=@('vazia','viva');MpPvp=@('sim','nao')}
+$mpChoices=[ordered]@{MpSeats=@('4','8','12');MpPublic=@('convite','nao','sim');MpStreet=@('vazia','viva');MpPvp=@('sim','nao')}
 function Set-MpChoice([string]$group,[string]$value){
     $script:rpUi.mpForm.pick[$group]=$value
     foreach($v in $mpChoices[$group]){
@@ -444,8 +484,9 @@ function Set-MpChoice([string]$group,[string]$value){
 }
 function Update-MpFormNote {
     $f=$script:rpUi.mpForm
-    $text=if($f.pick.MpPublic -eq 'sim'){'Aberto a todos: qualquer pessoa vê o nome do servidor, entra sem convite e pode ver o seu endereço de internet. Você pode expulsar e banir.'}
-        else{'Só entra quem tiver o código. O servidor não aparece na lista dos outros.'}
+    $text=if($f.pick.MpPublic -eq 'sim'){'Na lista: qualquer pessoa vê o nome do servidor, entra sem convite e pode ver o seu endereço de internet. Você pode expulsar e banir.'}
+        elseif($f.pick.MpPublic -eq 'convite'){'Com código: todos veem o nome na lista, com cadeado. Só entra quem receber o código, e o seu endereço de internet não aparece.'}
+        else{'Não aparece: seus amigos não vão ver o servidor. Só entra quem receber o código de você.'}
     if($f.folder){$text+=' As mudanças valem na próxima vez que o servidor abrir.'}
     $script:rpUi.win.FindName('MpFormNote').Text=$text
 }
@@ -462,7 +503,7 @@ function Open-MpForm($c=$null){
     $w.FindName('MpWhere').Text='Pasta do Dimas Vodka';$w.FindName('MpWhere').ToolTip=$null
     $street=@('carros_andando','carros_parados','pedestres','populacao_total'|ForEach-Object{[string]$cfg[$_]}) -join ','
     Set-MpChoice 'MpSeats' $(if($c){[string]$c.seats}else{'8'})
-    Set-MpChoice 'MpPublic' $(if($c -and $c.public){'sim'}else{'nao'})
+    Set-MpChoice 'MpPublic' $(if($c){$c.look}else{'convite'})
     Set-MpChoice 'MpStreet' $(if(!$c -or $street -eq '0,0,0,0'){'vazia'}elseif($street -eq '12,8,12,96'){'viva'}else{''})
     Set-MpChoice 'MpPvp' $(if($cfg.pvp -in 'nao','não'){'nao'}else{'sim'})
     $script:rpUi.mpForm.was=$script:rpUi.mpForm.pick.Clone();$script:rpUi.mpForm.name=$w.FindName('MpCityName').Text
@@ -516,7 +557,9 @@ function Invoke-RpGo {
 function Invoke-MpRoom([string]$mode){
     $w=$script:rpUi.win
     $w.FindName('MpError').Text=''
-    try{Start-MpRoom $PSScriptRoot $mode $w.FindName('MpName').Text $w.FindName('MpCode').Text}catch{$w.FindName('MpError').Text=$_.Exception.Message}
+    # Sem isto a pessoa entrava como "Jogador" e ninguém sabia quem era.
+    $who=$w.FindName('MpName');if((ConvertTo-MpName $who.Text) -eq 'Jogador'){$w.FindName('MpError').Text='Escreva o seu nome antes de entrar.';[void]$who.Focus();return}
+    try{if(!$Teste){Assert-MpSave $PSScriptRoot};Start-MpRoom $PSScriptRoot $mode $w.FindName('MpName').Text $w.FindName('MpCode').Text}catch{$w.FindName('MpError').Text=$_.Exception.Message}
     Update-MpPage -Force
 }
 function Update-RpState {
@@ -621,6 +664,8 @@ function New-RpWindow {
     $script:rpUi.mpGo=(Get-MpStatus $PSScriptRoot).go
     $w.FindName('MpNew').Add_Click({Open-MpForm})
     $w.FindName('MpRefresh').Add_Click({Update-MpSearch -Now})
+    if(![IO.File]::Exists("$PSScriptRoot\dimas-online.exe")){$w.FindName('MpApp').Visibility='Collapsed'}
+    $w.FindName('MpApp').Add_Click({try{Add-MpShortcut $PSScriptRoot;Start-Process -FilePath "$PSScriptRoot\dimas-online.exe" -WorkingDirectory $PSScriptRoot}catch{Show-MpError $_.Exception.Message}})
     $w.FindName('MpFind').Add_TextChanged({Update-MpCities})
     $w.FindName('MpFormBack').Add_Click({Show-MpError '';Close-MpForm})
     $w.FindName('MpFormOk').Add_Click({Save-MpForm})
@@ -646,7 +691,9 @@ function New-RpWindow {
         if([Windows.MessageBox]::Show('Fechar a cidade tira todos que estão nela. O progresso já está salvo. Fechar?','Dimas Vodka','YesNo','Question') -eq 'Yes'){Stop-MpRoom $PSScriptRoot;Stop-MpHost $PSScriptRoot;Update-MpPage -Force}
     })
     $w.FindName('MpCopy').Add_Click({try{[Windows.Clipboard]::SetText($script:rpUi.win.FindName('MpShow').Text);$script:rpUi.win.FindName('MpCopy').Content='Copiado'}catch{$script:rpUi.win.FindName('MpError').Text='Não consegui copiar. Tente de novo.'}})
-    $w.FindName('MpName').Text=ConvertTo-MpName (Get-RpStatus $PSScriptRoot).name
+    $hint={foreach($n in 'MpName','MpCode'){$script:rpUi.win.FindName("$($n)Hint").Visibility=if($script:rpUi.win.FindName($n).Text){'Collapsed'}else{'Visible'}}}
+    $w.FindName('MpName').Add_TextChanged($hint);$w.FindName('MpCode').Add_TextChanged($hint)
+    $was=[string](Get-RpStatus $PSScriptRoot).name;$w.FindName('MpName').Text=if($was){ConvertTo-MpName $was}else{''};& $hint
     $w.FindName('Back').Add_Click({$script:rpUi.win.Close()})
     $w.FindName('Go').Add_Click({Invoke-RpGo})
     $w.Add_Closed({$script:rpUi.mpTimer.Stop();if($script:rpUi.search.job){try{$script:rpUi.search.job.Kill()}catch{}};if(!$script:rpUi.play){Set-MpReady $PSScriptRoot 0};if($script:rpUi.timer){$script:rpUi.timer.Stop()}})

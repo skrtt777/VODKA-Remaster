@@ -65,6 +65,17 @@ function Get-CacheDir($o){
     }
     return $own
 }
+# Preparar tudo antes de entrar leva horas num cache vazio, e na cidade a pessoa fica presa na abertura.
+# Uma preparação completa deixa uns 30 mil shaders; 16 das 256 pastas bastam para estimar.
+function Test-CacheReady([string]$dir){
+    $n=0
+    for($i=0;$i -lt 256;$i+=16){try{$n+=[IO.Directory]::GetFiles("$dir\shaders\$($i.ToString('x2'))").Length}catch{}}
+    return $n*16 -ge 20000
+}
+function Test-Lazy($o){
+    if($o.PipelineMode -in 1,2){return $true}
+    return $o.PipelineMode -eq 0 -and ($o.EngineBuild -eq 1 -or ($o.EngineBuild -eq 2 -and !(Test-CacheReady (Get-CacheDir $o))))
+}
 # A gravação direta só foi testada em NVIDIA. O Modo seguro também fica sem ela.
 function Test-DirectWrites($o,[string]$gpu){
     return $gpu -match '\bNVIDIA\b|GeForce' -and !($o.Scale -eq 4 -and $o.Frames -eq 3 -and $o.Display -eq 2)
@@ -280,7 +291,7 @@ function Get-LaunchSettings($o,[switch]$BeforeInstall){
         LARP_HUD_SPRINT=$(if($roleplay -or $o.HudSprint -eq 1){'1'}else{'0'})
         LARP_HUD_WARNINGS=$(if($roleplay -or $o.HudWarnings -eq 1){'1'}else{'0'})
         LARP_HUD_METER_HOST=$(if($o.HudHost -eq 1){'1'}else{'auto'})
-        LARP_LAZY_PIPELINES=$(if($o.PipelineMode -in 1,2 -or ($o.EngineBuild -eq 1 -and $o.PipelineMode -eq 0)){'1'}else{'0'})
+        LARP_LAZY_PIPELINES=$(if(Test-Lazy $o){'1'}else{'0'})
         LARP_LAZY_DRAWN_REPLAY=$(if($o.PipelineMode -eq 2){'1'}else{'0'})
         REMASTER_FSR_NATIVE_S=$(if($o.FsrNativeS -eq 1 -and $o.ConsoleModel -ceq 'series-s'){'1'}else{'0'})
         REMASTER_FSR_EARLY_PAIR=$fsrTiming

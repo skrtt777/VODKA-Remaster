@@ -1,0 +1,10 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+!package.json
+!package-lock.json
+!tsconfig.json
+!index.html
+!src-tauri/tauri.conf.json
+!src-tauri/capabilities/*.json

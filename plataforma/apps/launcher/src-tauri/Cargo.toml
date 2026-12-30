@@ -1,0 +1,20 @@
+[package]
+name = "dimas-online"
+version = "1.0.27"
+edition = "2021"
+license = "GPL-3.0-only"
+
+[build-dependencies]
+tauri-build = { version = "=2.7.3", features = [] }
+
+[dependencies]
+serde_json = "1"
+tauri = { version = "=2.12.4", features = [] }
+tauri-plugin-single-instance = "2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

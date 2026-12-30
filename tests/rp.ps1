@@ -125,9 +125,9 @@ try{
     [IO.File]::WriteAllText("$one\codigo.txt",'AAAA-BBBB-CCCC-DDDD')
     Save-MpVisit $base 'eeeeffffgggghhhh' 'Da Maria';Save-MpVisit $base 'JJJJ-KKKK-LLLL-MMMM' 'Do Zé';Save-MpVisit $base 'EEEE-FFFF-GGGG-HHHH' 'Da Maria'
     Check ((@(Get-MpVisits $base).code -join ',') -ceq 'EEEE-FFFF-GGGG-HHHH,JJJJ-KKKK-LLLL-MMMM') 'Visitas sem repetir'
-    $f=Read-MpSearch "servidor AAAA-BBBB-CCCC-DDDD 1 2 12 1.0.23 3 São João RP`r`nservidor JJJJ-KKKK-LLLL-MMMM 0 1 8 1.0.23 0 Do Zé`r`nservidor NNNN-PPPP-QQQQ-RRRR 1 5 8 - 0 Vice Total`r`nservidor SSSS-TTTT-UUUU-VVVV 0 5 8 - 0 Privada alheia`r`nservidor ruim 1 1 1 - 0 x`r`nservidor NNNN-PPPP-QQQQ-RRRR 1 5 8 - 0 Repetida`r`nfim 4`r`n"
+    $f=Read-MpSearch "servidor AAAA-BBBB-CCCC-DDDD 1 2 12 1.0.23 3 São João RP`r`nservidor JJJJ-KKKK-LLLL-MMMM 0 1 8 1.0.23 0 Do Zé`r`nservidor NNNN-PPPP-QQQQ-RRRR 1 5 8 - 0 Vice Total`r`nservidor SSSS-TTTT-UUUU-VVVV 0 5 8 - 0 Privada alheia`r`nservidor ruim 1 1 1 - 0 x`r`nservidor NNNN-PPPP-QQQQ-RRRR 1 5 8 - 0 Repetida`r`nvitrine WWWW-XXXX-YYYY-ZZZZ 1 1 8 1.0.27 0 Com cadeado`r`nfim 5`r`n"
     $l=Get-MpList $base $f
-    Check ($f.online -and (@($l|ForEach-Object{"$($_.kind):$($_.name):$([int]$_.open)"}) -join '|') -ceq 'own:São João RP:0|own:CONpublica  sim:0|own:B:0|saved:Do Zé:1|public:Vice Total:1|saved:Da Maria:0') "Lista: $(@($l|ForEach-Object{"$($_.kind):$($_.name):$([int]$_.open)"}) -join '|')"
+    Check ($f.online -and (@($l|ForEach-Object{"$($_.kind):$($_.name):$([int]$_.open)"}) -join '|') -ceq 'own:São João RP:0|own:CONpublica  sim:0|own:B:0|saved:Do Zé:1|public:Vice Total:1|locked:Com cadeado:1|saved:Da Maria:0' -and !@($l|Where-Object kind -eq 'locked')[0].code) "Lista: $(@($l|ForEach-Object{"$($_.kind):$($_.name):$([int]$_.open)"}) -join '|')"
     $x=Get-MpList $base $f 'vice';$y=Get-MpList $base $f 'nada disso'
     Check ($x.Count -eq 1 -and !(Read-MpSearch 'sem-avisos').online -and $y.Count -eq 0) 'Busca e internet fora'
     Remove-MpVisit $base 'JJJJ-KKKK-LLLL-MMMM';Check (@(Get-MpVisits $base).Count -eq 1) 'Tirar visita'
@@ -157,6 +157,12 @@ try{
     [IO.File]::Delete("$($p.extras)\corpo-uno.bin")
     [void][IO.Directory]::CreateDirectory("$base\Pacotes\uno");foreach($n in 'corpo-uno.bin','luzes-uno.bin'){[IO.File]::WriteAllText("$base\Pacotes\uno\$n",'x')}
     Check ((Get-RpEnvironment $base).LARP_CAR_BODY -eq "$base\Pacotes\uno\corpo-uno.bin" -and (Get-RpEnvironment $base).LARP_CAR_LIGHTS -eq "$base\Pacotes\uno\luzes-uno.bin" -and (Get-RpStatus $base).uno) 'Uno do pacote dos testadores'
+    # Cache vazio não pode prender a pessoa horas na abertura; cache pronto continua como estava.
+    $t=[IO.File]::ReadAllText("$PSScriptRoot\..\Campanha.ps1");$i=$t.IndexOf('function Get-CacheDir');Invoke-Expression $t.Substring($i,$t.IndexOf('# A gravação direta',$i)-$i)
+    $runner="$base\runtime";$rpEngine=[pscustomobject]@{EngineBuild=2;PipelineMode=0};Check (Test-Lazy $rpEngine) 'RP com cache vazio prepara sob demanda'
+    for($i=0;$i -lt 256;$i+=16){$d="$runner\cache\shaders\$($i.ToString('x2'))";[void][IO.Directory]::CreateDirectory($d);for($k=0;$k -lt 79;$k++){[IO.File]::WriteAllText("$d\$k",'')}}
+    Check (!(Test-Lazy $rpEngine)) 'RP com cache pronto não muda'
+    Check (!(Test-Lazy ([pscustomobject]@{EngineBuild=0;PipelineMode=0})) -and (Test-Lazy ([pscustomobject]@{EngineBuild=1;PipelineMode=0})) -and !(Test-Lazy ([pscustomobject]@{EngineBuild=2;PipelineMode=3}))) 'Outros motores e modos não mudam'
     'GTA6 RP: peças, progresso, cópias e limpeza OK'
 }finally{
     if([IO.Path]::GetFileName($base) -match '^DV-RP-[0-9a-f]{32}$' -and [IO.Directory]::Exists($base)){Remove-Item -LiteralPath $base -Recurse -Force}

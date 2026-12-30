@@ -35,14 +35,17 @@
 
 ## Lista de servidores
 
-Em **GTA6 RP → Servidores** aparecem os seus servidores, as cidades em que você já entrou e as abertas a todos. Clique em **Entrar**, ou use um código.
+No aplicativo **Dimas Vodka Online**, ou em **GTA6 RP → Servidores** no painel, aparecem os seus servidores, as cidades em que você já entrou e as que estão na lista. Clique em **Entrar**, ou use um código.
+
+Para entrar, o PC precisa ter um save da campanha: o mundo da cidade carrega a partir dele. Basta jogar até o primeiro salvamento, uma vez.
 
 **Criar servidor** pede nome, vagas, rua e quem pode ver:
 
-- **Só com código:** o servidor não aparece na lista dos outros. É o padrão.
-- **Todos:** qualquer pessoa vê o nome e entra sem convite. Quem entra pode ver o seu endereço de internet.
+- **Com código:** aparece na lista com um cadeado, e só entra quem tiver o código. É o padrão.
+- **Aberto a todos:** qualquer pessoa entra direto. Quem entra pode ver o seu endereço de internet.
+- **Fora da lista:** ninguém vê; os amigos entram pelo código.
 
-O PC de quem cria fica com o servidor, e ele precisa estar aberto para os outros entrarem. Só um fica aberto por vez em cada PC. **Tirar da lista** não apaga a pasta; **Já tenho uma pasta** traz de volta ou recebe um servidor de outro PC. A lista pode levar até 10 minutos para mostrar uma mudança.
+O PC de quem cria fica com o servidor, e ele precisa estar aberto para os outros entrarem. Só um fica aberto por vez em cada PC. **Tirar da lista** não apaga a pasta; **Já tenho uma pasta** traz de volta ou recebe um servidor de outro PC.
 
 ## Para quem abre a cidade
 
@@ -72,7 +75,7 @@ Ficam na pasta do servidor, que você escolhe ao criar:
 - `servidor.cfg`: nome, vagas (de 1 a 12), duração do dia, clima e `pvp = sim` ou `nao`. Feche e abra o servidor depois de mudar.
   - A rua é do servidor e igual para todos: `carros_andando`, `carros_parados` e `pedestres` valem para cada grupo de jogadores próximos, e `populacao_total` é o teto da cidade inteira (até 128). Cidade nova vem com tudo em 0, ou seja, rua vazia. Para ter movimento, use 12, 8, 12 e 96.
   - `rua = jogadores` volta ao jeito antigo, em que a rua vem do jogo de um dos jogadores.
-- `publica = sim` em `servidor.cfg` mostra a cidade na lista de todos; `nao` é o normal.
+- `publica` em `servidor.cfg`: `convite` mostra na lista e pede o código, `sim` abre a todos e `nao` deixa fora da lista.
 - `cidade.db`: o banco, com jogadores, dinheiro, mensagens, carros e punições. Não abra enquanto a cidade estiver no ar.
 - `copias`: cópias automáticas a cada 2 horas e ao abrir.
 - `registro.txt`: quem entrou, saiu e o que a administração fez.

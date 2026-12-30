@@ -69,11 +69,12 @@ function Read-Index([string]$ref="beta") {
     if([version]$index.version -ge [version]'1.0.8' -and (!$seen['RP.ps1'] -or !$seen['RPFim.ps1'] -or !$seen['RPUI.ps1'] -or !$seen['Pacotes/rp/lista.json'])){throw 'O pacote não contém o GTA6 RP.'}
     if([version]$index.version -ge [version]'1.0.10' -and (!$seen['Assistente.ps1'] -or !$seen['Resultado.ps1'] -or !$seen['Fim.ps1'])){throw 'O pacote não contém o assistente.'}
     if([version]$index.version -ge [version]'1.0.11' -and (!$seen['CompatNR.ps1'] -or !$seen['Conta.ps1'] -or !$seen['ContaUI.ps1'])){throw 'O pacote não contém o módulo do DLSS 5.'}
+    if([version]$index.version -ge [version]'1.0.27' -and (!$seen['Ponte.ps1'] -or !$seen['dimas-online.exe'])){throw 'O pacote não contém o Dimas Vodka Online.'}
     return $index
 }
 function Get-CurrentVersion {return [version]([IO.File]::ReadAllText("$root\versao.txt").Trim())}
 function Ensure-Idle {
-    if(Get-Process vodka,Painel -ErrorAction SilentlyContinue){throw 'Feche o jogo e o painel F4 para atualizar.'}
+    if(Get-Process vodka,Painel,dimas-online -ErrorAction SilentlyContinue){throw 'Feche o jogo, o painel F4 e o Dimas Vodka Online para atualizar.'}
 }
 $current=Get-CurrentVersion
 $ghToken=Get-GhToken $root

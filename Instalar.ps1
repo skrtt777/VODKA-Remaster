@@ -35,7 +35,7 @@ function Escolher-Exe([string]$titulo,[string]$nome){
 $payload=Join-Path $PSScriptRoot 'Arquivos'
 $hashes=Get-Content "$PSScriptRoot\manifesto.json" -Raw -Encoding UTF8|ConvertFrom-Json
 $files=@($hashes.psobject.Properties.Name)
-foreach($required in 'Pacotes\dimas-ciano\1.0.0\mod.json','Pacotes\dimas-ciano\1.0.0\dados.json','Pacotes\dimas-telemetria\1.0.0\mod.json','Pacotes\dimas-telemetria\1.0.0\dados.json','AMD\amd_fidelityfx_framegeneration_dx12.dll','AMD\amd_fidelityfx_upscaler_dx12.dll','AMD\amd_fidelityfx_loader_dx12.dll','runtime\dlss\nvngx_dlss.dll','runtime\streamline\sl.interposer.dll','runtime\streamline\nvngx_dlssg.dll','runtime\streamline\sl.dlss_g.dll','motores\remaster.exe','motores\novo.exe','runtime\sdl3\SDL3.dll','runtime\sdl3\sdl3-license.txt','runtime\D3D12\D3D12Core.dll','Aviso.ps1','Mouse.ps1','CompatRTX.ps1','Progresso.ps1','Estabilidade.ps1','Shaders.ps1','Pacotes.ps1','Catalogo.ps1','ModsUI.ps1','Controles.ps1','Perfis.ps1','Transacao.ps1','Recuperacao.ps1','Graficos.ps1','Diagnostico.ps1','NightDrive.mp4','Menu.ps1','Atualizar.ps1','AtualizacaoUI.ps1','assinatura.pub','Campanha.ps1','RP.ps1','RPFim.ps1','RPUI.ps1','Pacotes\rp\lista.json','Pacotes\rp\runtime\vise_core.dll','Pacotes\rp\runtime\xinput1_4.dll','Hardware.ps1','Previsao.ps1','Personalizar.ps1','opcoes.json','versao.txt','Padrao\bindings.ini','Padrao\settings.ini'){
+foreach($required in 'Pacotes\dimas-ciano\1.0.0\mod.json','Pacotes\dimas-ciano\1.0.0\dados.json','Pacotes\dimas-telemetria\1.0.0\mod.json','Pacotes\dimas-telemetria\1.0.0\dados.json','AMD\amd_fidelityfx_framegeneration_dx12.dll','AMD\amd_fidelityfx_upscaler_dx12.dll','AMD\amd_fidelityfx_loader_dx12.dll','runtime\dlss\nvngx_dlss.dll','runtime\streamline\sl.interposer.dll','runtime\streamline\nvngx_dlssg.dll','runtime\streamline\sl.dlss_g.dll','motores\remaster.exe','motores\novo.exe','runtime\sdl3\SDL3.dll','runtime\sdl3\sdl3-license.txt','runtime\D3D12\D3D12Core.dll','Aviso.ps1','Mouse.ps1','CompatRTX.ps1','Progresso.ps1','Estabilidade.ps1','Shaders.ps1','Pacotes.ps1','Catalogo.ps1','ModsUI.ps1','Controles.ps1','Perfis.ps1','Transacao.ps1','Recuperacao.ps1','Graficos.ps1','Diagnostico.ps1','NightDrive.mp4','Menu.ps1','Atualizar.ps1','AtualizacaoUI.ps1','assinatura.pub','Campanha.ps1','RP.ps1','RPFim.ps1','RPUI.ps1','Ponte.ps1','dimas-online.exe','Pacotes\rp\lista.json','Pacotes\rp\runtime\vise_core.dll','Pacotes\rp\runtime\xinput1_4.dll','Hardware.ps1','Previsao.ps1','Personalizar.ps1','opcoes.json','versao.txt','Padrao\bindings.ini','Padrao\settings.ini'){
     if($files -notcontains $required){throw "Pacote incompleto. Falta $required"}
 }
 foreach($f in $files){
@@ -44,7 +44,7 @@ foreach($f in $files){
 }
 . "$payload\Transacao.ps1"
 foreach($f in $files){Assert-ManagedPath 'package' $f.Replace('\','/')}
-if(Get-Process vodka,Painel -ErrorAction SilentlyContinue){throw 'Feche o jogo e o painel antes de instalar.'}
+if(Get-Process vodka,Painel,dimas-online -ErrorAction SilentlyContinue){throw 'Feche o jogo e o painel antes de instalar.'}
 if($SomenteNova -and (Test-Path -LiteralPath $Destino)){throw 'A pasta da beta já existe. Abra a beta pelo atalho próprio.'}
 if(!$Teste){
     . "$payload\Aviso.ps1"
@@ -105,13 +105,13 @@ try{
     }
     if($first){
         if($ImportarDe){Copy-InitialProgress $ImportarDe $stage}
-        if(Get-Process vodka,Painel -ErrorAction SilentlyContinue){throw 'Feche a partida antes de instalar.'}
+        if(Get-Process vodka,Painel,dimas-online -ErrorAction SilentlyContinue){throw 'Feche a partida antes de instalar.'}
         if(!$SomenteNova -and [IO.Directory]::Exists($Destino)){[IO.Directory]::Delete($Destino,$false)}
         [IO.Directory]::Move($stage,$Destino)
     }else{
         $upgradeLock=Lock-Local $Destino 'update'
         $saveLock=Lock-Local $Destino
-        if(Get-Process vodka,Painel -ErrorAction SilentlyContinue){throw 'Feche a partida antes de atualizar.'}
+        if(Get-Process vodka,Painel,dimas-online -ErrorAction SilentlyContinue){throw 'Feche a partida antes de atualizar.'}
         if(Get-PendingWrite $Destino){Undo-PendingWrite $Destino}
         $ordered=@($files|Sort-Object @{Expression={if($_ -eq 'versao.txt'){2}elseif($_ -eq 'Menu.ps1'){1}else{0}}})
         Start-LocalWrite $Destino $stage package $ordered -WaitForOpen
@@ -130,6 +130,8 @@ if(!$Teste){
     $link.WorkingDirectory=$Destino
     $link.IconLocation="$Destino\logo.ico,0"
     $link.Save()
+    . "$Destino\RP.ps1"
+    Add-MpShortcut $Destino
     Save-DiagnosticNotice $Destino
 
 }
