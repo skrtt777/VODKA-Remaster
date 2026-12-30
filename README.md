@@ -1,6 +1,6 @@
-# Dimas Vodka 1.0.27 RC
+# Dimas Vodka 1.0.28 RC
 
-## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.27-beta/Dimas-Vodka.exe)
+## [Baixar Dimas-Vodka.exe para Windows x64](https://github.com/skrtt777/VODKA-Remaster/releases/download/v1.0.28-beta/Dimas-Vodka.exe)
 
 **Já usa a beta?** Feche o jogo e o painel, baixe o EXE acima e execute. Ele atualiza a mesma pasta e preserva seus saves e ajustes.
 
@@ -74,7 +74,7 @@ O servidor guarda nome, dinheiro, banco, mensagens, carros, roupas, fome, sede e
 
 Personagens, hora, clima, trânsito, pedestres e os carros que vocês dirigem são os mesmos para quem está perto. Perto do carro de um amigo, aperte **G** para ir de carona. Tiros, dano e morte também valem na tela de todos. As missões da história ficam de fora, e a cor do carro pode ser diferente em cada tela.
 
-Dentro da cidade, **B** abre os gestos, **T** abre a conversa e **F3** pega o celular, com documento, banco e transferências, mensagens entre jogadores e garagem. Empregos ainda não existem no RP novo. Para trocar de roupa, vá a uma das 9 lojas marcadas no mapa. Quem decide o dinheiro é o servidor. O [guia da cidade](docs/CIDADE.md) explica tudo, inclusive como administrar, banir e voltar uma cópia.
+Dentro da cidade, **B** abre os gestos, **T** abre a conversa e **F3** pega o celular, com documento, banco e transferências, mensagens entre jogadores e garagem. Empregos ainda não existem no RP novo. Para trocar de roupa, vá a uma das 9 lojas de roupa. Quem decide o dinheiro é o servidor. O [guia da cidade](docs/CIDADE.md) explica tudo, inclusive como administrar, banir e voltar uma cópia.
 
 Mande o código só para quem você confia. Os PCs falam direto entre si, com cifra, e quem entra pode ver o seu endereço de internet. Para se acharem, usam ntfy.sh, Cloudflare e Google, que veem esse endereço, mas não o código nem a conversa. Se a internet de um dos lados bloquear a ligação direta, o painel avisa.
 

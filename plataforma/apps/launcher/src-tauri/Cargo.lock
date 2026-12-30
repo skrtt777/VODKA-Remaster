@@ -775,7 +775,7 @@ dependencies = [
 
 [[package]]
 name = "dimas-online"
-version = "1.0.27"
+version = "1.0.28"
 dependencies = [
  "serde_json",
  "tauri",

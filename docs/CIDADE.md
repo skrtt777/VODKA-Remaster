@@ -11,11 +11,12 @@
 | Conversar com todos | **T**, escreva e aperte Enter |
 | Pegar ou guardar o celular | **F3** |
 | Fazer gestos, sentar ou dançar | **B** |
-| Trocar de roupa | Vá a uma loja de roupa marcada no mapa e siga o aviso na tela |
+| Trocar de roupa | Vá a uma loja de roupa e siga o aviso na tela |
 | Criar carro, objeto, pessoa ou arma | **F5** |
 | Pegar carona | **G** perto do carro de um amigo |
 | Mostrar RG ou passaporte | F3 → **Documento** → **Mostrar a alguém**, a até 5 metros |
-| Depositar, sacar ou transferir | F3 → **Banco** |
+| Depositar ou sacar | Vá a um caixa eletrônico marcado no mapa e siga o aviso na tela |
+| Fazer Pix, ou escolher entre cartão e dinheiro | F3 → **Banco** |
 | Ver o seu número ou adicionar um contato | F3 → **Agenda** |
 | Escrever para um contato | F3 → **WhatUp** |
 | Guardar, chamar ou consertar um carro | F3 → **Garagem** |
@@ -30,7 +31,7 @@
 - Carro destruído volta para a garagem como danificado, e o conserto custa $ 500. Se você sair da cidade, o carro vazio é recolhido depois de 5 minutos.
 - A cor e a placa do carro podem mudar quando ele volta. O estado do motor é o mesmo.
 - **Roupas:** experimentar é grátis. Cada peça custa de $20 a $360, sai da carteira e fica sua: usar de novo não custa nada. **Só as minhas** mostra o que você já comprou.
-- Guarde dinheiro no **banco**: se a polícia do próprio jogo prender você, ela leva o que está na carteira.
+- **Banco:** depósito e saque só nos caixas eletrônicos. Em F3 → **Banco**, **Caixas** marca o mais perto no mapa. Com **Cartão**, as compras saem da conta; com **Dinheiro**, da carteira. O Pix sai da conta e chega na hora.
 - Ainda não há empregos. Cada pessoa começa com $ 500; quem administra pode usar `dar NOME 500`, e os scripts da cidade também podem pagar.
 
 ## Lista de servidores
@@ -73,7 +74,7 @@ Escreva na janela do servidor, ou na conversa do jogo com uma barra na frente (`
 Ficam na pasta do servidor, que você escolhe ao criar:
 
 - `servidor.cfg`: nome, vagas (de 1 a 12), duração do dia, clima e `pvp = sim` ou `nao`. Feche e abra o servidor depois de mudar.
-  - A rua é do servidor e igual para todos: `carros_andando`, `carros_parados` e `pedestres` valem para cada grupo de jogadores próximos, e `populacao_total` é o teto da cidade inteira (até 128). Cidade nova vem com tudo em 0, ou seja, rua vazia. Para ter movimento, use 12, 8, 12 e 96.
+  - A rua é do servidor e igual para todos: `carros_andando`, `carros_parados` e `pedestres` valem para cada grupo de jogadores próximos, e `populacao_total` é o teto da cidade inteira (até 400). Cidade nova vem com tudo em 0, ou seja, rua vazia. Para ter movimento, use 28, 14, 26 e 240.
   - `rua = jogadores` volta ao jeito antigo, em que a rua vem do jogo de um dos jogadores.
 - `publica` em `servidor.cfg`: `convite` mostra na lista e pede o código, `sim` abre a todos e `nao` deixa fora da lista.
 - `cidade.db`: o banco, com jogadores, dinheiro, mensagens, carros e punições. Não abra enquanto a cidade estiver no ar.

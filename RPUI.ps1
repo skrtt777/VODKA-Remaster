@@ -504,7 +504,7 @@ function Open-MpForm($c=$null){
     $street=@('carros_andando','carros_parados','pedestres','populacao_total'|ForEach-Object{[string]$cfg[$_]}) -join ','
     Set-MpChoice 'MpSeats' $(if($c){[string]$c.seats}else{'8'})
     Set-MpChoice 'MpPublic' $(if($c){$c.look}else{'convite'})
-    Set-MpChoice 'MpStreet' $(if(!$c -or $street -eq '0,0,0,0'){'vazia'}elseif($street -eq '12,8,12,96'){'viva'}else{''})
+    Set-MpChoice 'MpStreet' $(if(!$c -or $street -eq '0,0,0,0'){'vazia'}elseif($street -in '28,14,26,240','12,8,12,96'){'viva'}else{''})
     Set-MpChoice 'MpPvp' $(if($cfg.pvp -in 'nao','não'){'nao'}else{'sim'})
     $script:rpUi.mpForm.was=$script:rpUi.mpForm.pick.Clone();$script:rpUi.mpForm.name=$w.FindName('MpCityName').Text
     Update-MpPage -Force
@@ -519,7 +519,7 @@ function Save-MpForm {
         $map=@{MpSeats='vagas';MpPublic='publica';MpPvp='pvp'}
         foreach($g in $mpChoices.Keys){
             $v=$f.pick[$g];if(!$v -or $f.folder -and $v -ceq $f.was[$g]){continue}
-            if($g -eq 'MpStreet'){$n=if($v -eq 'viva'){12,8,12,96}else{0,0,0,0};$set.carros_andando=$n[0];$set.carros_parados=$n[1];$set.pedestres=$n[2];$set.populacao_total=$n[3]}
+            if($g -eq 'MpStreet'){$n=if($v -eq 'viva'){28,14,26,240}else{0,0,0,0};$set.carros_andando=$n[0];$set.carros_parados=$n[1];$set.pedestres=$n[2];$set.populacao_total=$n[3]}
             else{$set[$map[$g]]=$v}
         }
         if($f.folder){if($set.Count){Write-MpConfig $f.folder $set};Close-MpForm;return}

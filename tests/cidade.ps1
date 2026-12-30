@@ -75,7 +75,7 @@ $tick.Add_Tick({
                     if($t.joined -notmatch '^criar' -or $w.FindName('MpError').Text){throw "Criar: $($t.joined) $($w.FindName('MpError').Text)"}
                     $script:room=$null;Update-MpPage -Force
                     $c=@(Get-MpCities $PSScriptRoot)[0];$x=Read-MpConfig $c.folder
-                    if($x.nome -cne 'Vice Real' -or $x.publica -ne 'sim' -or $x.carros_andando -ne '12' -or $x.vagas -ne '8'){throw 'Configuração do servidor novo'}
+                    if($x.nome -cne 'Vice Real' -or $x.publica -ne 'sim' -or $x.carros_andando -ne '28' -or $x.vagas -ne '8'){throw 'Configuração do servidor novo'}
                     Open-MpForm $c;Set-MpChoice 'MpPublic' 'nao';Photo 'configurar';Save-MpForm
                     if((Read-MpConfig $c.folder).publica -ne 'nao'){throw 'Configurar'}
                     if($w.FindName('MpMine').Children.Count -ne 1){throw 'Meu servidor'};if((Get-MpList $PSScriptRoot $script:rpUi.search.found)[0].public){throw 'Dono fora da lista'}

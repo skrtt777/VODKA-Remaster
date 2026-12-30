@@ -27,7 +27,7 @@ function Read-Form($q){
     }
     if($q.street){
         if($q.street -notin 'vazia','viva'){throw 'Confira as opções do servidor.'}
-        $n=if($q.street -eq 'viva'){12,8,12,96}else{0,0,0,0}
+        $n=if($q.street -eq 'viva'){28,14,26,240}else{0,0,0,0}
         $i=0;foreach($k in 'carros_andando','carros_parados','pedestres','populacao_total'){$set[$k]=$n[$i++]}
     }
     return $set

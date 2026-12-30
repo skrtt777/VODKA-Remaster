@@ -2,6 +2,17 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.28 RC • canal beta
+
+- **Banco de verdade:** 112 caixas eletrônicos pela cidade, para sacar, depositar e ver o extrato. No celular, o aplicativo **Banco** faz Pix, marca o caixa mais perto e escolhe se as compras saem do **cartão** ou do **dinheiro**.
+- **Trânsito:** os carros agora nascem bem mais longe e à frente de quem dirige, e a cidade comporta mais deles. Antes surgiam em volta do jogador.
+- **Carros enterrados:** o carro espera o chão carregar antes de encostar nele, e quem afundar é recolocado.
+- **Mapa limpo:** só postos, bancos e caixas eletrônicos, mais as marcas da sua garagem e as criadas pelo dono da cidade.
+- **Caixa registradora das lojas trancada.** Comprar continua normal.
+- **Queda corrigida:** parar o carro em certas esquinas fechava o jogo.
+- **Atualizem todos juntos**, e quem abre a cidade precisa fechar e abrir o servidor.
+- Ainda falta confirmar: dois PCs em redes diferentes e controle nos menus do celular.
+
 ## 1.0.27 RC • canal beta
 
 - **Dimas Vodka Online:** um aplicativo só para os servidores, com lista, busca, favoritos, criar servidor e entrar. Ele começa o jogo sozinho, com os gráficos que você já escolheu no painel. No painel, o botão fica em **GTA6 RP → Servidores → Abrir o aplicativo**.
