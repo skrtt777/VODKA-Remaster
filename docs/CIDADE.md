@@ -18,6 +18,7 @@
 | Depositar ou sacar | Vá a um caixa eletrônico marcado no mapa e siga o aviso na tela |
 | Fazer Pix, ou escolher entre cartão e dinheiro | F3 → **Banco** |
 | Ver o seu número ou adicionar um contato | F3 → **Agenda** |
+| Malote, favores, fama e Diário de Leonida | F3 → **Corre** |
 | Escrever para um contato | F3 → **WhatUp** |
 | Guardar, chamar ou consertar um carro | F3 → **Garagem** |
 | Trocar papel de parede e toques, ou salvar o jogo | F3 → **Configurações** |
@@ -25,6 +26,8 @@
 | Matar a sede de graça | Chegue a um bebedouro e siga o aviso na tela |
 
 - **Sair:** no menu do Esc, fecha o jogo na hora. Dinheiro, contatos, carros e roupas já estão no servidor.
+- **Malote da vez:** de tempos em tempos um malote com dinheiro aparece na cidade e fica marcado no mapa de todos. Chegue a pé, pegue e leve até a entrega. Quem carrega fica com a mochila nas costas e aparece no mapa dos outros. Depois de 20 segundos, quem chegar perto a pé pode tomá-lo, e cada troca de mãos aumenta o valor. Ele cai se a pessoa for derrubada, sair da cidade ou se teletransportar. O dinheiro da entrega cai na conta do banco.
+- **Favores:** peça o que precisar e diga quanto paga. O dinheiro sai da sua conta e fica guardado na cidade até você confirmar. Sem ninguém para aceitar, volta em 3 dias. Recusar um favor feito devolve o dinheiro, mas fica na sua ficha para todos verem.
 - **Contatos:** cada pessoa tem um número. Para conversar, os dois precisam estar na mesma cidade e você precisa ter o número da pessoa na Agenda.
 - **Fome e sede:** a sede acaba em 60 minutos de jogo e a fome em 90. Coma e beba o que o jogo vende. Com a reserva em zero, a saúde cai até certo ponto; comer e beber a devolvem.
 - **Garagem:** crie um carro no F5, sente ao volante, pare e escolha **Guardar este carro**. **Chamar** o traz para a rua mais próxima, com uma marca no mapa. Cabem 10 carros por pessoa.

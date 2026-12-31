@@ -2,6 +2,17 @@
 
 [Como instalar](README.md) · [Critérios da 1.0](ROADMAP.md) · [Evidências](VALIDACAO.md)
 
+## 1.0.29 RC • canal beta
+
+- **Aplicativo Corre, no celular do jogo:** a cidade agora cria histórias entre os jogadores.
+- **Malote da vez:** um malote com dinheiro aparece no mapa de todos. Quem pega fica com a mochila nas costas e vira alvo até entregar. Dá para tomar de quem carrega, e cada troca de mãos aumenta o valor.
+- **Favores:** peça uma carona, uma entrega ou uma escolta e diga quanto paga. O dinheiro fica guardado na cidade até você confirmar.
+- **Fama:** cada pessoa ganha um título pelo que faz, à vista de todos. Quem entrega muito recebe até 30% a mais; quem não paga também fica conhecido.
+- **Diário de Leonida:** manchetes escritas pelo que aconteceu de verdade na cidade.
+- **Teclado:** a letra V não abre mais o mapa enquanto você digita.
+- **Atualizem todos juntos**, e quem abre a cidade precisa fechar e abrir o servidor.
+- Ainda falta confirmar: disputa do malote entre dois PCs reais e controle nos menus do celular.
+
 ## 1.0.28 RC • canal beta
 
 - **Banco de verdade:** 112 caixas eletrônicos pela cidade, para sacar, depositar e ver o extrato. No celular, o aplicativo **Banco** faz Pix, marca o caixa mais perto e escolhe se as compras saem do **cartão** ou do **dinheiro**.
