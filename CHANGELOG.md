@@ -9,9 +9,14 @@
 - **Favores:** peça uma carona, uma entrega ou uma escolta e diga quanto paga. O dinheiro fica guardado na cidade até você confirmar.
 - **Fama:** cada pessoa ganha um título pelo que faz, à vista de todos. Quem entrega muito recebe até 30% a mais; quem não paga também fica conhecido.
 - **Diário de Leonida:** manchetes escritas pelo que aconteceu de verdade na cidade.
+- **Assaltar quem está na rua:** mire em um pedestre e use **Roubar**, como no jogo. Alguns entregam o dinheiro, outros fogem ou reagem armados. Cumprimentar, provocar e ameaçar também voltaram.
+- **Lojas liberadas de novo:** caixas registradoras e salas abrem como no jogo. O nível de procurado continua fora.
+- **Dinheiro da rua vai para a sua carteira**, com aviso na tela. Dinheiro marcado não entra.
+- **Fome e sede só sobem quando você come ou bebe**, comprado ou achado. Cada gole ou mordida conta; comprar e jogar fora não enche nada.
+- **Borda vermelha:** não fica mais presa com a vida cheia.
 - **Teclado:** a letra V não abre mais o mapa enquanto você digita.
 - **Atualizem todos juntos**, e quem abre a cidade precisa fechar e abrir o servidor.
-- Ainda falta confirmar: disputa do malote entre dois PCs reais e controle nos menus do celular.
+- Ainda falta confirmar: disputa do malote entre dois PCs reais, dinheiro marcado e controle nos menus do celular.
 
 ## 1.0.28 RC • canal beta
 
